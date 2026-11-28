@@ -8,8 +8,9 @@ if(TARGET Panda::Tools)
         SOURCES WindowRendering.cpp
         HEADERS "${PROJECT_SOURCE_DIR}/tests/support/EnvironmentLighting.hpp"
                 "${PROJECT_SOURCE_DIR}/tests/support/GlfwTestSupport.hpp"
+                "${PROJECT_SOURCE_DIR}/tests/support/RenderingTestSupport.hpp"
                 "${PROJECT_SOURCE_DIR}/tests/support/TestGeometry.hpp"
-        LIBRARIES Panda::Tools PandaTest::Support PandaTest::LogCapture glfw)
+        LIBRARIES Panda::Tools PandaTest::Support PandaTest::LogCapture PandaTest::RenderingSupport glfw)
 endif()
 if(TARGET Panda::Panda)
     panda_add_test(panda_system_vulkan_engine system
@@ -21,6 +22,12 @@ if(TARGET Panda::Panda)
         SOURCES OffscreenRendering.cpp
         HEADERS "${PROJECT_SOURCE_DIR}/tests/support/EnvironmentLighting.hpp"
         LIBRARIES Panda::Panda PandaTest::LogCapture)
+
+    panda_add_test(panda_system_headless_rendering system
+        SOURCES HeadlessRendering.cpp
+        HEADERS "${PROJECT_SOURCE_DIR}/tests/support/RenderingTestSupport.hpp"
+                "${PROJECT_SOURCE_DIR}/tests/support/TestGeometry.hpp"
+        LIBRARIES Panda::Panda PandaTest::Support PandaTest::LogCapture PandaTest::RenderingSupport)
     panda_add_shaders(panda_system_offscreen_rendering
         NAMESPACE test::application_shader
         SOURCES fixtures/shaders/application_resources.vert fixtures/shaders/application_resources.frag
@@ -62,8 +69,9 @@ endif()
 if(TARGET Panda::Scene)
     panda_add_test(panda_system_scene system
         SOURCES SceneRendering.cpp
-        HEADERS "${PROJECT_SOURCE_DIR}/tests/support/TestGeometry.hpp"
-        LIBRARIES Panda::Scene PandaTest::Support)
+        HEADERS "${PROJECT_SOURCE_DIR}/tests/support/RenderingTestSupport.hpp"
+                "${PROJECT_SOURCE_DIR}/tests/support/TestGeometry.hpp"
+        LIBRARIES Panda::Scene PandaTest::Support PandaTest::LogCapture PandaTest::RenderingSupport)
 endif()
 
 if(TARGET Panda::Cuda)

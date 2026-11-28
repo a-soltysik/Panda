@@ -1,7 +1,9 @@
 #include "LogCapture.hpp"
 
 #include <gmock/gmock.h>
+#include <gtest/gtest.h>
 
+#include <algorithm>
 #include <memory>
 #include <panda/diagnostics/Logger.hpp>
 #include <tuple>
@@ -22,6 +24,14 @@ auto makeRecordingSink(LogRecords& records) -> std::unique_ptr<log::Sink>
         return {};
     });
     return sink;
+}
+
+void expectNoLogErrors(const LogRecords& records)
+{
+    const auto error = std::ranges::find_if(records.entries, [](const auto& entry) {
+        return entry.level == log::Level::Error;
+    });
+    EXPECT_EQ(error, records.entries.end()) << (error == records.entries.end() ? "" : error->message);
 }
 
 ProcessSinkRegistration::ProcessSinkRegistration(LogRecords& records)
