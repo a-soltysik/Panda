@@ -105,7 +105,9 @@ need no toolkit discovery. `PANDA_BUILD_TOOLS` defaults to OFF. CTest labels sel
 execution levels independently of which suites are built. `PANDA_BUILD_BENCHMARKS`
 requires Tools for its window.
 
-Applications link Core for rendering, CPU math and shape generators:
+Applications link Core for rendering, CPU math and shape generators. The
+[external application](../../examples/application/README.md) shows a separate
+CMake project adding the source checkout and rendering without CUDA or Scene:
 
 ```cmake
 target_link_libraries(my_application PRIVATE Panda::Panda)
