@@ -137,14 +137,14 @@ auto notSerializable(std::string_view path, std::string_view message) -> Error
     return makeError(ErrorCode::NotSerializable, std::string {path} + ": " + std::string {message});
 }
 
-auto isFinite(glm::vec3 value) -> bool
+auto isFiniteColor(glm::vec3 value) -> bool
 {
     return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
 }
 
-auto isFinite(glm::vec4 value) -> bool
+auto isFiniteColor(glm::vec4 value) -> bool
 {
-    return isFinite(glm::vec3 {value}) && std::isfinite(value.w);
+    return isFiniteColor(glm::vec3 {value}) && std::isfinite(value.w);
 }
 
 auto isNonnegative(glm::vec3 value) -> bool
@@ -159,9 +159,9 @@ auto isNonnegative(glm::vec4 value) -> bool
 
 auto isValidSettings(const SceneSettings& settings) -> bool
 {
-    return isFinite(settings.ambientColor) && isNonnegative(settings.ambientColor) &&
+    return isFiniteColor(settings.ambientColor) && isNonnegative(settings.ambientColor) &&
            std::isfinite(settings.ambientIntensity) && settings.ambientIntensity >= 0.0F &&
-           isFinite(settings.backgroundColor) && isNonnegative(settings.backgroundColor) &&
+           isFiniteColor(settings.backgroundColor) && isNonnegative(settings.backgroundColor) &&
            (settings.requestedSampleCount == SampleCount::One || settings.requestedSampleCount == SampleCount::Two ||
             settings.requestedSampleCount == SampleCount::Four);
 }
@@ -169,7 +169,7 @@ auto isValidSettings(const SceneSettings& settings) -> bool
 auto isValidMaterialValues(const SceneMaterialDocument& material) -> bool
 {
     return (material.model == MaterialModel::Lit || material.model == MaterialModel::Unlit) &&
-           isFinite(material.baseColor) && isNonnegative(material.baseColor) && isFinite(material.emissive) &&
+           isFiniteColor(material.baseColor) && isNonnegative(material.baseColor) && isFiniteColor(material.emissive) &&
            isNonnegative(material.emissive) && std::isfinite(material.normalScale) &&
            std::isfinite(material.metallic) && std::isfinite(material.roughness) &&
            std::isfinite(material.alphaCutoff) && material.alphaCutoff >= 0.0F && material.alphaCutoff <= 1.0F &&
@@ -430,7 +430,7 @@ auto validateMesh(const std::optional<SceneMeshDocument>& mesh, const MaterialKe
     {
         return {};
     }
-    if (!isFinite(mesh->tint))
+    if (!isFiniteColor(mesh->tint))
     {
         return std::unexpected {invalidAt(path + ".mesh.tint", "tint must be finite")};
     }

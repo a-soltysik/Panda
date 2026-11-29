@@ -41,6 +41,8 @@ Specifications: [Scene persistence boundary](../../design/contracts/scene.md#per
 - Ubuntu under WSL passed `gcc-quality`, public header isolation, formatting,
   `clang-cuda-analysis` and `gcc-fast`. Full CTest reported 779 passes,
   8 skips and no failures out of 787 tests.
+- The Linux GCC `gcc-unity` preset built successfully, including `Panda::Scene`
+  and `Panda::Example::App`.
 - The Scene system test passed on both platforms. It checks ID reuse for copies
   of a mesh handle, distinct runtime IDs for newly created meshes and preservation
   of the saved asset ID across reconstruction.
