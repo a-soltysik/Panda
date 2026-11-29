@@ -1,63 +1,16 @@
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <cstddef>
-#include <filesystem>
 #include <format>
 #include <fstream>
-#include <panda/diagnostics/Assert.hpp>
 #include <panda/diagnostics/Logger.hpp>
 #include <sstream>
-#include <system_error>
-#include <tuple>
 
-namespace
-{
-class TemporaryDirectory
-{
-public:
-    TemporaryDirectory()
-    {
-        std::filesystem::create_directory(_path);
-    }
-
-    TemporaryDirectory(const TemporaryDirectory&) = delete;
-
-    TemporaryDirectory(TemporaryDirectory&&) = delete;
-
-    auto operator=(const TemporaryDirectory&) -> TemporaryDirectory& = delete;
-
-    auto operator=(TemporaryDirectory&&) -> TemporaryDirectory& = delete;
-
-    ~TemporaryDirectory() noexcept
-    {
-        try
-        {
-            auto error = std::error_code {};
-            std::ignore = std::filesystem::remove_all(_path, error);
-            panda::expect(!error, "Cannot remove temporary test directory");
-        }
-        catch (...)
-        {
-            panda::panic("Temporary test directory cleanup threw an exception");
-        }
-    }
-
-    [[nodiscard]] auto getPath() const -> const std::filesystem::path&
-    {
-        return _path;
-    }
-
-private:
-    std::filesystem::path _path {
-        std::filesystem::temp_directory_path() /
-        std::format("panda-logger-{}", std::chrono::steady_clock::now().time_since_epoch().count())};
-};
-}
+#include "TemporaryDirectory.hpp"
 
 TEST(FileLoggingIntegration, AppendsEntriesAndReportsOpenFailure)
 {
-    const auto directory = TemporaryDirectory {};
+    const auto directory = panda::test::TemporaryDirectory {};
     const auto path = directory.getPath() / "output.log";
     for (auto iteration = std::size_t {0}; iteration < 2; ++iteration)
     {

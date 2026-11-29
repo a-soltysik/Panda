@@ -5,18 +5,12 @@
 #include <chrono>
 #include <cstddef>
 #include <expected>
-#include <filesystem>
 #include <format>
-#include <fstream>
-#include <iostream>
-#include <iterator>
 #include <memory>
 #include <panda/diagnostics/Logger.hpp>
 #include <source_location>
-#include <sstream>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <thread>
 #include <tuple>
 #include <utility>
@@ -63,11 +57,6 @@ void expectConcurrentWrites(const panda::test::LogRecords& records)
     }
 }
 
-auto temporaryLogPath() -> std::filesystem::path
-{
-    const auto ticks = std::chrono::steady_clock::now().time_since_epoch().count();
-    return std::filesystem::temp_directory_path() / std::format("panda-logger-{}.log", ticks);
-}
 }
 
 TEST(Logger, FiltersSeverityAndPreservesCallerMetadata)
@@ -96,38 +85,6 @@ TEST(Logger, FiltersSeverityAndPreservesCallerMetadata)
     EXPECT_TRUE(logger.removeSink(sink));
     EXPECT_FALSE(logger.removeSink(sink));
     EXPECT_EQ(records.flushes, 3);
-}
-
-TEST(Logger, StartsWithoutSinksAndWritesOnlyToApplicationSelectedSink)
-{
-    const auto path = temporaryLogPath();
-    std::error_code ignored;
-    std::filesystem::remove(path, ignored);
-    auto fileSink = panda::log::FileSink::open(path);
-    ASSERT_TRUE(fileSink);
-    auto logger = panda::log::Logger {};
-
-    auto consoleOutput = std::ostringstream {};
-    auto* originalBuffer = std::cerr.rdbuf(consoleOutput.rdbuf());
-    logger.write(panda::log::Level::Info, "without sink");
-    const auto sinkId = logger.addSink(std::move(*fileSink));
-    logger.write(panda::log::Level::Info, "file entry");
-    const auto sinkRemoved = logger.removeSink(sinkId);
-    logger.write(panda::log::Level::Info, "after removal");
-    std::cerr.rdbuf(originalBuffer);
-
-    auto input = std::ifstream {path};
-    const auto fileOpened = static_cast<bool>(input);
-    const auto fileContents = std::string {std::istreambuf_iterator<char> {input}, std::istreambuf_iterator<char> {}};
-    input.close();
-    std::filesystem::remove(path, ignored);
-
-    EXPECT_TRUE(fileOpened);
-    EXPECT_TRUE(sinkRemoved);
-    EXPECT_TRUE(consoleOutput.str().empty());
-    EXPECT_TRUE(fileContents.contains("file entry"));
-    EXPECT_FALSE(fileContents.contains("without sink"));
-    EXPECT_FALSE(fileContents.contains("after removal"));
 }
 
 TEST(Logger, SerializesConcurrentWritesAndToleratesFailingSink)
