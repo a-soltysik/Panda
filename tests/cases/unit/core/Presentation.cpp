@@ -25,7 +25,6 @@
 #include <panda/vulkan/Error.hpp>
 #include <span>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "DeviceSelection.hpp"
@@ -877,10 +876,7 @@ TEST_F(PresentationTest, TimelineLimitRejectsFrameBeforeAcquiringAnotherImage)
     expectFrameSubmit(flow);
     EXPECT_CALL(vulkan, vkQueuePresentKHR(_, NotNull()))
         .InSequence(flow)
-        .WillOnce([](VkQueue, const VkPresentInfoKHR*) {
-            std::this_thread::sleep_for(std::chrono::milliseconds {2});
-            return static_cast<VkResult>(vk::Result::eSuccess);
-        });
+        .WillOnce(Return(static_cast<VkResult>(vk::Result::eSuccess)));
     expectCompletionPoint(flow);
     expectPendingCounter(flow);
     expectTimelineWait(flow);
@@ -1129,10 +1125,7 @@ TEST_F(PresentationTest, RecordsGpuTimestampsAroundFrameRenderingAndPublishesSub
     EXPECT_CALL(submissions, getPoint(1)).InSequence(flow).WillOnce(Return(panda::CompletionPoint {}));
     EXPECT_CALL(vulkan, vkQueuePresentKHR(_, NotNull()))
         .InSequence(flow)
-        .WillOnce([](VkQueue, const VkPresentInfoKHR*) {
-            std::this_thread::sleep_for(std::chrono::milliseconds {2});
-            return static_cast<VkResult>(vk::Result::eSuccess);
-        });
+        .WillOnce(Return(static_cast<VkResult>(vk::Result::eSuccess)));
     expectCompletionPoint(flow);
 
     auto presentation = createPresentation(panda::core::vulkan::SwapchainMaintenance::Khr, true);

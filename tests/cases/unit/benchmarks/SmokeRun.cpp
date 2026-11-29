@@ -8,12 +8,12 @@
 #include <glm/ext/vector_uint2.hpp>
 #include <panda/rendering/PerformanceManager.hpp>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "SmokeRunBackend.hpp"
 #include "panda_bench/Arguments.hpp"
 #include "panda_bench/Report.hpp"
+#include "utils/Stopwatch.hpp"
 
 namespace
 {
@@ -50,21 +50,35 @@ public:
     MOCK_METHOD(void, teardown, (), (override));
 };
 
+class MockStopwatch : public panda_bench::utils::Stopwatch<std::chrono::steady_clock>
+{
+public:
+    MOCK_METHOD(TimePoint, now, (), (const, override));
+};
+
 // NOLINTEND(modernize-use-trailing-return-type)
 
 class SmokeRunTest : public testing::Test
 {
 protected:
+    void SetUp() override
+    {
+        EXPECT_CALL(stopwatch, now()).Times(AnyNumber()).WillRepeatedly([this] {
+            return currentTime;
+        });
+    }
+
     void expectReadyBackend(glm::uvec2 extent = {640, 480})
     {
-        EXPECT_CALL(backend, initialize(_))
-            .Times(1)
-            .WillRepeatedly(Return(std::expected<SmokeRunEnvironment, Failure> {
+        EXPECT_CALL(backend, initialize(_)).Times(1).WillOnce([this, extent](const Options&) {
+            advanceClock(3ns);
+            return std::expected<SmokeRunEnvironment, Failure> {
                 SmokeRunEnvironment {.framebufferExtent = extent,
                                      .gpuModel = "Test GPU",
                                      .driver = {},
                                      .vulkanApiVersion = {}}
-        }));
+            };
+        });
         EXPECT_CALL(backend, shouldClose()).Times(AnyNumber()).WillRepeatedly(Return(false));
         EXPECT_CALL(backend, getFramebufferExtent())
             .Times(AnyNumber())
@@ -74,22 +88,44 @@ protected:
             .Times(AnyNumber())
             .WillRepeatedly(Return(std::expected<std::vector<panda::FramePerformanceSample>, Failure> {
                 std::vector<panda::FramePerformanceSample> {}}));
-        EXPECT_CALL(backend, processInput()).Times(AnyNumber()).WillRepeatedly(Return(std::expected<void, Failure> {}));
-        EXPECT_CALL(backend, waitForLastFrame(_))
-            .Times(AnyNumber())
-            .WillRepeatedly(Return(std::expected<void, Failure> {}));
-        EXPECT_CALL(backend, teardown()).Times(1);
+        EXPECT_CALL(backend, processInput()).Times(AnyNumber()).WillRepeatedly([this] {
+            advanceClock(1s);
+            return std::expected<void, Failure> {};
+        });
+        EXPECT_CALL(backend, waitForLastFrame(_)).Times(AnyNumber()).WillRepeatedly([this](std::chrono::nanoseconds) {
+            advanceClock(5ns);
+            return std::expected<void, Failure> {};
+        });
+        EXPECT_CALL(backend, teardown()).Times(1).WillOnce([this] {
+            advanceClock(11ns);
+        });
     }
 
     auto execute() -> std::expected<void, Failure>
     {
-        return SmokeRun {options, run, report, backend}.execute();
+        return SmokeRun {
+            panda_bench::SmokeRunContext {
+                                          .options = options,
+                                          .run = run,
+                                          .report = report,
+                                          .backend = backend,
+                                          .stopwatch = stopwatch,
+                                          }
+        }
+            .execute();
+    }
+
+    void advanceClock(std::chrono::nanoseconds duration)
+    {
+        currentTime += duration;
     }
 
     Options options {.warmupDuration = 0s, .measurementDuration = 1s};
     RunReport run {};
     Report report {};
+    std::chrono::steady_clock::time_point currentTime;
     testing::StrictMock<MockSmokeRunBackend> backend;
+    testing::StrictMock<MockStopwatch> stopwatch;
 };
 }
 
@@ -193,32 +229,42 @@ TEST_F(SmokeRunTest, PropagatesWindowEventFailure)
 TEST_F(SmokeRunTest, RecordsPresentedFrameSamplesAndWaitDurations)
 {
     expectReadyBackend();
+    options.warmupDuration = 1s;
     const auto sample =
-        panda::FramePerformanceSample {.frameIndex = 0, .cpuFrameDuration = 250us, .gpuExecutionDuration = 150us};
-    const auto sampleAfterMeasurement = panda::FramePerformanceSample {.frameIndex = 1};
-    EXPECT_CALL(backend, takeAvailableSamples())
-        .WillOnce(Return(std::expected<std::vector<panda::FramePerformanceSample>, Failure> {
-            std::vector {sample, sampleAfterMeasurement}
-    }))
-        .WillOnce(Return(
-            std::expected<std::vector<panda::FramePerformanceSample>, Failure> {std::vector {sampleAfterMeasurement}}));
-    EXPECT_CALL(backend, processInput()).WillOnce([] {
-        std::this_thread::sleep_for(1s);
+        panda::FramePerformanceSample {.frameIndex = 1, .cpuFrameDuration = 250us, .gpuExecutionDuration = 150us};
+    const auto sampleAfterMeasurement = panda::FramePerformanceSample {.frameIndex = 2};
+    EXPECT_CALL(backend, waitForLastFrame(30'000'000'000ns)).WillOnce([this](std::chrono::nanoseconds) {
+        advanceClock(5ns);
         return std::expected<void, Failure> {};
     });
-    EXPECT_CALL(backend, waitForLastFrame(30'000'000'000ns)).WillOnce(Return(std::expected<void, Failure> {}));
+    EXPECT_CALL(backend, takeAvailableSamples())
+        .WillOnce(Return(std::expected<std::vector<panda::FramePerformanceSample>, Failure> {
+            std::vector<panda::FramePerformanceSample> {}
+    }))
+        .WillOnce(Return(std::expected<std::vector<panda::FramePerformanceSample>, Failure> {
+            std::vector {sample, sampleAfterMeasurement}}))
+        .WillOnce([this, sampleAfterMeasurement] {
+            advanceClock(7ns);
+            return std::expected<std::vector<panda::FramePerformanceSample>, Failure> {
+                std::vector {sampleAfterMeasurement}};
+        });
 
     const auto result = execute();
 
     ASSERT_TRUE(result);
     EXPECT_EQ(run.framebufferWidth, 640U);
     EXPECT_EQ(run.framebufferHeight, 480U);
+    EXPECT_EQ(run.warmupSubmittedFrames, 1U);
     EXPECT_EQ(run.measurementSubmittedFrames, 1U);
+    EXPECT_EQ(run.startupDuration, 3ns);
+    EXPECT_EQ(run.warmupDuration, 1s);
+    EXPECT_EQ(run.measurementWallDuration, 1s);
+    EXPECT_EQ(run.completionWaitDuration, 5ns);
+    EXPECT_EQ(run.sampleDrainDuration, 7ns);
+    EXPECT_EQ(run.teardownDuration, 11ns);
     ASSERT_EQ(run.frameSamples.size(), 1U);
-    EXPECT_EQ(run.frameSamples.front().frameIndex, 0U);
+    EXPECT_EQ(run.frameSamples.front().frameIndex, 1U);
     EXPECT_EQ(run.frameSamples.front().cpuFrameDuration, 250us);
     EXPECT_EQ(run.frameSamples.front().gpuExecutionDuration, 150us);
     EXPECT_EQ(report.gpuModel, "Test GPU");
-    EXPECT_GE(run.completionWaitDuration, 0ns);
-    EXPECT_GE(run.sampleDrainDuration, 0ns);
 }
