@@ -1,8 +1,11 @@
 # Contributor instructions
 
 Read [the plan](docs/development/PLAN.md) and the selected task, then only the
-specification sections needed for that task. Use [the workflow](docs/development/workflow.md)
-and [quality policy](docs/development/quality.md) throughout implementation.
+specification sections needed for that task. For any code change, read and follow
+[the project conventions](docs/development/conventions.md) before editing. When
+changing tests or mocks, also follow [test organization](docs/development/testing.md).
+Use [the workflow](docs/development/workflow.md) and
+[quality policy](docs/development/quality.md) throughout implementation.
 [The documentation index](docs/README.md) routes other questions.
 
 ## Working boundaries
