@@ -17,18 +17,12 @@
 #include "SmokeRunBackend.hpp"
 #include "panda_bench/Arguments.hpp"
 #include "panda_bench/Report.hpp"
+#include "utils/Stopwatch.hpp"
 
 namespace panda_bench
 {
 namespace
 {
-using Clock = std::chrono::steady_clock;
-
-auto elapsed(Clock::time_point start) -> std::chrono::nanoseconds
-{
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start);
-}
-
 auto runFailure(std::string message) -> Failure
 {
     return {.message = std::move(message)};
@@ -56,20 +50,21 @@ auto statusName(FrameStatus status) -> std::string_view
 }
 }
 
-SmokeRun::SmokeRun(const Options& options, RunReport& run, Report& report, SmokeRunBackend& backend)
-    : _options {options},
-      _report {report},
-      _run {run},
-      _backend {backend}
+SmokeRun::SmokeRun(SmokeRunContext context)
+    : _options {context.options},
+      _report {context.report},
+      _run {context.run},
+      _backend {context.backend},
+      _stopwatch {context.stopwatch}
 {
 }
 
 auto SmokeRun::execute() -> std::expected<void, Failure>
 {
     auto execution = executeSafely();
-    const auto teardownStart = Clock::now();
+    _stopwatch.start();
     _backend.teardown();
-    _run.teardownDuration = elapsed(teardownStart);
+    _run.teardownDuration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
     return execution;
 }
 
@@ -103,16 +98,16 @@ auto SmokeRun::executeRun() -> std::expected<void, Failure>
 
 auto SmokeRun::initializeTimed() -> std::expected<void, Failure>
 {
-    const auto start = Clock::now();
+    _stopwatch.start();
     try
     {
         auto result = initialize();
-        _run.startupDuration = elapsed(start);
+        _run.startupDuration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
         return result;
     }
     catch (...)
     {
-        _run.startupDuration = elapsed(start);
+        _run.startupDuration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
         throw;
     }
 }
@@ -160,25 +155,25 @@ auto SmokeRun::executePhase(std::chrono::seconds duration, bool measuring) -> st
     {
         return {};
     }
-    const auto start = Clock::now();
+    _stopwatch.start();
     if (measuring)
     {
         _firstMeasurementFrame = _submittedFrameCount;
     }
-    while (Clock::now() - start < duration)
+    while (_stopwatch.elapsed() < duration)
     {
         if (const auto iteration = executeIteration(measuring); !iteration)
         {
             return iteration;
         }
     }
-    recordPhaseDuration(start, measuring);
+    recordPhaseDuration(measuring);
     return {};
 }
 
-void SmokeRun::recordPhaseDuration(std::chrono::steady_clock::time_point start, bool measuring)
+void SmokeRun::recordPhaseDuration(bool measuring)
 {
-    const auto duration = elapsed(start);
+    const auto duration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
     if (measuring)
     {
         _run.measurementWallDuration = duration;
@@ -306,17 +301,17 @@ auto SmokeRun::finishMeasurement() -> std::expected<void, Failure>
 
 auto SmokeRun::waitForLastFrame() -> std::expected<void, Failure>
 {
-    const auto start = Clock::now();
+    _stopwatch.start();
     const auto waited = _backend.waitForLastFrame(std::chrono::seconds {30});
-    _run.completionWaitDuration = elapsed(start);
+    _run.completionWaitDuration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
     return waited;
 }
 
 auto SmokeRun::drainSamples() -> std::expected<void, Failure>
 {
-    const auto start = Clock::now();
+    _stopwatch.start();
     const auto remaining = _backend.takeAvailableSamples();
-    _run.sampleDrainDuration = elapsed(start);
+    _run.sampleDrainDuration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
     if (!remaining)
     {
         return std::unexpected {remaining.error()};

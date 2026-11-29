@@ -1,5 +1,6 @@
 #include "Benchmark.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -20,6 +21,7 @@
 
 #include "SmokeRun.hpp"
 #include "VulkanSmokeRunBackend.hpp"
+#include "utils/Stopwatch.hpp"
 
 #ifndef PANDA_BENCH_COMPILER
 #    define PANDA_BENCH_COMPILER "unknown"
@@ -81,7 +83,16 @@ auto executeRuns(const Options& options, Report& report) -> bool
         auto run = RunReport {};
         run.runIndex = static_cast<std::uint32_t>(index + 1);
         auto backend = VulkanSmokeRunBackend {};
-        const auto execution = SmokeRun {options, run, report, backend}.execute();
+        auto stopwatch = utils::Stopwatch<std::chrono::steady_clock> {};
+        const auto execution = SmokeRun {
+            SmokeRunContext {
+                             .options = options,
+                             .run = run,
+                             .report = report,
+                             .backend = backend,
+                             .stopwatch = stopwatch,
+                             }
+        }.execute();
         report.runs.push_back(std::move(run));
         if (!execution)
         {
