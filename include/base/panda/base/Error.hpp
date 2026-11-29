@@ -30,7 +30,9 @@ enum class ErrorCode : std::uint8_t
     /// The Vulkan device can no longer accept or complete work.
     DeviceLost,
     /// The backend failed for a reason without a more specific recovery category.
-    BackendFailure
+    BackendFailure,
+    /// Scene data contains a resource or state that cannot be represented by its persistence format.
+    NotSerializable
 };
 
 /// @brief Native status attached to an engine error when a backend supplies one.

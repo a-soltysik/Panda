@@ -95,6 +95,54 @@ TEST_F(SceneRenderingSystem, BuildsHeadlessSnapshotAndRetainsDeletedObjectMesh)
     EXPECT_TRUE(empty->meshes.empty());
 }
 
+TEST_F(SceneRenderingSystem, RestoresSharedMeshAndKeepsItsDocumentId)
+{
+    auto scene = panda::scene::Scene {};
+    const auto mesh =
+        activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    ASSERT_TRUE(mesh);
+    EXPECT_NE(mesh->getId(), 0U);
+    EXPECT_EQ(panda::Mesh {*mesh}.getId(), mesh->getId());
+    auto studio = panda::Material {};
+    studio.roughness = 0.25F;
+    ASSERT_TRUE(scene.setRegisteredMaterial(panda::scene::studioMaterialId, studio));
+    for (const auto* name : {"Body", "Wheel"})
+    {
+        const auto object = scene.createEntity({.name = name});
+        ASSERT_TRUE(object);
+        ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh}));
+    }
+    const auto saved = scene.exportDocument();
+    ASSERT_TRUE(saved) << saved.error().message;
+    ASSERT_EQ(saved->assets.size(), 1);
+    const auto id = saved->assets.front().id;
+    ASSERT_EQ(saved->document.objects.size(), 2);
+    for (const auto& object : saved->document.objects)
+    {
+        ASSERT_TRUE(object.mesh);
+        EXPECT_EQ(object.mesh->assetId, id);
+    }
+
+    const auto reloadedMesh =
+        activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    ASSERT_TRUE(reloadedMesh);
+    ASSERT_NE(*mesh, *reloadedMesh);
+    EXPECT_NE(mesh->getId(), reloadedMesh->getId());
+    const auto assets = panda::scene::SceneAssets {
+        {.id = id, .resource = *reloadedMesh}
+    };
+    const auto restored = panda::scene::Scene::fromDocument(saved->document, assets);
+    ASSERT_TRUE(restored) << restored.error().message;
+    const auto exported = restored->exportDocument();
+    ASSERT_TRUE(exported);
+    ASSERT_EQ(exported->assets.size(), 1);
+    EXPECT_EQ(exported->document.materials.front().roughness, studio.roughness);
+    ASSERT_TRUE(exported->document.objects.front().mesh);
+    EXPECT_FALSE(exported->document.objects.front().mesh->materialId);
+    EXPECT_EQ(exported->assets.front().id, id);
+    EXPECT_EQ(std::get<panda::Mesh>(exported->assets.front().resource), *reloadedMesh);
+}
+
 TEST_F(SceneRenderingSystem, BatchesCompatibleOpaqueObjectsAndKeepsBlendOrdering)
 {
     auto scene = panda::scene::Scene {};

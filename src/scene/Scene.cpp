@@ -1,3 +1,4 @@
+#include <expected>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <memory>
 #include <optional>
@@ -12,6 +13,7 @@
 #include <string>
 #include <utility>
 
+#include "SceneDocumentAdapter.hpp"
 #include "SceneState.hpp"
 
 namespace panda::scene
@@ -45,6 +47,65 @@ auto Scene::getObjectId(const Entity& entity) const -> Result<ObjectId>
 auto Scene::findEntity(ObjectId objectId) const -> std::optional<Entity>
 {
     return expect(_state, "Cannot use a moved-from Scene").findEntity(objectId);
+}
+
+auto Scene::getDocumentId() const -> DocumentId
+{
+    return expect(_state, "Cannot use a moved-from Scene").getDocumentId();
+}
+
+auto Scene::toDocument() const -> Result<SceneDocument>
+{
+    return exportDocument().transform([](SceneExport result) {
+        return std::move(result.document);
+    });
+}
+
+auto Scene::exportDocument() const -> Result<SceneExport>
+{
+    return detail::SceneDocumentAdapter::exportDocument(expect(_state, "Cannot use a moved-from Scene"));
+}
+
+auto Scene::fromDocument(const SceneDocument& document, const SceneAssets& assets) -> Result<Scene>
+{
+    auto state = detail::SceneDocumentAdapter::fromDocument(document, assets);
+    if (!state)
+    {
+        return std::unexpected {state.error()};
+    }
+    auto scene = Scene {};
+    scene._state = std::move(*state);
+    return scene;
+}
+
+auto Scene::getSettings() const -> SceneSettings
+{
+    return expect(_state, "Cannot use a moved-from Scene").getSettings();
+}
+
+auto Scene::setSettings(const SceneSettings& settings) -> Result<void>
+{
+    return expect(_state, "Cannot use a moved-from Scene").setSettings(settings);
+}
+
+auto Scene::registerMaterial(Material material) -> Result<MaterialId>
+{
+    return expect(_state, "Cannot use a moved-from Scene").registerMaterial(std::move(material));
+}
+
+auto Scene::getRegisteredMaterial(MaterialId materialId) const -> Result<Material>
+{
+    return expect(_state, "Cannot use a moved-from Scene").getRegisteredMaterial(materialId);
+}
+
+auto Scene::setRegisteredMaterial(MaterialId materialId, Material material) -> Result<void>
+{
+    return expect(_state, "Cannot use a moved-from Scene").setRegisteredMaterial(materialId, std::move(material));
+}
+
+auto Scene::setSceneMaterial(const Entity& entity, MaterialId materialId) -> Result<void>
+{
+    return expect(_state, "Cannot use a moved-from Scene").setSceneMaterial(entity, materialId);
 }
 
 auto Scene::isAlive(const Entity& entity) const noexcept -> bool

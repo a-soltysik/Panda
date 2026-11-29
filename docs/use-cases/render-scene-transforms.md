@@ -14,8 +14,8 @@ or an `Error`; rendering follows
 
 The [scene demo](../../examples/scene_demo/README.md) shows this path.
 The [simple scene example](../../examples/simple_scene/README.md) shows direct
-renderer use without Scene. Persistence remains in the
-[scene persistence task](../development/tasks/scene-persistence.md).
+renderer use without Scene. For persistence, see
+[UC Save and load a scene document](save-load-scene-document.md).
 
 ## Preconditions
 
@@ -61,35 +61,35 @@ sequenceDiagram
     participant B as SceneRenderViewBuilder
     participant M as SceneTransformMath
     participant C as Engine
-    A->>S: Step 1 - setEnvironment(optional) and setSkybox(optional)
-    S->>D: Retain or clear scene environment handles
-    A->>S: Step 2 - createRenderView(aspectRatio)
-    S->>D: Delegate snapshot request
-    D->>B: Step 3 - build(aspectRatio), borrowing SceneState
-    B->>D: Read active camera and updateWorld
-    D-->>B: Lens and camera world transform
-    B->>M: Check camera world basis
-    M-->>B: Positive uniform pose rotation or Error
-    B->>B: Build lens projection and camera view-projection matrix
-    B->>D: Copy scene environment and skybox handles
+    A ->> S: Step 1 - setEnvironment(optional) and setSkybox(optional)
+    S ->> D: Retain or clear scene environment handles
+    A ->> S: Step 2 - createRenderView(aspectRatio)
+    S ->> D: Delegate snapshot request
+    D ->> B: Step 3 - build(aspectRatio), borrowing SceneState
+    B ->> D: Read active camera and updateWorld
+    D -->> B: Lens and camera world transform
+    B ->> M: Check camera world basis
+    M -->> B: Positive uniform pose rotation or Error
+    B ->> B: Build lens projection and camera view-projection matrix
+    B ->> D: Copy scene environment and skybox handles
     loop Scene slots in storage order
-        B->>D: Step 4 - Read slot and updateWorld when needed
-        D-->>B: Component values and world transform
-        B->>B: Copy visible mesh transform, tint, material and handle
+        B ->> D: Step 4 - Read slot and updateWorld when needed
+        D -->> B: Component values and world transform
+        B ->> B: Copy visible mesh transform, tint, material and handle
         opt Visible light
-            B->>M: Check light world basis
-            M-->>B: Pose rotation or Error
-            B->>B: Apply light transform and append light
+            B ->> M: Check light world basis
+            M -->> B: Pose rotation or Error
+            B ->> B: Apply light transform and append light
         end
     end
-    B-->>D: Camera, visible lights, mesh draws and environment or Error
-    D-->>S: Return snapshot result
-    S-->>A: Step 5 - Result containing snapshot
+    B -->> D: Camera, visible lights, mesh draws and environment or Error
+    D -->> S: Return snapshot result
+    S -->> A: Step 5 - Result containing snapshot
     opt Per-view override
-        A->>A: Replace or clear snapshot environment fields
+        A ->> A: Replace or clear snapshot environment fields
     end
-    A->>C: render(snapshot)
-    C->>C: Validate renderer data and resource ownership
+    A ->> C: render(snapshot)
+    C ->> C: Validate renderer data and resource ownership
 ```
 
 ## Notes
@@ -124,7 +124,7 @@ Deleting the active camera clears selection instead of choosing another object.
 |                  | Point and condition                                                                | Response                 | Resulting state and next action                            |
 |------------------|------------------------------------------------------------------------------------|--------------------------|------------------------------------------------------------|
 | **Error&nbsp;1** | Step 3: no selected camera, invalid lens/aspect, reflected/nonuniform/sheared pose | Return `InvalidArgument` | No snapshot is published; select or correct the camera.    |
-| **Error&nbsp;2** | Step 4: invalid light pose or non-finite derived world transform                      | Return `InvalidArgument` | Logical scene state is unchanged; correct the object data. |
+| **Error&nbsp;2** | Step 4: invalid light pose or non-finite derived world transform                   | Return `InvalidArgument` | Logical scene state is unchanged; correct the object data. |
 
 ## Outcomes
 

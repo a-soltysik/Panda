@@ -82,6 +82,9 @@ public:
     /// @brief Reports whether the handle owns a program.
     [[nodiscard]] auto isValid() const noexcept -> bool;
 
+    /// @brief Process-local resource ID shared by copies of this handle. Empty handles return zero.
+    [[nodiscard]] auto getId() const noexcept -> std::uint64_t;
+
 private:
     friend class ResourceManager;
     friend class core::vulkan::renderer::MeshPipelineCache;
@@ -96,5 +99,6 @@ private:
     explicit ShaderProgram(std::shared_ptr<const State> state);
 
     std::shared_ptr<Identity> _identity;
+    std::uint64_t _id {0};
 };
 }

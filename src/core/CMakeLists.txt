@@ -13,6 +13,7 @@ panda_add_component(panda_core
         geometry/Sphere.cpp
         Buffer.cpp
         Mesh.cpp
+        ResourceId.cpp
         Texture.cpp
         EnvironmentMap.cpp
         OffscreenTarget.cpp
@@ -113,6 +114,7 @@ panda_add_component(panda_core
     PRIVATE_HEADERS
         EnvironmentMapFilter.hpp
         Math.hpp
+        ResourceId.hpp
         vulkan/EngineCreation.hpp
         vulkan/EngineCreateInfo.hpp
         vulkan/DeviceContext.hpp

@@ -112,6 +112,9 @@ public:
     ~Texture();
     /// @brief Reports whether this handle retains an image.
     [[nodiscard]] auto isValid() const noexcept -> bool;
+
+    /// @brief Process-local resource ID shared by copies of this handle. Empty handles return zero.
+    [[nodiscard]] auto getId() const noexcept -> std::uint64_t;
     /// @brief Compares whether two handles retain the same image resource.
     [[nodiscard]] auto operator==(const Texture& other) const noexcept -> bool;
     /// @brief Returns the image extent in texels (x is width, y is height), or zero for an empty handle.
@@ -133,6 +136,7 @@ private:
     friend struct std::hash<panda::Texture>;
     explicit Texture(std::shared_ptr<detail::TextureResource> resource);
     std::shared_ptr<detail::TextureResource> _resource;
+    std::uint64_t _id {0};
 };
 
 /// @brief Combines two texture operation flags.

@@ -13,6 +13,7 @@
 #include <expected>
 #include <glm/ext/matrix_float3x3.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
+#include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/gtc/matrix_access.hpp>
 #include <glm/matrix.hpp>
@@ -72,24 +73,20 @@ auto cameraDepthForMesh(const glm::mat4& viewProjection, const glm::mat4& modelM
 }
 }
 
-auto makeClearColor(vk::Format format) -> vk::ClearColorValue
+auto makeClearColor(vk::Format format, glm::vec3 color) -> vk::ClearColorValue
 {
-    static constexpr auto clearRed = 0.025F;
-    static constexpr auto clearGreen = 0.035F;
-    static constexpr auto clearBlue = 0.05F;
     const auto isSrgb = format == vk::Format::eB8G8R8A8Srgb || format == vk::Format::eR8G8B8A8Srgb;
     const auto isHdr = format == hdrColorFormat;
     return vk::ClearColorValue {
-        std::array {isSrgb || isHdr ? clearRed : ::panda::detail::linearToSrgb(clearRed),
-                    isSrgb || isHdr ? clearGreen : ::panda::detail::linearToSrgb(clearGreen),
-                    isSrgb || isHdr ? clearBlue : ::panda::detail::linearToSrgb(clearBlue),
+        std::array {isSrgb || isHdr ? color.x : ::panda::detail::linearToSrgb(color.x),
+                    isSrgb || isHdr ? color.y : ::panda::detail::linearToSrgb(color.y),
+                    isSrgb || isHdr ? color.z : ::panda::detail::linearToSrgb(color.z),
                     1.0F}
     };
 }
 
-auto makeToneMappedClearColor(vk::Format format) -> vk::ClearColorValue
+auto makeToneMappedClearColor(vk::Format format, glm::vec3 color) -> vk::ClearColorValue
 {
-    constexpr auto clear = std::array {0.025F, 0.035F, 0.05F};
     const auto srgb = format == vk::Format::eB8G8R8A8Srgb || format == vk::Format::eR8G8B8A8Srgb;
     const auto transform = [srgb](float value) {
         const auto mapped =
@@ -101,7 +98,7 @@ auto makeToneMappedClearColor(vk::Format format) -> vk::ClearColorValue
         return ::panda::detail::linearToSrgb(mapped);
     };
     return vk::ClearColorValue {
-        std::array {transform(clear.at(0)), transform(clear.at(1)), transform(clear.at(2)), 1.0F}
+        std::array {transform(color.x), transform(color.y), transform(color.z), 1.0F}
     };
 }
 
@@ -277,7 +274,7 @@ void MeshRenderer::record(vk::CommandBuffer command, std::size_t frameIndex, con
     _attachments->transitionColor(command, frameIndex);
     _attachments->transitionDepth(command, frameIndex);
     _attachments->transitionResolvedColorToAttachment(command, frameIndex);
-    recordAttachments(command, _attachments->getResolvedColorView(frameIndex), frameIndex);
+    recordAttachments(command, _attachments->getResolvedColorView(frameIndex), frameIndex, view.backgroundColor);
     recordColorPass(command, frameIndex, view);
     _attachments->transitionResolvedColorToSampling(command, frameIndex);
 }
@@ -421,7 +418,10 @@ void MeshRenderer::recordBlendedDraws(vk::CommandBuffer command, std::size_t fra
     _blendDraws.clear();
 }
 
-void MeshRenderer::recordAttachments(vk::CommandBuffer command, vk::ImageView outputView, std::size_t frameIndex) const
+void MeshRenderer::recordAttachments(vk::CommandBuffer command,
+                                     vk::ImageView outputView,
+                                     std::size_t frameIndex,
+                                     glm::vec3 backgroundColor) const
 {
     const auto& output = _attachments->getOutputDescription();
     const auto multisampled = output.sampleCount != vk::SampleCountFlagBits::e1;
@@ -430,7 +430,7 @@ void MeshRenderer::recordAttachments(vk::CommandBuffer command, vk::ImageView ou
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eClear,
         .storeOp = multisampled ? vk::AttachmentStoreOp::eDontCare : vk::AttachmentStoreOp::eStore,
-        .clearValue = vk::ClearValue {.color = makeClearColor(output.colorFormat)}};
+        .clearValue = vk::ClearValue {.color = makeClearColor(output.colorFormat, backgroundColor)}};
     if (multisampled)
     {
         color.resolveMode = vk::ResolveModeFlagBits::eAverage;

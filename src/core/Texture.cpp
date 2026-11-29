@@ -7,6 +7,7 @@
 #include <panda/resources/Texture.hpp>
 #include <utility>
 
+#include "ResourceId.hpp"
 #include "vulkan/resources/TextureResource.hpp"
 
 namespace panda
@@ -19,13 +20,19 @@ auto Texture::operator=(Texture&& other) noexcept -> Texture& = default;
 Texture::~Texture() = default;
 
 Texture::Texture(std::shared_ptr<detail::TextureResource> resource)
-    : _resource {std::move(resource)}
+    : _resource {std::move(resource)},
+      _id {detail::allocateResourceId()}
 {
 }
 
 auto Texture::isValid() const noexcept -> bool
 {
     return _resource != nullptr;
+}
+
+auto Texture::getId() const noexcept -> std::uint64_t
+{
+    return isValid() ? _id : 0;
 }
 
 auto Texture::operator==(const Texture& other) const noexcept -> bool

@@ -15,6 +15,7 @@
 #include <variant>
 #include <vector>
 
+#include "ResourceId.hpp"
 #include "vulkan/renderer/FrameDescriptors.hpp"
 #include "vulkan/renderer/ShaderProgramState.hpp"
 #include "vulkan/renderer/ShaderReflection.hpp"
@@ -190,7 +191,8 @@ auto ShaderProgram::create(const vk::raii::Device& device, const ProgramDesc& de
 }
 
 ShaderProgram::ShaderProgram(std::shared_ptr<const State> state)
-    : _identity {std::make_shared<Identity>()}
+    : _identity {std::make_shared<Identity>()},
+      _id {detail::allocateResourceId()}
 {
     _identity->current = std::move(state);
 }
@@ -203,5 +205,10 @@ auto ShaderProgram::snapshot() const -> std::shared_ptr<const State>
 auto ShaderProgram::isValid() const noexcept -> bool
 {
     return snapshot() != nullptr;
+}
+
+auto ShaderProgram::getId() const noexcept -> std::uint64_t
+{
+    return isValid() ? _id : 0;
 }
 }

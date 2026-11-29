@@ -575,6 +575,7 @@ auto isDeviceInspectionFailureFatal(ErrorCode code) -> bool
     {
     case ErrorCode::SurfaceLost:
     case ErrorCode::InvalidArgument:
+    case ErrorCode::NotSerializable:
         return true;
     case ErrorCode::Unsupported:
     case ErrorCode::ResourceExhausted:

@@ -91,7 +91,10 @@ if (PANDA_BUILD_BENCHMARKS)
             "ARGPARSE_BUILD_SAMPLES OFF"
             "ARGPARSE_INSTALL OFF"
     )
-    # JSON reports are private to the optional benchmark executable.
+endif ()
+
+if(PANDA_BUILD_BENCHMARKS OR (PANDA_BUILD_EXAMPLES AND PANDA_BUILD_SCENE))
+    # JSON is private to the scene example and optional benchmark executable.
     panda_add_dependency(nlohmann_json 3.12.0
             GIT_TAG v3.12.0
             GITHUB_REPOSITORY nlohmann/json

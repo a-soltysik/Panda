@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <glm/ext/vector_float3.hpp>
 #include <iterator>
 #include <memory>
 #include <numeric>
@@ -95,14 +96,15 @@ auto createFrameCommands(const vk::raii::Device& device,
     return {};
 }
 
-void recordClearRendering(vk::CommandBuffer command, const FrameOutput& output)
+void recordClearRendering(vk::CommandBuffer command, const FrameOutput& output, glm::vec3 backgroundColor)
 {
     const auto attachment = vk::RenderingAttachmentInfo {
         .imageView = output.imageView,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eClear,
         .storeOp = vk::AttachmentStoreOp::eStore,
-        .clearValue = vk::ClearValue {.color = renderer::makeToneMappedClearColor(output.colorFormat)}};
+        .clearValue =
+            vk::ClearValue {.color = renderer::makeToneMappedClearColor(output.colorFormat, backgroundColor)}};
     const auto rendering = vk::RenderingInfo {.renderArea = vk::Rect2D {.extent = output.extent},
                                               .layerCount = 1,
                                               .colorAttachmentCount = 1,
@@ -224,10 +226,10 @@ auto FrameExecution::recordViewContent(std::size_t index,
 {
     if (view.meshes.empty() && view.proceduralDraws.empty() && !view.skybox)
     {
-        recordClearRendering(_slots.at(index).command, output);
+        recordClearRendering(_slots.at(index).command, output, view.backgroundColor);
         if (additionalOutput != nullptr)
         {
-            recordClearRendering(_slots.at(index).command, *additionalOutput);
+            recordClearRendering(_slots.at(index).command, *additionalOutput, view.backgroundColor);
         }
         return {};
     }
