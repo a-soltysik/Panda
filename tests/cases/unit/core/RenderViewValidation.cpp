@@ -43,6 +43,33 @@ TEST(RenderViewValidation, AcceptsEmptyBackgroundView)
     EXPECT_TRUE(validateRenderViewData(RenderView {}));
 }
 
+TEST(RenderViewValidation, RejectsInvalidAmbientAndBackgroundSettings)
+{
+    auto view = RenderView {};
+    view.ambientColor.x = -1.0F;
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+
+    view = RenderView {};
+    view.ambientColor.y = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+
+    view = RenderView {};
+    view.ambientIntensity = -1.0F;
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+
+    view = RenderView {};
+    view.ambientIntensity = std::numeric_limits<float>::infinity();
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+
+    view = RenderView {};
+    view.backgroundColor.z = -1.0F;
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+
+    view = RenderView {};
+    view.backgroundColor.z = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+}
+
 TEST(RenderViewValidation, RejectsNonFiniteCameraAndZeroDirection)
 {
     auto view = RenderView {};
@@ -215,6 +242,18 @@ TEST(RenderViewValidation, RejectsNonFiniteTint)
     view.meshes.push_back({});
     auto& tint = view.meshes.back().instances.front().tint;
     tint.r = std::numeric_limits<float>::infinity();
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+}
+
+TEST(RenderViewValidation, RejectsInvalidProceduralTransformsAndTints)
+{
+    auto view = RenderView {};
+    view.proceduralDraws.emplace_back();
+    view.proceduralDraws.front().modelMatrix = glm::mat4 {0.0F};
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+
+    view.proceduralDraws.front().modelMatrix = glm::mat4 {1.0F};
+    view.proceduralDraws.front().tint.r = -1.0F;
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 }
 

@@ -1052,6 +1052,63 @@ TEST_F(ContextResourcesIntegration, RejectsShadowBindingsWithDifferentLayoutsOrN
     }
 }
 
+TEST_F(ContextResourcesIntegration, ValidatesProgramContractsAndAcceptsAnUnchangedPushConstantInterface)
+{
+    expectHeadless();
+    expectParentsDestroyed(true, false);
+    const auto engine = panda::Engine::create();
+    ASSERT_TRUE(engine);
+
+    const auto drawConstantsVertex =
+        shaderCode("fixtures/shaders/program_draw_constants.vert", panda::ShaderStage::Vertex);
+    const auto cameraFragment = shaderCode("fixtures/shaders/program_camera.frag", panda::ShaderStage::Fragment);
+    auto description = panda::ProgramDesc {.vertex = drawConstantsVertex,
+                                           .fragment = cameraFragment,
+                                           .vertexInput = panda::ShaderVertexInput::StandardMesh,
+                                           .shadow = panda::ShaderShadowMode::None};
+    const auto program = engine->getResourceManager().createShaderProgram(description);
+    ASSERT_TRUE(program) << program.error().message;
+    const auto reloaded = engine->getResourceManager().reloadShaderProgram(*program, description);
+    ASSERT_TRUE(reloaded) << reloaded.error().message;
+
+    description.vertex.stage = panda::ShaderStage::Fragment;
+    const auto wrongVertexStage = engine->getResourceManager().createShaderProgram(description);
+    ASSERT_FALSE(wrongVertexStage);
+    EXPECT_EQ(wrongVertexStage.error().code, panda::ErrorCode::InvalidArgument);
+
+    description.vertex = drawConstantsVertex;
+    description.fragment = shaderCode("fixtures/shaders/program_camera.frag", panda::ShaderStage::Vertex);
+    const auto wrongFragmentStage = engine->getResourceManager().createShaderProgram(description);
+    ASSERT_FALSE(wrongFragmentStage);
+    EXPECT_EQ(wrongFragmentStage.error().code, panda::ErrorCode::InvalidArgument);
+
+    description.fragment = cameraFragment;
+    description.vertexInput = panda::ShaderVertexInput::Procedural;
+    const auto proceduralMeshInput = engine->getResourceManager().createShaderProgram(description);
+    ASSERT_FALSE(proceduralMeshInput);
+    EXPECT_EQ(proceduralMeshInput.error().code, panda::ErrorCode::InvalidArgument);
+
+    description.vertex = shaderCode("fixtures/shaders/program_camera.vert", panda::ShaderStage::Vertex);
+    description.shadow = panda::ShaderShadowMode::StandardMesh;
+    const auto incompatibleShadowMode = engine->getResourceManager().createShaderProgram(description);
+    ASSERT_FALSE(incompatibleShadowMode);
+    EXPECT_EQ(incompatibleShadowMode.error().code, panda::ErrorCode::InvalidArgument);
+
+    description.shadow = panda::ShaderShadowStages {
+        .vertex = shaderCode("fixtures/shaders/program_camera.vert", panda::ShaderStage::Fragment),
+        .fragment = std::nullopt};
+    const auto wrongShadowStage = engine->getResourceManager().createShaderProgram(description);
+    ASSERT_FALSE(wrongShadowStage);
+    EXPECT_EQ(wrongShadowStage.error().code, panda::ErrorCode::InvalidArgument);
+
+    description.shadow = panda::ShaderShadowMode::None;
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Exercise the public contract check.
+    description.vertexInput = static_cast<panda::ShaderVertexInput>(255);
+    const auto invalidVertexInput = engine->getResourceManager().createShaderProgram(description);
+    ASSERT_FALSE(invalidVertexInput);
+    EXPECT_EQ(invalidVertexInput.error().code, panda::ErrorCode::InvalidArgument);
+}
+
 TEST_F(ContextResourcesIntegration, EmptyAndInvalidTexturesNeverCreateNativeImages)
 {
     expectHeadless();

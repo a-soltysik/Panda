@@ -364,7 +364,9 @@ TEST(ResourceMappings, MapsOnlyPublicTextureFormatsAndUsages)
 
 TEST(Texture, EmptyHandleReportsZeroMipLevels)
 {
-    EXPECT_EQ(panda::Texture {}.getMipLevels(), 0U);
+    const auto texture = panda::Texture {};
+    EXPECT_EQ(texture.getId(), 0U);
+    EXPECT_EQ(texture.getMipLevels(), 0U);
 }
 
 TEST_F(TextureResourceTest, RejectsInvalidDescriptionsBeforeCreatingNativeObjects)

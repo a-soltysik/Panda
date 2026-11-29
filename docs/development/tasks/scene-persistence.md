@@ -34,23 +34,50 @@ Specifications: [Scene persistence boundary](../../design/contracts/scene.md#per
 
 ## Current verification
 
-- Windows `msvc-quality`, public header isolation, formatting and
-  `clang-cuda-analysis-windows` passed. `msvc-fast` built all enabled targets,
-  including the multi-source application. Full CTest reported 782 passes,
-  5 skips and no failures out of 787 tests.
-- Ubuntu under WSL passed `gcc-quality`, public header isolation, formatting,
-  `clang-cuda-analysis` and `gcc-fast`. Full CTest reported 779 passes,
-  8 skips and no failures out of 787 tests.
-- The Linux GCC `gcc-unity` preset built successfully, including `Panda::Scene`
-  and `Panda::Example::App`.
-- The Scene system test passed on both platforms. It checks ID reuse for copies
-  of a mesh handle, distinct runtime IDs for newly created meshes and preservation
-  of the saved asset ID across reconstruction.
+- Windows `msvc-quality`, interface-header isolation and formatting checks
+  passed. `clang-cuda-analysis-windows` passed with the configured warning that
+  the installed CUDA version is newer than Clang's partially supported 12.9.
+- Windows `msvc-fast` built all enabled targets. Full CTest passed 798 tests,
+  skipped 5 and had no failures out of 803 tests. The skips were two
+  file-full simulations and three noncoherent-memory cases.
+- Ubuntu under WSL passed `gcc-quality`, interface-header isolation and
+  formatting checks. `clang-cuda-analysis` passed with the same CUDA-version
+  warning. The full `gcc-fast` build and CTest passed 795 tests, skipped 8 and
+  had no failures out of 803 tests. The skips were unsupported external-buffer
+  scenarios, CUDA interop cases and noncoherent-memory cases.
+- The final `gcc-coverage` build used ccache. `ctest --preset gcc-coverage-all`
+  passed 780 tests, skipped 4 and had no failures out of 784 tests.
+  `panda_coverage_report` measured 95.2% line, 98.7% function and 83.7% branch
+  coverage overall.
+- Coverage for the files called out in the review:
+
+  | Source file | Lines | Branches |
+  | --- | ---: | ---: |
+  | `src/scene/SceneDocumentAdapter.cpp` | 99.2% | 86.4% |
+  | `src/scene/SceneState.cpp` | 98.9% | 91.5% |
+  | `src/scene/Scene.cpp` | 100.0% | 100.0% |
+  | `src/core/vulkan/renderer/RenderViewValidation.cpp` | 100.0% | 94.1% |
+  | `src/core/ShaderProgram.cpp` | 100.0% | 74.8% |
+  | `src/core/Texture.cpp` | 100.0% | 100.0% |
+  | `src/core/Mesh.cpp` | 100.0% | 100.0% |
+  | `src/scene/SceneRenderViewBuilder.cpp` | 99.3% | 88.5% |
+
+- Remaining missed lines are defensive paths after document validation or
+  private-state invariants: restoring a validated hierarchy/settings/camera,
+  exhausting or colliding material IDs, a live entity without its object ID,
+  and selecting a camera without a lens. The lens and object-ID states cannot
+  be created through the public API.
+- `clang-format` and `git diff --check` passed. The scene round-trip system test
+  passed on Windows and Linux; it checks scene settings, shared material values,
+  asset references, cameras, lights and restored render-view resources.
 - `gcc-docs` generated the public API documentation. The documentation checker
   checked 93 Markdown files; `docs-checks` validated 46 Mermaid diagrams.
 - Tool versions: CMake 4.4.2 and ccache 4.13.6 on Windows; CMake 4.2.3 and
   ccache 4.12.3 on Ubuntu; clang-format 22.1.8 and 22.1.2 respectively. Both
   ccache configurations were enabled and recorded cache hits.
+
+The coverage follow-up changes tests, fixtures and this task's verification
+record. It does not modify production engine code or add tests for examples.
 
 Learning: Explain why Panda exposes a document conversion API while the
 application chooses JSON, asset records and storage, and what remains unchanged

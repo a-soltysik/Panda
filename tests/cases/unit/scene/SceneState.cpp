@@ -52,6 +52,13 @@ TEST(SceneState, RejectsStaleAndCrossSceneHandlesAfterSlotReuse)
     const auto staleResult = firstScene.getLocalTransform(stale);
     ASSERT_FALSE(staleResult);
     EXPECT_EQ(staleResult.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_FALSE(firstScene.setLocalTransform(stale, {}));
+    EXPECT_FALSE(firstScene.getWorldTransform(stale));
+    EXPECT_FALSE(firstScene.getParent(stale));
+    EXPECT_FALSE(firstScene.setParent(stale, std::nullopt, panda::scene::ReparentMode::KeepLocal));
+    EXPECT_FALSE(firstScene.destroyEntity(stale));
+    EXPECT_FALSE(firstScene.setMesh(stale, std::nullopt));
+    EXPECT_FALSE(firstScene.setActiveCamera(stale));
     const auto foreignResult = secondScene.getLocalTransform(replacement);
     ASSERT_FALSE(foreignResult);
     EXPECT_EQ(foreignResult.error().code, panda::ErrorCode::InvalidArgument);
@@ -60,6 +67,8 @@ TEST(SceneState, RejectsStaleAndCrossSceneHandlesAfterSlotReuse)
 TEST(SceneState, GeneratesStableObjectIdsAndRejectsReuse)
 {
     auto scene = panda::scene::detail::SceneState {};
+    EXPECT_FALSE(scene.createEntity(
+        {.name = {}, .transform = {.position = {std::numeric_limits<float>::quiet_NaN(), 0.0F, 0.0F}}}));
     const auto explicitId = panda::scene::ObjectId {0x0123456789abcdefULL};
     EXPECT_FALSE(scene.getObjectId(panda::scene::Entity {}));
     EXPECT_FALSE(scene.findEntity(panda::scene::ObjectId {0}));
@@ -168,6 +177,36 @@ TEST(SceneState, RejectsForeignParentsInvalidModesAndOverflowingWorldTransforms)
     const auto overflowingChild = createObject(scene, {.name = {}, .transform = {.scale = hugeScale}});
     ASSERT_TRUE(scene.setParent(overflowingChild, parent, panda::scene::ReparentMode::KeepLocal));
     EXPECT_FALSE(scene.getWorldTransform(overflowingChild));
+    EXPECT_FALSE(scene.setParent(overflowingChild, std::nullopt, panda::scene::ReparentMode::KeepWorld));
+
+    const auto overflowingGrandchild = createObject(scene);
+    ASSERT_TRUE(scene.setParent(overflowingGrandchild, overflowingChild, panda::scene::ReparentMode::KeepLocal));
+    EXPECT_FALSE(scene.setLocalTransform(overflowingGrandchild, {}));
+
+    const auto reparentCandidate = createObject(scene);
+    EXPECT_FALSE(scene.setParent(reparentCandidate, overflowingChild, panda::scene::ReparentMode::KeepWorld));
+
+    const auto firstParent = createObject(scene);
+    const auto secondParent = createObject(scene);
+    const auto movedChild = createObject(scene);
+    ASSERT_TRUE(scene.setParent(movedChild, firstParent, panda::scene::ReparentMode::KeepLocal));
+    ASSERT_TRUE(scene.setParent(movedChild, secondParent, panda::scene::ReparentMode::KeepLocal));
+    const auto movedParent = scene.getParent(movedChild);
+    ASSERT_TRUE(movedParent);
+    ASSERT_TRUE(movedParent->has_value());
+    EXPECT_EQ(movedParent->value(), secondParent);
+    ASSERT_TRUE(scene.destroyEntity(movedChild));
+
+    const auto tinyScale = glm::vec3 {1.0e-6F};
+    auto singularParent = createObject(scene, {.name = {}, .transform = {.scale = tinyScale}});
+    for (auto depth = 0; depth < 6; ++depth)
+    {
+        const auto childAtDepth = createObject(scene, {.name = {}, .transform = {.scale = tinyScale}});
+        ASSERT_TRUE(scene.setParent(childAtDepth, singularParent, panda::scene::ReparentMode::KeepLocal));
+        singularParent = childAtDepth;
+    }
+    const auto keepWorldChild = createObject(scene);
+    EXPECT_FALSE(scene.setParent(keepWorldChild, singularParent, panda::scene::ReparentMode::KeepWorld));
 
     const auto editableChild = createObject(scene);
     ASSERT_TRUE(scene.setParent(editableChild, parent, panda::scene::ReparentMode::KeepLocal));
@@ -675,4 +714,58 @@ TEST(SceneState, KeepsWorldTransformUnderReflectedUniformParent)
     const auto updated = scene.getWorldTransform(child);
     ASSERT_TRUE(updated);
     expectMatrixNear(*updated, *original);
+}
+
+TEST(SceneState, ValidatesSettingsAndManagesRegisteredMaterials)
+{
+    auto scene = panda::scene::detail::SceneState {};
+    const auto settings = panda::scene::SceneSettings {
+        .ambientColor = {0.2F, 0.3F, 0.4F},
+        .ambientIntensity = 0.5F,
+        .requestedSampleCount = panda::SampleCount::Two,
+        .backgroundColor = {0.6F, 0.7F, 0.8F}
+    };
+    ASSERT_TRUE(scene.setSettings(settings));
+    EXPECT_EQ(scene.getSettings().ambientColor, settings.ambientColor);
+    EXPECT_EQ(scene.getSettings().ambientIntensity, settings.ambientIntensity);
+    EXPECT_EQ(scene.getSettings().requestedSampleCount, settings.requestedSampleCount);
+    EXPECT_EQ(scene.getSettings().backgroundColor, settings.backgroundColor);
+
+    auto invalidSettings = settings;
+    invalidSettings.ambientColor.x = -1.0F;
+    EXPECT_FALSE(scene.setSettings(invalidSettings));
+    invalidSettings = settings;
+    invalidSettings.ambientIntensity = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(scene.setSettings(invalidSettings));
+    invalidSettings = settings;
+    invalidSettings.backgroundColor.x = std::numeric_limits<float>::infinity();
+    EXPECT_FALSE(scene.setSettings(invalidSettings));
+    invalidSettings = settings;
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Test invalid scene settings.
+    invalidSettings.requestedSampleCount = static_cast<panda::SampleCount>(3);
+    EXPECT_FALSE(scene.setSettings(invalidSettings));
+    EXPECT_EQ(scene.getSettings().ambientColor, settings.ambientColor);
+    invalidSettings = settings;
+    invalidSettings.requestedSampleCount = panda::SampleCount::One;
+    EXPECT_TRUE(scene.setSettings(invalidSettings));
+    EXPECT_TRUE(scene.setSettings(settings));
+
+    auto material = panda::Material {};
+    material.baseColor = {0.1F, 0.2F, 0.3F, 0.4F};
+    const auto materialId = scene.registerMaterial(material);
+    ASSERT_TRUE(materialId);
+    EXPECT_EQ(materialId->getValue(), 1U);
+    EXPECT_FALSE(scene.getRegisteredMaterial(panda::scene::MaterialId {99}));
+    const auto registered = scene.getRegisteredMaterial(*materialId);
+    ASSERT_TRUE(registered);
+    EXPECT_EQ(registered->baseColor, material.baseColor);
+
+    material.roughness = 0.25F;
+    ASSERT_TRUE(scene.setRegisteredMaterial(*materialId, material));
+    EXPECT_FLOAT_EQ(scene.getRegisteredMaterial(*materialId)->roughness, 0.25F);
+    EXPECT_FALSE(scene.setRegisteredMaterial(panda::scene::MaterialId {99}, material));
+
+    const auto object = createObject(scene);
+    EXPECT_FALSE(scene.setSceneMaterial(panda::scene::Entity {}, *materialId));
+    EXPECT_FALSE(scene.setSceneMaterial(object, *materialId));
 }

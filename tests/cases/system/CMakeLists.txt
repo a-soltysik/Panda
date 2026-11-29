@@ -69,9 +69,13 @@ endif()
 if(TARGET Panda::Scene)
     panda_add_test(panda_system_scene system
         SOURCES SceneRendering.cpp
-        HEADERS "${PROJECT_SOURCE_DIR}/tests/support/RenderingTestSupport.hpp"
+        HEADERS "${PROJECT_SOURCE_DIR}/tests/support/EnvironmentLighting.hpp"
+                "${PROJECT_SOURCE_DIR}/tests/support/RenderingTestSupport.hpp"
                 "${PROJECT_SOURCE_DIR}/tests/support/TestGeometry.hpp"
         LIBRARIES Panda::Scene PandaTest::Support PandaTest::LogCapture PandaTest::RenderingSupport)
+    panda_add_shaders(panda_system_scene
+        NAMESPACE test::application_shader
+        SOURCES fixtures/shaders/application_resources.vert fixtures/shaders/application_resources.frag)
 endif()
 
 if(TARGET Panda::Cuda)

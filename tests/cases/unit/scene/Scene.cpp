@@ -1,12 +1,38 @@
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstddef>
+#include <limits>
 #include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
+#include <panda/rendering/ShaderResources.hpp>
 #include <panda/resources/Texture.hpp>
 #include <panda/scene/Scene.hpp>
 #include <tuple>
 #include <utility>
+#include <vector>
+
+namespace
+{
+auto validSceneDocument() -> panda::scene::SceneDocument
+{
+    auto document = panda::scene::SceneDocument {};
+    document.documentId = panda::scene::DocumentId {123};
+    document.materials.emplace_back();
+    auto object = panda::scene::SceneObjectDocument {};
+    object.id = panda::scene::ObjectId {1};
+    document.objects.push_back(object);
+    return document;
+}
+
+void expectInvalidDocument(const panda::scene::SceneDocument& document)
+{
+    const auto restored = panda::scene::Scene::fromDocument(document);
+    ASSERT_FALSE(restored);
+    EXPECT_EQ(restored.error().code, panda::ErrorCode::InvalidArgument);
+}
+}
 
 TEST(Scene, ConstructsAndPreparesRenderView)
 {
@@ -84,8 +110,10 @@ TEST(Scene, RejectsInvalidHierarchyAndUnresolvedMeshAssets)
     document.objects.clear();
     auto meshObject = panda::scene::SceneObjectDocument {};
     meshObject.id = panda::scene::ObjectId {3};
-    meshObject.mesh = panda::scene::SceneMeshDocument {.assetId = panda::scene::AssetId {17},
-                                                       .materialId = panda::scene::MaterialId {0}};
+    auto mesh = panda::scene::SceneMeshDocument {};
+    mesh.assetId = panda::scene::AssetId {17};
+    mesh.materialId = panda::scene::MaterialId {0};
+    meshObject.mesh = mesh;
     document.objects.push_back(meshObject);
     const auto missingMesh = panda::scene::Scene::fromDocument(document);
     ASSERT_FALSE(missingMesh);
@@ -115,4 +143,306 @@ TEST(Scene, CopiesEnvironmentAndSkyboxIntoRenderSnapshots)
     EXPECT_FALSE(clearedSnapshot->skybox);
     EXPECT_TRUE(snapshot->environment);
     EXPECT_TRUE(snapshot->skybox);
+}
+
+TEST(Scene, OmitsDeletedObjectsFromDocuments)
+{
+    auto scene = panda::scene::Scene {};
+    const auto removed = scene.createEntity({.name = "Removed"});
+    const auto retained = scene.createEntity({.name = "Retained"});
+    ASSERT_TRUE(removed);
+    ASSERT_TRUE(retained);
+    const auto retainedId = scene.getObjectId(*retained);
+    ASSERT_TRUE(retainedId);
+    ASSERT_TRUE(scene.destroyEntity(*removed));
+
+    const auto document = scene.toDocument();
+
+    ASSERT_TRUE(document);
+    ASSERT_EQ(document->objects.size(), 1U);
+    EXPECT_EQ(document->objects.front().id, *retainedId);
+}
+
+TEST(Scene, ExposesSettingsAndRegisteredMaterialOperations)
+{
+    auto scene = panda::scene::Scene {};
+    const auto settings = panda::scene::SceneSettings {
+        .ambientColor = {0.2F, 0.3F, 0.4F},
+        .ambientIntensity = 0.5F,
+        .requestedSampleCount = panda::SampleCount::Two,
+        .backgroundColor = {0.6F, 0.7F, 0.8F}
+    };
+    ASSERT_TRUE(scene.setSettings(settings));
+    EXPECT_EQ(scene.getSettings().ambientColor, settings.ambientColor);
+    EXPECT_EQ(scene.getSettings().ambientIntensity, settings.ambientIntensity);
+    EXPECT_EQ(scene.getSettings().requestedSampleCount, settings.requestedSampleCount);
+    EXPECT_EQ(scene.getSettings().backgroundColor, settings.backgroundColor);
+
+    auto material = panda::Material {};
+    material.baseColor = {0.1F, 0.2F, 0.3F, 0.4F};
+    const auto materialId = scene.registerMaterial(material);
+    ASSERT_TRUE(materialId);
+    EXPECT_EQ(materialId->getValue(), 1U);
+    const auto registered = scene.getRegisteredMaterial(*materialId);
+    ASSERT_TRUE(registered);
+    EXPECT_EQ(registered->baseColor, material.baseColor);
+
+    material.roughness = 0.25F;
+    ASSERT_TRUE(scene.setRegisteredMaterial(*materialId, material));
+    EXPECT_FLOAT_EQ(scene.getRegisteredMaterial(*materialId)->roughness, 0.25F);
+    EXPECT_FALSE(scene.getRegisteredMaterial(panda::scene::MaterialId {99}));
+    EXPECT_FALSE(scene.setRegisteredMaterial(panda::scene::MaterialId {99}, material));
+
+    const auto object = scene.createEntity();
+    ASSERT_TRUE(object);
+    EXPECT_FALSE(scene.setSceneMaterial(*object, *materialId));
+    EXPECT_FALSE(scene.setSceneMaterial(*object, panda::scene::MaterialId {99}));
+}
+
+TEST(SceneDocument, RejectsUnsupportedVersionsAndInvalidSettings)
+{
+    const auto invalidDocuments =
+        std::array {[] {
+                        auto document = validSceneDocument();
+                        document.version = 2;
+                        return document;
+                    }(),
+                    [] {
+                        auto document = validSceneDocument();
+                        document.settings.ambientColor.x = -1.0F;
+                        return document;
+                    }(),
+                    [] {
+                        auto document = validSceneDocument();
+                        document.settings.ambientColor.x = std::numeric_limits<float>::quiet_NaN();
+                        return document;
+                    }(),
+                    [] {
+                        auto document = validSceneDocument();
+                        document.settings.ambientIntensity = -1.0F;
+                        return document;
+                    }(),
+                    [] {
+                        auto document = validSceneDocument();
+                        document.settings.ambientIntensity = std::numeric_limits<float>::infinity();
+                        return document;
+                    }(),
+                    [] {
+                        auto document = validSceneDocument();
+                        document.settings.backgroundColor.z = -1.0F;
+                        return document;
+                    }(),
+                    [] {
+                        auto document = validSceneDocument();
+                        document.settings.backgroundColor.z = std::numeric_limits<float>::infinity();
+                        return document;
+                    }(),
+                    [] {
+                        auto document = validSceneDocument();
+                        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Test invalid serialized input.
+                        document.settings.requestedSampleCount = static_cast<panda::SampleCount>(3);
+                        return document;
+                    }()};
+
+    for (const auto& document : invalidDocuments)
+    {
+        expectInvalidDocument(document);
+    }
+
+    auto oneSampleDocument = validSceneDocument();
+    oneSampleDocument.settings.requestedSampleCount = panda::SampleCount::One;
+    EXPECT_TRUE(panda::scene::Scene::fromDocument(oneSampleDocument));
+}
+
+TEST(SceneDocument, RejectsInvalidMaterialsAndObjectReferences)
+{
+    auto invalidDocuments = std::vector<panda::scene::SceneDocument> {};
+    const auto addInvalid = [&invalidDocuments](auto configure) {
+        auto document = validSceneDocument();
+        configure(document);
+        invalidDocuments.push_back(std::move(document));
+    };
+
+    addInvalid([](auto& document) {
+        document.materials.clear();
+    });
+    addInvalid([](auto& document) {
+        document.materials.push_back(document.materials.front());
+    });
+    addInvalid([](auto& document) {
+        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Test invalid serialized data.
+        document.materials.front().model = static_cast<panda::MaterialModel>(255);
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().baseColor.x = -1.0F;
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().baseColor.w = std::numeric_limits<float>::quiet_NaN();
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().emissive.z = -1.0F;
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().emissive.z = std::numeric_limits<float>::quiet_NaN();
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().normalScale = std::numeric_limits<float>::infinity();
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().metallic = std::numeric_limits<float>::quiet_NaN();
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().roughness = std::numeric_limits<float>::infinity();
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().alphaCutoff = 2.0F;
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().alphaCutoff = std::numeric_limits<float>::quiet_NaN();
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().alphaCutoff = -0.1F;
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().occlusionStrength = std::numeric_limits<float>::quiet_NaN();
+    });
+    addInvalid([](auto& document) {
+        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Test invalid serialized data.
+        document.materials.front().renderFace = static_cast<panda::RenderFace>(255);
+    });
+    addInvalid([](auto& document) {
+        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Test invalid serialized data.
+        document.materials.front().alphaMode = static_cast<panda::AlphaMode>(255);
+    });
+    addInvalid([](auto& document) {
+        document.objects.push_back(document.objects.front());
+    });
+    addInvalid([](auto& document) {
+        auto mesh = panda::scene::SceneMeshDocument {};
+        mesh.materialId = panda::scene::MaterialId {99};
+        document.objects.front().mesh = mesh;
+    });
+    addInvalid([](auto& document) {
+        auto mesh = panda::scene::SceneMeshDocument {};
+        mesh.tint = {-1.0F, 1.0F, 1.0F, 1.0F};
+        document.objects.front().mesh = mesh;
+    });
+    addInvalid([](auto& document) {
+        auto mesh = panda::scene::SceneMeshDocument {};
+        mesh.tint = {std::numeric_limits<float>::infinity(), 1.0F, 1.0F, 1.0F};
+        document.objects.front().mesh = mesh;
+    });
+    addInvalid([](auto& document) {
+        document.activeCameraId = panda::scene::ObjectId {1};
+    });
+    addInvalid([](auto& document) {
+        document.objects.front().parentId = panda::scene::ObjectId {99};
+    });
+    addInvalid([](auto& document) {
+        document.objects.front().parentId = panda::scene::ObjectId {2};
+        auto child = panda::scene::SceneObjectDocument {};
+        child.id = panda::scene::ObjectId {2};
+        child.parentId = panda::scene::ObjectId {1};
+        document.objects.push_back(child);
+    });
+
+    for (const auto& document : invalidDocuments)
+    {
+        expectInvalidDocument(document);
+    }
+}
+
+TEST(SceneDocument, RejectsInvalidComponentsAndMissingResources)
+{
+    auto invalidDocuments = std::vector<panda::scene::SceneDocument> {};
+    const auto addInvalid = [&invalidDocuments](auto configure) {
+        auto document = validSceneDocument();
+        configure(document);
+        invalidDocuments.push_back(std::move(document));
+    };
+
+    addInvalid([](auto& document) {
+        document.objects.front().localTransform.position.x = std::numeric_limits<float>::quiet_NaN();
+    });
+    addInvalid([](auto& document) {
+        document.objects.front().camera = panda::scene::PerspectiveCamera {.verticalFieldOfViewRadians = 0.0F};
+    });
+    addInvalid([](auto& document) {
+        document.objects.front().camera = panda::scene::OrthographicCamera {.height = 0.0F};
+    });
+    addInvalid([](auto& document) {
+        document.objects.front().light = panda::scene::PointLight {.range = 0.0F, .shadow = std::nullopt};
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().baseColorTextureAssetId = panda::scene::AssetId {17};
+    });
+    addInvalid([](auto& document) {
+        document.materials.front().shaderProgramAssetId = panda::scene::AssetId {17};
+    });
+    addInvalid([](auto& document) {
+        auto mesh = panda::scene::SceneMeshDocument {};
+        mesh.assetId = panda::scene::AssetId {17};
+        document.objects.front().mesh = mesh;
+    });
+    addInvalid([](auto& document) {
+        document.environment =
+            panda::scene::SceneEnvironmentDocument {.diffuseIrradianceAssetId = panda::scene::AssetId {17},
+                                                    .specularRadianceAssetId = panda::scene::AssetId {18}};
+    });
+    addInvalid([](auto& document) {
+        document.skyboxAssetId = panda::scene::AssetId {17};
+    });
+
+    for (const auto& document : invalidDocuments)
+    {
+        expectInvalidDocument(document);
+    }
+
+    auto document = validSceneDocument();
+    const auto invalidAsset = panda::scene::SceneAssets {
+        {.id = panda::scene::AssetId {0}, .resource = panda::Mesh {}}
+    };
+    const auto rejected = panda::scene::Scene::fromDocument(document, invalidAsset);
+    ASSERT_FALSE(rejected);
+    EXPECT_EQ(rejected.error().code, panda::ErrorCode::InvalidArgument);
+
+    const auto invalidResource = panda::scene::SceneAssets {
+        {.id = panda::scene::AssetId {17}, .resource = panda::Mesh {}}
+    };
+    const auto rejectedResource = panda::scene::Scene::fromDocument(document, invalidResource);
+    ASSERT_FALSE(rejectedResource);
+    EXPECT_EQ(rejectedResource.error().code, panda::ErrorCode::InvalidArgument);
+}
+
+TEST(Scene, DoesNotExportApplicationShaderBindingsOrInvalidResources)
+{
+    auto scene = panda::scene::Scene {};
+    auto material = panda::Material {};
+    material.shaderResources = panda::ShaderResources {
+        std::vector {panda::ShaderResourceBinding {.name = "applicationData",
+                                                   .resource = panda::ShaderUniformBlock {.bytes = {std::byte {1}}}}}};
+    ASSERT_TRUE(scene.registerMaterial(std::move(material)));
+    const auto shaderBindings = scene.toDocument();
+    ASSERT_FALSE(shaderBindings);
+    EXPECT_EQ(shaderBindings.error().code, panda::ErrorCode::NotSerializable);
+
+    auto invalidMaterialScene = panda::scene::Scene {};
+    auto invalidMaterial = panda::Material {};
+    invalidMaterial.baseColor.x = -1.0F;
+    ASSERT_TRUE(invalidMaterialScene.registerMaterial(invalidMaterial));
+    const auto materialValues = invalidMaterialScene.toDocument();
+    ASSERT_FALSE(materialValues);
+    EXPECT_EQ(materialValues.error().code, panda::ErrorCode::NotSerializable);
+
+    auto invalidEnvironmentScene = panda::scene::Scene {};
+    invalidEnvironmentScene.setEnvironment(panda::EnvironmentLighting {});
+    const auto environment = invalidEnvironmentScene.exportDocument();
+    ASSERT_FALSE(environment);
+    EXPECT_EQ(environment.error().code, panda::ErrorCode::NotSerializable);
+
+    auto invalidSkyboxScene = panda::scene::Scene {};
+    invalidSkyboxScene.setSkybox(panda::Texture {});
+    const auto skybox = invalidSkyboxScene.exportDocument();
+    ASSERT_FALSE(skybox);
+    EXPECT_EQ(skybox.error().code, panda::ErrorCode::NotSerializable);
 }
