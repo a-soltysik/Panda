@@ -26,6 +26,10 @@ labels; building system tests does not require running them.
 | Integration  | `tests/cases/integration/<module>` | Test real components and dependencies together                                      | `integration` |
 | System smoke | `tests/cases/system`               | Exercise bounded native startup, resource allocation, event processing and teardown | `system`      |
 
+Tests that inspect host data or exercise actual filesystem I/O use the
+`integration` label. Unit tests may check input validation before a file is
+opened.
+
 Test executables are grouped by level and compatible dependency selections, not
 necessarily by a whole module. Their
 CMake files own their sources and registration. Each unit source file tests one
@@ -47,8 +51,9 @@ and applies the matching label. GoogleTest suite and case names stay unchanged.
 
 Test-only CMake aliases describe their role: `PandaTest::Support` provides gMock
 and Base without pulling in the engine, `PandaTest::LogCapture` observes the real
-logger, and `PandaTest::GlfwMock` replaces GLFW when Tools is enabled. Log capture
-is an observer/helper, not a replacement logger. `PandaTest::MockHeaders` exposes mock declarations, including
+logger, `PandaTest::TemporaryDirectory` owns per-test filesystem fixtures, and
+`PandaTest::GlfwMock` replaces GLFW when Tools is enabled. Log capture is an
+observer/helper, not a replacement logger. `PandaTest::MockHeaders` exposes mock declarations, including
 `mocks/panda/base/SinkMock.hpp` and `mocks/panda/core/WindowSurfaceMock.hpp`,
 without selecting stub implementations. `PandaTest::VulkanMock` replaces the Vulkan
 loader for selected unit and integration targets. Core omits the loader from

@@ -15,6 +15,13 @@ panda_configure_test(panda_test_log_capture HEADERS
     ScopedMock.hpp
     mocks/panda/base/SinkMock.hpp)
 
+add_library(panda_test_temporary_directory STATIC TemporaryDirectory.cpp)
+set_target_properties(panda_test_temporary_directory PROPERTIES FOLDER "Panda/Test support")
+target_link_libraries(panda_test_temporary_directory PUBLIC panda_base)
+target_include_directories(panda_test_temporary_directory PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+panda_configure_test(panda_test_temporary_directory HEADERS TemporaryDirectory.hpp)
+add_library(PandaTest::TemporaryDirectory ALIAS panda_test_temporary_directory)
+
 if(TARGET Panda::Panda)
     add_library(panda_test_rendering_support STATIC RenderingTestSupport.cpp)
     set_target_properties(panda_test_rendering_support PROPERTIES FOLDER "Panda/Test support")

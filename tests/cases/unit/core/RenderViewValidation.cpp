@@ -9,17 +9,33 @@
 #include <cstddef>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
 #include <limits>
 #include <panda/base/Error.hpp>
 #include <panda/math/Projection.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/ShaderResources.hpp>
+#include <string>
 
 namespace
 {
 using panda::ErrorCode;
 using panda::RenderView;
 using panda::core::vulkan::renderer::validateRenderViewData;
+
+struct NegativeColorChannel
+{
+    const char* name;
+    glm::vec4 value;
+};
+
+class NegativeTintChannelTest : public testing::TestWithParam<NegativeColorChannel>
+{
+};
+
+class NegativeMaterialColorChannelTest : public testing::TestWithParam<NegativeColorChannel>
+{
+};
 }
 
 TEST(RenderViewValidation, AcceptsEmptyBackgroundView)
@@ -172,21 +188,32 @@ TEST(RenderViewValidation, RejectsSingularModel)
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 }
 
-TEST(RenderViewValidation, RejectsEachNegativeTintChannelAndNonFiniteTint)
+TEST_P(NegativeTintChannelTest, RejectsNegativeChannel)
+{
+    auto view = RenderView {};
+    view.meshes.push_back({});
+    view.meshes.back().instances.front().tint = GetParam().value;
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+}
+
+INSTANTIATE_TEST_SUITE_P(Channels,
+                         NegativeTintChannelTest,
+                         testing::Values(
+                             NegativeColorChannel {
+                                 .name = "Red", .value = {-1.0F, 1.0F, 1.0F, 1.0F}
+},
+                             NegativeColorChannel {.name = "Green", .value = {1.0F, -1.0F, 1.0F, 1.0F}},
+                             NegativeColorChannel {.name = "Blue", .value = {1.0F, 1.0F, -1.0F, 1.0F}},
+                             NegativeColorChannel {.name = "Alpha", .value = {1.0F, 1.0F, 1.0F, -1.0F}}),
+                         [](const testing::TestParamInfo<NegativeColorChannel>& testInfo) {
+                             return std::string {testInfo.param.name};
+                         });
+
+TEST(RenderViewValidation, RejectsNonFiniteTint)
 {
     auto view = RenderView {};
     view.meshes.push_back({});
     auto& tint = view.meshes.back().instances.front().tint;
-    const auto rejectNegative = [&view](float& component) {
-        component = -1.0F;
-        EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
-        component = 1.0F;
-    };
-    rejectNegative(tint.r);
-    rejectNegative(tint.g);
-    rejectNegative(tint.b);
-    rejectNegative(tint.a);
-
     tint.r = std::numeric_limits<float>::infinity();
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 }
@@ -262,21 +289,31 @@ TEST(RenderViewValidation, RejectsNonFiniteMaterialValuesAndUnknownModel)
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 }
 
-TEST(RenderViewValidation, RejectsEachNegativeMaterialColorChannelAndNonFiniteRoughness)
+TEST_P(NegativeMaterialColorChannelTest, RejectsNegativeChannel)
 {
     auto view = RenderView {};
     view.meshes.push_back({});
-    auto& color = view.meshes.back().material.baseColor;
-    const auto rejectNegative = [&view](float& component) {
-        component = -1.0F;
-        EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
-        component = 1.0F;
-    };
-    rejectNegative(color.r);
-    rejectNegative(color.g);
-    rejectNegative(color.b);
-    rejectNegative(color.a);
+    view.meshes.back().material.baseColor = GetParam().value;
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+}
 
+INSTANTIATE_TEST_SUITE_P(Channels,
+                         NegativeMaterialColorChannelTest,
+                         testing::Values(
+                             NegativeColorChannel {
+                                 .name = "Red", .value = {-1.0F, 1.0F, 1.0F, 1.0F}
+},
+                             NegativeColorChannel {.name = "Green", .value = {1.0F, -1.0F, 1.0F, 1.0F}},
+                             NegativeColorChannel {.name = "Blue", .value = {1.0F, 1.0F, -1.0F, 1.0F}},
+                             NegativeColorChannel {.name = "Alpha", .value = {1.0F, 1.0F, 1.0F, -1.0F}}),
+                         [](const testing::TestParamInfo<NegativeColorChannel>& testInfo) {
+                             return std::string {testInfo.param.name};
+                         });
+
+TEST(RenderViewValidation, RejectsNonFiniteRoughness)
+{
+    auto view = RenderView {};
+    view.meshes.push_back({});
     view.meshes.back().material.roughness = std::numeric_limits<float>::infinity();
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 }
