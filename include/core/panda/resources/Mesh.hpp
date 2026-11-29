@@ -83,6 +83,9 @@ public:
     ~Mesh();
     /// @brief Reports whether this handle retains a mesh.
     [[nodiscard]] auto isValid() const noexcept -> bool;
+
+    /// @brief Process-local resource ID shared by copies of this handle. Empty handles return zero.
+    [[nodiscard]] auto getId() const noexcept -> std::uint64_t;
     /// @brief Compares whether two handles retain the same mesh resource.
     [[nodiscard]] auto operator==(const Mesh& other) const noexcept -> bool;
     /// @brief Returns the vertex count, or zero for an empty handle.
@@ -109,6 +112,7 @@ private:
     friend struct std::hash<panda::Mesh>;
     explicit Mesh(std::shared_ptr<detail::MeshResource> resource);
     std::shared_ptr<detail::MeshResource> _resource;
+    std::uint64_t _id {0};
 };
 }
 

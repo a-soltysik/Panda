@@ -45,6 +45,31 @@ TEST(SceneRenderViewBuilder, BuildsOrthographicCameraAndDefaultsToNoDirectLight)
     EXPECT_TRUE(view->lights.empty());
 }
 
+TEST(SceneRenderViewBuilder, CopiesSceneSettingsIntoRenderView)
+{
+    auto scene = panda::scene::detail::SceneState {};
+    const auto camera = scene.createEntity({});
+    ASSERT_TRUE(camera);
+    ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setActiveCamera(*camera));
+    const auto settings = panda::scene::SceneSettings {
+        .ambientColor = {0.2F, 0.3F, 0.4F},
+        .ambientIntensity = 0.5F,
+        .requestedSampleCount = panda::SampleCount::Two,
+        .backgroundColor = {0.6F, 0.7F, 0.8F}
+    };
+    ASSERT_TRUE(scene.setSettings(settings));
+    auto builder = panda::scene::detail::SceneRenderViewBuilder {scene};
+
+    const auto view = builder.build(1.0F);
+
+    ASSERT_TRUE(view);
+    EXPECT_EQ(view->requestedSampleCount, settings.requestedSampleCount);
+    EXPECT_EQ(view->ambientColor, settings.ambientColor);
+    EXPECT_EQ(view->ambientIntensity, settings.ambientIntensity);
+    EXPECT_EQ(view->backgroundColor, settings.backgroundColor);
+}
+
 TEST(SceneRenderViewBuilder, RejectsInvalidAspectAndNonuniformCameraPose)
 {
     auto scene = panda::scene::detail::SceneState {};
@@ -206,15 +231,31 @@ TEST(SceneRenderViewBuilder, RejectsLightWithNonuniformWorldPose)
 
 TEST(SceneRenderViewBuilder, PropagatesUnrepresentableWorldTransform)
 {
-    auto scene = panda::scene::detail::SceneState {};
     static constexpr auto maximumScale = std::numeric_limits<float>::max();
-    const auto parent = scene.createEntity({.name = {}, .transform = {.scale = glm::vec3 {maximumScale}}});
-    ASSERT_TRUE(parent);
-    const auto camera = scene.createEntity({.name = {}, .transform = {.scale = glm::vec3 {maximumScale}}});
+    auto invalidCameraScene = panda::scene::detail::SceneState {};
+    const auto cameraParent =
+        invalidCameraScene.createEntity({.name = {}, .transform = {.scale = glm::vec3 {maximumScale}}});
+    ASSERT_TRUE(cameraParent);
+    const auto invalidCamera =
+        invalidCameraScene.createEntity({.name = {}, .transform = {.scale = glm::vec3 {maximumScale}}});
+    ASSERT_TRUE(invalidCamera);
+    ASSERT_TRUE(invalidCameraScene.setCamera(*invalidCamera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(invalidCameraScene.setActiveCamera(*invalidCamera));
+    ASSERT_TRUE(invalidCameraScene.setParent(*invalidCamera, *cameraParent, panda::scene::ReparentMode::KeepLocal));
+    auto invalidCameraBuilder = panda::scene::detail::SceneRenderViewBuilder {invalidCameraScene};
+    EXPECT_FALSE(invalidCameraBuilder.build(1.0F));
+
+    auto scene = panda::scene::detail::SceneState {};
+    const auto camera = scene.createEntity({});
     ASSERT_TRUE(camera);
     ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
-    ASSERT_TRUE(scene.setParent(*camera, *parent, panda::scene::ReparentMode::KeepLocal));
+    const auto parent = scene.createEntity({.name = {}, .transform = {.scale = glm::vec3 {maximumScale}}});
+    ASSERT_TRUE(parent);
+    const auto light = scene.createEntity({.name = {}, .transform = {.scale = glm::vec3 {maximumScale}}});
+    ASSERT_TRUE(light);
+    ASSERT_TRUE(scene.setLight(*light, panda::scene::DirectionalLight {}));
+    ASSERT_TRUE(scene.setParent(*light, *parent, panda::scene::ReparentMode::KeepLocal));
     auto builder = panda::scene::detail::SceneRenderViewBuilder {scene};
 
     const auto view = builder.build(1.0F);

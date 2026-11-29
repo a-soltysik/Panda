@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -11,6 +12,7 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/vector_relational.hpp>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
@@ -22,6 +24,7 @@
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/ObjectId.hpp>
 #include <panda/scene/Scene.hpp>
+#include <random>
 #include <ranges>
 #include <utility>
 #include <variant>
@@ -133,6 +136,95 @@ auto isValidSceneLight(const Light& light) -> bool
                                                    }},
                       light);
 }
+
+auto generateDocumentId() -> DocumentId
+{
+    auto source = std::random_device {};
+    auto distribution = std::uniform_int_distribution<std::uint64_t> {};
+    return DocumentId {distribution(source)};
+}
+}
+
+SceneState::SceneState()
+    : _documentId {generateDocumentId()}
+{
+}
+
+auto SceneState::getDocumentId() const -> DocumentId
+{
+    return _documentId;
+}
+
+auto SceneState::getSettings() const -> SceneSettings
+{
+    return _settings;
+}
+
+auto SceneState::setSettings(const SceneSettings& settings) -> Result<void>
+{
+    if (!isFinite(settings.ambientColor) || glm::any(glm::lessThan(settings.ambientColor, glm::vec3 {0.0F})) ||
+        !std::isfinite(settings.ambientIntensity) || settings.ambientIntensity < 0.0F ||
+        !isFinite(settings.backgroundColor) || glm::any(glm::lessThan(settings.backgroundColor, glm::vec3 {0.0F})) ||
+        (settings.requestedSampleCount != SampleCount::One && settings.requestedSampleCount != SampleCount::Two &&
+         settings.requestedSampleCount != SampleCount::Four))
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene settings are invalid")};
+    }
+    _settings = settings;
+    return {};
+}
+
+auto SceneState::registerMaterial(Material material) -> Result<MaterialId>
+{
+    auto candidate = _nextMaterialId.getValue();
+    while (_materials.contains(candidate))
+    {
+        if (candidate == std::numeric_limits<std::uint64_t>::max())
+        {
+            return std::unexpected {makeError(ErrorCode::ResourceExhausted, "Scene material ID space is exhausted")};
+        }
+        ++candidate;
+    }
+    const auto materialId = MaterialId {candidate};
+    _nextMaterialId = MaterialId {candidate == std::numeric_limits<std::uint64_t>::max() ? 1U : candidate + 1U};
+    _materials.emplace(materialId.getValue(), std::move(material));
+    return materialId;
+}
+
+auto SceneState::getRegisteredMaterial(MaterialId materialId) const -> Result<Material>
+{
+    const auto material = _materials.find(materialId.getValue());
+    if (material == _materials.end())
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene material ID is unknown")};
+    }
+    return material->second;
+}
+
+auto SceneState::setRegisteredMaterial(MaterialId materialId, Material material) -> Result<void>
+{
+    const auto found = _materials.find(materialId.getValue());
+    if (found == _materials.end())
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene material ID is unknown")};
+    }
+    found->second = std::move(material);
+    return {};
+}
+
+auto SceneState::setSceneMaterial(const Entity& entity, MaterialId materialId) -> Result<void>
+{
+    auto index = resolve(entity);
+    if (!index)
+    {
+        return std::unexpected {index.error()};
+    }
+    if (!slotAt(*index).mesh || !_materials.contains(materialId.getValue()))
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene material or mesh is unavailable")};
+    }
+    slotAt(*index).sceneMaterialId = materialId;
+    return {};
 }
 
 auto SceneState::createEntity(const EntityDesc& description) -> Result<Entity>
@@ -176,6 +268,7 @@ auto SceneState::insertEntity(ObjectId objectId,
                  .alive = true,
                  .dirty = false,
                  .mesh = std::nullopt,
+                 .sceneMaterialId = std::nullopt,
                  .camera = std::nullopt,
                  .orthographicCamera = std::nullopt,
                  .light = std::nullopt};
@@ -612,6 +705,7 @@ auto SceneState::setMesh(const Entity& entity, std::optional<MeshInstance> mesh)
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene mesh or tint is invalid")};
     }
     slotAt(*index).mesh = std::move(mesh);
+    slotAt(*index).sceneMaterialId.reset();
     return {};
 }
 

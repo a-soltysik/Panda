@@ -20,6 +20,7 @@
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/geometry/Sphere.hpp>
+#include <panda/geometry/VertexLayout.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -852,6 +853,47 @@ TEST_F(OffscreenRenderBackendSystem, DrawsProceduralInstancesFromNamedStorageBuf
         {.shaderProgram = *program, .shaderResources = {}, .vertexCount = 3, .instanceCount = 0});
     const auto emptyFrame = renderer.render(view, *target);
     ASSERT_TRUE(emptyFrame) << emptyFrame.error().message;
+}
+
+TEST_F(OffscreenRenderBackendSystem, RejectsInvalidSampleCountsAndMeshVertexLayouts)
+{
+    auto& engine = activeEngine();
+    const auto target = engine.getResourceManager().createOffscreenTarget({
+        .extent = {24, 24}
+    });
+    ASSERT_TRUE(target) << target.error().message;
+
+    auto view = panda::RenderView {};
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Test invalid render input.
+    view.requestedSampleCount = static_cast<panda::SampleCount>(3);
+    const auto invalidSampleCount = engine.getOffscreenRenderer().render(view, *target);
+    ASSERT_FALSE(invalidSampleCount);
+    EXPECT_EQ(invalidSampleCount.error().code, panda::ErrorCode::InvalidArgument);
+
+    view.requestedSampleCount = panda::SampleCount::One;
+    const auto uploadOnlyMesh = engine.getResourceManager().createMesh(
+        {.vertexCount = 3, .vertexStride = 12, .indices = std::nullopt, .attributes = {}});
+    ASSERT_TRUE(uploadOnlyMesh) << uploadOnlyMesh.error().message;
+    view.meshes.push_back(panda::MeshDraw {.mesh = *uploadOnlyMesh,
+                                           .material = panda::Material {},
+                                           .instances = {panda::MeshInstance {}},
+                                           .shaderResources = std::nullopt});
+    const auto missingPosition = engine.getOffscreenRenderer().render(view, *target);
+    ASSERT_FALSE(missingPosition);
+    EXPECT_EQ(missingPosition.error().code, panda::ErrorCode::InvalidArgument);
+
+    const auto positionOnlyMesh =
+        engine.getResourceManager().createMesh({.vertexCount = 3,
+                                                .vertexStride = 12,
+                                                .indices = std::nullopt,
+                                                .attributes = {{.semantic = panda::VertexAttributeSemantic::Position,
+                                                                .format = panda::VertexAttributeFormat::Float3,
+                                                                .offset = 0}}});
+    ASSERT_TRUE(positionOnlyMesh) << positionOnlyMesh.error().message;
+    view.meshes.front().mesh = *positionOnlyMesh;
+    const auto missingNormal = engine.getOffscreenRenderer().render(view, *target);
+    ASSERT_FALSE(missingNormal);
+    EXPECT_EQ(missingNormal.error().code, panda::ErrorCode::InvalidArgument);
 }
 
 TEST_F(OffscreenRenderBackendSystem, BatchedMeshInstancesMatchSeparateDrawsAndShadows)

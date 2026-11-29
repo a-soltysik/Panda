@@ -116,6 +116,7 @@ auto errorMessage(ErrorCode code, vk::Result result) -> std::string
         break;
     case ErrorCode::InvalidArgument:
     case ErrorCode::BackendFailure:
+    case ErrorCode::NotSerializable:
         message = "A Vulkan operation failed";
         break;
     }

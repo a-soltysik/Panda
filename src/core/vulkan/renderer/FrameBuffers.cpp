@@ -56,14 +56,12 @@ auto makeMeshInstanceData(const MeshInstance& instance, const Material& material
     };
 }
 
-constexpr auto ambientIntensity = 0.06F;
-
 auto makeFrameUniform(const RenderView& view, std::uint32_t lightCount) -> FrameUniform
 {
     return FrameUniform {
         .viewProjection = view.camera.viewProjection,
         .cameraPosition = glm::vec4 {view.camera.position, 1.0F},
-        .ambient = glm::vec4 {1.0F, 1.0F, 1.0F, ambientIntensity},
+        .ambient = glm::vec4 {view.ambientColor, view.ambientIntensity},
         .lightInfo = glm::uvec4 {lightCount, 0U, 0U, 0U}
     };
 }

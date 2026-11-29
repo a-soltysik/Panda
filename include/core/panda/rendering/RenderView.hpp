@@ -253,5 +253,11 @@ struct RenderView
     std::optional<Texture> skybox;
     /// Custom GPU-driven draws; their shaders read application buffers using vertex/instance IDs.
     std::vector<ProceduralDraw> proceduralDraws;
+    /// Linear RGB ambient term; intensity is stored separately.
+    glm::vec3 ambientColor {1.0F};
+    /// Nonnegative multiplier for ambientColor.
+    float ambientIntensity {0.06F};
+    /// Linear HDR solid background used when no skybox is set.
+    glm::vec3 backgroundColor {0.025F, 0.035F, 0.05F};
 };
 }

@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <optional>
 #include <panda/base/Error.hpp>
@@ -30,8 +31,8 @@ class TextureResource;
 
 namespace panda::core::vulkan::renderer
 {
-[[nodiscard]] auto makeClearColor(vk::Format format) -> vk::ClearColorValue;
-[[nodiscard]] auto makeToneMappedClearColor(vk::Format format) -> vk::ClearColorValue;
+[[nodiscard]] auto makeClearColor(vk::Format format, glm::vec3 color) -> vk::ClearColorValue;
+[[nodiscard]] auto makeToneMappedClearColor(vk::Format format, glm::vec3 color) -> vk::ClearColorValue;
 
 struct MeshRendererCreateInfo
 {
@@ -112,7 +113,10 @@ private:
     void recordMeshColorDraws(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
     void recordProceduralColorDraws(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
     void recordBlendedDraws(vk::CommandBuffer command, std::size_t frameIndex, bool hasEnvironment);
-    void recordAttachments(vk::CommandBuffer command, vk::ImageView outputView, std::size_t frameIndex) const;
+    void recordAttachments(vk::CommandBuffer command,
+                           vk::ImageView outputView,
+                           std::size_t frameIndex,
+                           glm::vec3 backgroundColor) const;
     static void recordShadowAttachment(vk::CommandBuffer command, vk::ImageView depthView);
     static void setViewportAndScissor(vk::CommandBuffer command, vk::Extent2D extent, vk::Offset2D offset = {});
     void bindFrameDescriptorSet(vk::CommandBuffer command, FrameDescriptorBinding binding) const;

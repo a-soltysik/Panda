@@ -17,6 +17,7 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_access.hpp>
 #include <glm/matrix.hpp>
+#include <glm/vector_relational.hpp>
 #include <limits>
 #include <optional>
 #include <panda/base/Error.hpp>
@@ -451,7 +452,10 @@ auto validateProceduralDrawData(std::span<const ProceduralDraw> draws) -> Result
 auto validateRenderViewData(const RenderView& view) -> Result<void>
 {
     if (!isFinite(view.camera.viewProjection) || !isInvertible(view.camera.viewProjection) ||
-        !isFinite(view.camera.position))
+        !isFinite(view.camera.position) || !isFinite(view.ambientColor) ||
+        glm::any(glm::lessThan(view.ambientColor, glm::vec3 {0.0F})) || !std::isfinite(view.ambientIntensity) ||
+        view.ambientIntensity < 0.0F || !isFinite(view.backgroundColor) ||
+        glm::any(glm::lessThan(view.backgroundColor, glm::vec3 {0.0F})))
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Render view contains non-finite or singular data")};

@@ -101,12 +101,7 @@ returns false. Do not expose the raw ID as a persistent identifier.
 `ObjectId` is a 64-bit identifier assigned to every object, unique within one
 Scene's lifetime; deleted IDs are not reused. Scene generates IDs by default, and a
 caller may provide an ID when creating an object; duplicates are rejected. This
-explicit-ID path is a hook for future scene reconstruction, not a serialization
-format. `Panda::Scene` does not currently serialize objects or define an ID encoding.
-Persistence will choose a reversible encoding shared across the project. Until
-then, the ID value supports scene-local object identity; it is not a global lookup
-service or a security token. Document identity and cross-file references follow the
-persistence rules below.
+explicit-ID path supports scene reconstruction. The application chooses the ID file encoding.
 Names are editable labels, may repeat, and never substitute for IDs.
 
 Application data and callbacks remain application-owned; applications must handle
@@ -260,108 +255,53 @@ Importer mapping and path validation policy are specified below.
 
 ## Persistence boundary
 
-Panda owns the scene format and serializes the state it understands: stable scene
-IDs, hierarchy, transforms, renderable asset references, cameras, lights, and renderer
-settings. The application does not implement Panda's internal scene serializer.
-
-Application/domain configuration remains application-owned: solver type, time step,
-pressure parameters, seeds, rain settings, and similar values. It may refer to scene
-objects by stable IDs. The application-configuration boundary and load order are
-specified below.
-
-A saved application configuration may say that rain is enabled, identify a scene
-object used as the simulation domain, and specify a seed. The Panda scene document
-stores that object's graphics state, not rain or solver parameters. Saving the Panda
-scene neither enumerates raindrops nor reads back GPU simulation state; an application
-may define its own checkpoint separately.
-A full simulation checkpoint would be a separate application feature.
-
-The persistence section below specifies schema versioning, asset references,
-unknown/unsupported data handling, missing resources, validation, atomic save
-behavior, and scene/config load order. Do not serialize arbitrary
-ECS memory or pretend GPU buffers are portable scene data.
+`Panda::Scene` owns the editable scene and its value representation,
+`SceneDocument`. The application owns file format, storage, resource origins and
+domain state. It can embed the scene document alongside solver settings or
+other application data. A visualization anchor uses an `ObjectId` within its
+`DocumentId`. GPU simulation buffers and checkpoints belong to the application.
 
 ## Persistence, import and tools
 
 ### Scene documents and application configuration
 
-Use UTF-8 JSON through the private nlohmann/json adapter. Version-one root fields
-are `schema:"panda.scene"`, `version:1`, `documentId`, `settings`, `materials`, and
-`objects`. The document ID and object IDs use the project-wide ID encoding, to be
-defined when serialization is implemented. Each object has an `id`, editable `name`,
-optional `parentId`, local TRS (`position:[x,y,z]`, `rotation:[x,y,z,w]`, `scale:[x,y,z]`),
-visibility and a component object with known typed camera/light/mesh entries.
-`settings` contains ambient, active camera ID, requested renderer quality and
-background. Store a solid background color or a skybox asset reference resolved
-by the application on load. IDs are unique within the document; names may repeat. Emit stable key
-ordering and finite numeric values for reviewable diffs. Serialize only accepted
-scene fields; never dump application storage, native handles or raw GLM bytes.
+Build and edit the scene with ordinary operations such as `setMesh`.
+`scene.toDocument()` assigns positive 64-bit asset IDs on export and preserves
+previously assigned IDs for live resources. References to one mesh, texture
+or shader program share one ID. These IDs are local to the document. Scene
+uses the handle's process-local `getId()` value to recognize the same resource
+without extending its lifetime. `scene.exportDocument()`
+returns a `SceneExport` value with the document and the ID and handle pairs
+referenced by that export. The list retains those handles.
 
-Mesh components refer to either a built-in primitive key or a logical asset ID.
-`materials` stores the Panda-owned description of each scene-owned material once,
-under a stable document-local material ID. The Studio material is registered by
-default; explicit registration adds another same-context material for scene
-persistence and returns its stable
-ID. An object's material reference is tagged as either `scene` plus that ID or
-`asset` plus an application logical ID; it cannot use both. The description includes
-its built-in or custom program reference, standard parameters, texture references,
-alpha/face modes and
-other Panda render state. Meshes reference these IDs, so save/load retains
-sharing and edits to the Studio material or an explicitly registered clone. Load
-creates each material once before attaching it to objects; duplicate IDs, broken
-references and invalid parameters reject the document. A registered clone receives
-a new ID, while editing a shared material changes the one scene record used by its
-objects.
+The document stores settings, the active camera, objects, hierarchy, local
+transforms, visibility, cameras and lights, and mesh, environment and skybox
+references. It describes each registered material once, including Studio under
+`MaterialId{0}`. Mesh records with explicit material IDs preserve sharing
+and edits. An empty material ID keeps the mesh's default material values.
+Register a nondefault inline mesh material before export. A material with
+application shader bindings reports `NotSerializable`. The application can
+persist those bindings separately.
 
-An application-owned material remains a logical asset reference rather than a
-scene-owned record. Its edits are persisted by the application; moving it into
-scene-owned storage is an explicit operation, never an implicit side effect of a
-Tools edit. Tools should show this ownership so a user can tell which save path
-applies. Panda does not serialize application uniform bytes, `ShaderResources`
-snapshots, compute buffers or solver data. A custom material that requires such
-resources needs a stable application resource ID and resolver to reconstruct them;
-otherwise save reports `NotSerializable` rather than writing an incomplete scene.
+When saving, match exported handles to their origins and write these origins
+under the exported IDs. An origin can select part of a model file or specify
+the parameters of a generator. The code creating a resource knows its origin.
 
-Application-owned material, program, texture and shader-resource references use
-logical IDs resolved by an application `AssetResolver` at load time. A standard
-built-in uses a reserved `panda:` ID; application shaders use the embedded
-namespace/path key from the rendering contract.
-Imported assets are referenced by their normalized path relative to an explicit
-asset root plus a stable source node/mesh index, not an absolute machine path.
-Runtime-created meshes/textures/programs need a caller-provided stable ID/resolver;
-otherwise saving reports `NotSerializable` with the offending ObjectId.
-There is no hidden cooked database or binary scene snapshot.
+When loading, prepare the referenced resources and build a `SceneAssets` list
+with one entry per ID and resource identity. Supply valid handles from the
+Engine that will render the scene. `Scene::fromDocument(document, assets)`
+validates the document and references and returns a new scene. A missing or
+mismatched asset produces an error with the field and ID. Documents without
+resource references can use `Scene::fromDocument(document)`. Reacquire an entity
+in the resulting scene by its saved `ObjectId`.
 
-The scene saves an application visualization's transform anchor as an ordinary
-node with a stable ObjectId. The application reconstructs its procedural draw
-and solver resources from its own configuration and reports missing producers.
-A separately saved domain cube is an ordinary mesh entity.
+The example application's UTF-8 JSON nests the scene document alongside asset
+origins. It writes `DocumentId` as 16 lowercase hexadecimal digits. Object,
+material and asset IDs are unsigned integers. Each application chooses its
+schema, migrations and file replacement policy.
 
-Loading uses a context and application asset resolver. It validates the complete
-document, supported exact version, references,
-hierarchy, transforms, renderer settings and resource resolution before publishing
-the new Scene. Failure leaves the old Scene untouched; load does not merge documents.
-Reject duplicate IDs, cycles, non-finite/out-of-range fields, unknown Panda-owned
-fields and unsupported versions with JSON path/object context. A future migration
-requires a separately reviewed versioned adapter, not permissive guessing.
-
-Save writes a unique temporary sibling file, flushes/closes, then replaces the
-destination on the same filesystem. Existing files require `SaveOptions.overwrite`;
-the default is false. Failure leaves the previous destination intact
-where the platform permits replacement; report cleanup/replace failures and do not
-claim crash-proof durability. Confirm exact target and never overwrite an unrelated
-file merely because a path has the same stem. Scene IDs persist through ordinary
-save/load. Deserializing into a new Scene changes runtime scene identity, invalidating
-old Entity handles. Document merge/cross-file ObjectId lookup is not first-version API.
-
-Application configuration is an independent file and schema owned by the application.
-It stores simulation parameters, solver choice/seed/time step and references to
-`documentId` plus ObjectIds for its visualization anchor and domain. Panda provides scene lookup,
-not a generic metadata blob or application serializer. The application
-loads Scene first, checks the config's documentId, validates its own parameters,
-then creates/publishes solver buffers. Scene and config are not atomically saved as a
-pair; a mismatch is an explicit application error. A future project-container format
-is outside version one.
+See [UC Save and load a scene document](../../use-cases/save-load-scene-document.md)
+for the call sequence and how the optional importer fits into it.
 
 ### Import adapter
 
@@ -373,6 +313,16 @@ absolute paths and traversal outside it are rejected. Relative texture paths use
 the model file's directory, still bounded by that root. Cache images by canonical
 path plus color/data usage and sampler policy. CPU mesh retention defaults off;
 `retainCpuMesh=true` is explicit and reports its memory cost.
+
+The planned importer must expose a selector for each returned resource,
+along with its source file. A GLB with two meshes needs two distinct mesh
+selectors. A texture selector must distinguish any usage and sampler
+differences required to reconstruct its handle. On reload, group references
+by model file, import each file once, and use those selectors to fill
+`SceneAssets`. `Scene::fromDocument` then rebuilds the saved scene hierarchy.
+Instantiate the source tree only when inserting a model into a scene for
+the first time. Importer integration is part of the
+[static asset import task](../../development/tasks/asset-import.md).
 
 The initial tested subset is static glTF/GLB 2.0 with nodes, transforms, indexed
 triangle meshes, UV0, vertex colors and core metallic/roughness material;
@@ -417,14 +367,6 @@ them at the resource update boundary, and retains old state on prepublication fa
 Panda does not infer which solver settings require a reset. Static/kinematic/physics
 edits follow the [physics authority rules](physics.md#scene-integration-and-stepping).
 Tools can be absent from a consumer build entirely.
-
-Evidence after implementation: JSON round-trip with stable IDs and shared/edited
-scene-owned materials; rejection of duplicate/broken material IDs and missing
-application resource resolvers; unknown-version, duplicate-ID, bad-path,
-missing-resource and failed-write cases; application visualization anchor lookup;
-two-file document-ID mismatch; static glTF/OBJ/FBX/STL/PLY fixtures
-with warnings and material captures; gizmo input-capture, failed keep-world edit and
-simulation reset rollback.
 
 References: [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html),
 [Assimp](https://github.com/assimp/assimp).

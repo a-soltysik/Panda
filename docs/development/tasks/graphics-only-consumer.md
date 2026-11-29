@@ -33,13 +33,14 @@ Engine shutdown.
 
 ## Current implementation
 
-[`examples/application`](../../../examples/application/README.md) is a standalone
-CMake project that adds a Panda checkout with `add_subdirectory`. It enables the
-engine and optional Tools window helper while disabling CUDA, Scene, tests,
-examples, benchmarks and API docs. Import and Physics are not build targets.
-The app creates one standard cube, uploads it through `UploadBatch`, waits for
-completion, and submits a lit `MeshDraw` from a window render loop. The Engine
-borrows the window; its mesh handle remains alive until the Engine is destroyed.
+An external project can enable the engine and the optional Tools window
+helper, link `Panda::Panda` and `Panda::Tools`, and build without CUDA or Scene.
+The [package contract](../../design/package-and-toolchain.md#source-package-first)
+describes CMake consumption. The
+[direct rendering example](../../../examples/simple_scene/README.md) shows
+the upload and render calls. The separate
+[example application](../../../examples/application/README.md) uses Scene
+and illustrates application file persistence in the Panda root build.
 
 ## Current verification
 

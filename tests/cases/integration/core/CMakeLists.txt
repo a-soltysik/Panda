@@ -31,7 +31,7 @@ panda_add_shaders(panda_integration_context_resources
     NAMESPACE test::program
     SOURCES fixtures/shaders/program_camera.vert fixtures/shaders/program_camera.frag
             fixtures/shaders/readonly_storage.vert fixtures/shaders/program_wrong_shadow.vert
-            fixtures/shaders/program_shadow_empty.vert)
+            fixtures/shaders/program_shadow_empty.vert fixtures/shaders/program_draw_constants.vert)
 
 panda_add_test(panda_integration_memory_block integration
     VULKAN_INTERNAL

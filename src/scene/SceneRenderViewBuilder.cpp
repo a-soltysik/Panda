@@ -213,9 +213,11 @@ auto SceneRenderViewBuilder::appendRenderObject(std::size_t index, RenderView& v
     }
     if (slot.mesh)
     {
+        const auto& material =
+            slot.sceneMaterialId ? _scene._materials.at(slot.sceneMaterialId->getValue()) : slot.mesh->material;
         view.meshes.push_back(
             {.mesh = slot.mesh->mesh,
-             .material = slot.mesh->material,
+             .material = material,
              .instances = {panda::MeshInstance {.modelMatrix = slot.worldMatrix, .tint = slot.mesh->tint}},
              .shaderResources = {}});
     }
@@ -272,6 +274,10 @@ auto SceneRenderViewBuilder::build(float aspectRatio) -> Result<RenderView>
     }
     auto view = RenderView {};
     view.camera = *camera;
+    view.requestedSampleCount = _scene._settings.requestedSampleCount;
+    view.ambientColor = _scene._settings.ambientColor;
+    view.ambientIntensity = _scene._settings.ambientIntensity;
+    view.backgroundColor = _scene._settings.backgroundColor;
     view.environment = _scene._environment;
     view.skybox = _scene._skybox;
     auto collected = collectRenderObjects(view);

@@ -8,6 +8,7 @@ TEST(Mesh, EmptyHandleReportsNoStorage)
     const auto mesh = panda::Mesh {};
 
     EXPECT_FALSE(mesh.isValid());
+    EXPECT_EQ(mesh.getId(), 0U);
     EXPECT_EQ(mesh.getVertexCount(), 0);
     EXPECT_EQ(mesh.getVertexStride(), 0);
     EXPECT_TRUE(mesh.getVertexAttributes().empty());

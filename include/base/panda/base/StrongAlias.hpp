@@ -16,13 +16,13 @@ class StrongAlias final
 {
 public:
     /// @brief Creates the alias from an underlying value.
-    explicit StrongAlias(Value value) noexcept(std::is_nothrow_move_constructible_v<Value>)
+    explicit constexpr StrongAlias(Value value) noexcept(std::is_nothrow_move_constructible_v<Value>)
         : _value {std::move(value)}
     {
     }
 
     /// @brief Returns the underlying value.
-    [[nodiscard]] auto getValue() const noexcept -> const Value&
+    [[nodiscard]] constexpr auto getValue() const noexcept -> const Value&
     {
         return _value;
     }

@@ -420,9 +420,12 @@ protected:
 
 TEST(MeshRenderer, EncodesLinearClearForTheAttachmentFormat)
 {
-    const auto srgb = panda::core::vulkan::renderer::makeClearColor(vk::Format::eB8G8R8A8Srgb);
-    const auto redSrgb = panda::core::vulkan::renderer::makeClearColor(vk::Format::eR8G8B8A8Srgb);
-    const auto unorm = panda::core::vulkan::renderer::makeClearColor(vk::Format::eB8G8R8A8Unorm);
+    const auto srgb =
+        panda::core::vulkan::renderer::makeClearColor(vk::Format::eB8G8R8A8Srgb, panda::RenderView {}.backgroundColor);
+    const auto redSrgb =
+        panda::core::vulkan::renderer::makeClearColor(vk::Format::eR8G8B8A8Srgb, panda::RenderView {}.backgroundColor);
+    const auto unorm =
+        panda::core::vulkan::renderer::makeClearColor(vk::Format::eB8G8R8A8Unorm, panda::RenderView {}.backgroundColor);
     EXPECT_NEAR(srgb.float32.at(0), 0.025F, 0.0001F);
     EXPECT_NEAR(redSrgb.float32.at(0), 0.025F, 0.0001F);
     EXPECT_NEAR(unorm.float32.at(0), 0.1718F, 0.0001F);
@@ -432,9 +435,12 @@ TEST(MeshRenderer, EncodesLinearClearForTheAttachmentFormat)
 
 TEST(MeshRenderer, EncodesToneMappedClearForSrgbAndUnormOutputs)
 {
-    const auto blueSrgb = panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eB8G8R8A8Srgb);
-    const auto redSrgb = panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eR8G8B8A8Srgb);
-    const auto unorm = panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eB8G8R8A8Unorm);
+    const auto blueSrgb = panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eB8G8R8A8Srgb,
+                                                                                  panda::RenderView {}.backgroundColor);
+    const auto redSrgb = panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eR8G8B8A8Srgb,
+                                                                                 panda::RenderView {}.backgroundColor);
+    const auto unorm = panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eB8G8R8A8Unorm,
+                                                                               panda::RenderView {}.backgroundColor);
     EXPECT_FLOAT_EQ(blueSrgb.float32.at(0), redSrgb.float32.at(0));
     EXPECT_NEAR(unorm.float32.at(0), ::panda::detail::linearToSrgb(blueSrgb.float32.at(0)), 0.0001F);
     EXPECT_FLOAT_EQ(blueSrgb.float32.at(3), 1.0F);

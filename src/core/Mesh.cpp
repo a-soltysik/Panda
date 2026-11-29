@@ -12,6 +12,7 @@
 #include <span>
 #include <utility>
 
+#include "ResourceId.hpp"
 #include "vulkan/resources/MeshResource.hpp"
 
 namespace panda
@@ -24,13 +25,19 @@ auto Mesh::operator=(Mesh&& other) noexcept -> Mesh& = default;
 Mesh::~Mesh() = default;
 
 Mesh::Mesh(std::shared_ptr<detail::MeshResource> resource)
-    : _resource {std::move(resource)}
+    : _resource {std::move(resource)},
+      _id {detail::allocateResourceId()}
 {
 }
 
 auto Mesh::isValid() const noexcept -> bool
 {
     return _resource != nullptr;
+}
+
+auto Mesh::getId() const noexcept -> std::uint64_t
+{
+    return isValid() ? _id : 0;
 }
 
 auto Mesh::operator==(const Mesh& other) const noexcept -> bool

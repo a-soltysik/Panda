@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include "SceneDocumentAdapter.hpp"
+
 namespace panda::scene::detail
 {
 struct SceneIdentity final
@@ -17,12 +19,22 @@ struct SceneIdentity final
 };
 
 class SceneRenderViewBuilder;
+class SceneDocumentAdapter;
 
 class SceneState final
 {
 public:
+    SceneState();
+
     [[nodiscard]] auto createEntity(const EntityDesc& description) -> Result<Entity>;
     [[nodiscard]] auto createEntity(ObjectId objectId, const EntityDesc& description) -> Result<Entity>;
+    [[nodiscard]] auto getDocumentId() const -> DocumentId;
+    [[nodiscard]] auto getSettings() const -> SceneSettings;
+    [[nodiscard]] auto setSettings(const SceneSettings& settings) -> Result<void>;
+    [[nodiscard]] auto registerMaterial(Material material) -> Result<MaterialId>;
+    [[nodiscard]] auto getRegisteredMaterial(MaterialId materialId) const -> Result<Material>;
+    [[nodiscard]] auto setRegisteredMaterial(MaterialId materialId, Material material) -> Result<void>;
+    [[nodiscard]] auto setSceneMaterial(const Entity& entity, MaterialId materialId) -> Result<void>;
     [[nodiscard]] auto isAlive(const Entity& entity) const noexcept -> bool;
     [[nodiscard]] auto getObjectId(const Entity& entity) const -> Result<ObjectId>;
     [[nodiscard]] auto findEntity(ObjectId objectId) const -> std::optional<Entity>;
@@ -49,6 +61,8 @@ public:
     [[nodiscard]] auto createRenderView(float aspectRatio) -> Result<RenderView>;
 
 private:
+    mutable SceneAssetRegistry _assetIds;
+
     struct Slot
     {
         std::string name;
@@ -63,6 +77,7 @@ private:
         bool dirty {true};
         bool visible {true};
         std::optional<MeshInstance> mesh;
+        std::optional<MaterialId> sceneMaterialId;
         std::optional<PerspectiveCamera> camera;
         std::optional<OrthographicCamera> orthographicCamera;
         std::optional<Light> light;
@@ -90,12 +105,19 @@ private:
     [[nodiscard]] auto makeEntity(std::size_t index) const -> Entity;
 
     friend class SceneRenderViewBuilder;
+    friend class SceneDocumentAdapter;
 
     std::shared_ptr<const SceneIdentity> _identity {std::make_shared<SceneIdentity>()};
     std::vector<Slot> _slots;
     std::vector<std::size_t> _freeSlots;
     std::map<ObjectId, std::optional<std::size_t>> _objectSlots;
     ObjectId _nextObjectId {1};
+    DocumentId _documentId {0};
+    SceneSettings _settings;
+    std::map<std::uint64_t, Material> _materials {
+        {0, Material {}}
+    };
+    MaterialId _nextMaterialId {1};
     std::optional<std::size_t> _activeCamera;
     std::optional<EnvironmentLighting> _environment;
     std::optional<Texture> _skybox;
