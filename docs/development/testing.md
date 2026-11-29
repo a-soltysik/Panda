@@ -117,6 +117,20 @@ request unity only where the existing target rules permit it. Quality presets
 provide ordinary compilation and analysis. Fast CTest presets include system
 tests; CPU test and sanitizer presets retain their noninteractive selection.
 
+CI keeps CPU, software-Vulkan and local native-system evidence distinct:
+
+| Selection                                                        | Environment                                                      | Evidence                                                                                                                    |
+|------------------------------------------------------------------|------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
+| `gcc-tests`, `clang-tests`, `msvc-tests` and their CUDA variants | Hosted compiler/toolkit runners; `unit` and `integration` labels | CPU behavior and build coverage. CUDA variants build with the toolkit; they do not claim CUDA hardware coverage.            |
+| `gcc-coverage-all`                                               | Linux under Xvfb and Mesa lavapipe                               | All CTest labels, including System cases that can run with software Vulkan.                                                 |
+| `ctest --preset msvc-fast -L system`                             | Local Win32 display and Vulkan device                            | Native Windows window and device-dependent scenarios available on that machine.                                             |
+| `ctest --preset gcc-fast -L system`                              | WSLg display and selected Vulkan device                          | WSL window and device-dependent scenarios available in that environment; this is not equivalent to Windows native evidence. |
+
+CTest prints the final pass and skip summary. Add `--verbose` to see each
+GoogleTest skip reason. A skip records a missing capability; it does not establish
+that the skipped operation works. The lavapipe run is software-rendering evidence,
+not a substitute for a native GPU run.
+
 From a configured build with tests enabled:
 
 ```sh
@@ -131,10 +145,9 @@ checks. Quality presets enable formatting; test presets disable it.
 The `gcc-coverage` preset runs the noninteractive CPU test selection with GCC
 instrumentation. The generated report includes only engine sources under `src/`;
 benchmark sources are excluded because running a benchmark does not establish test
-coverage. CI runs the full registered CTest suite through `gcc-coverage-all` under
-Xvfb with Mesa lavapipe, generates and uploads coverage, then separately runs
-`panda-bench` as a Vulkan smoke check. Benchmark timings are not performance
-evidence. Run the CPU coverage preset locally with:
+coverage. CI generates and uploads coverage from `gcc-coverage-all`, then separately
+runs `panda-bench` as a Vulkan smoke check under Xvfb and Mesa lavapipe. Benchmark
+timings are not performance evidence. Run the CPU coverage preset locally with:
 
 ```sh
 cmake --preset gcc-coverage
