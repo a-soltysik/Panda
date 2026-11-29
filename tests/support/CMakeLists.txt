@@ -14,3 +14,11 @@ panda_configure_test(panda_test_log_capture HEADERS
     LogCapture.hpp
     ScopedMock.hpp
     mocks/panda/base/SinkMock.hpp)
+
+if(TARGET Panda::Panda)
+    add_library(panda_test_rendering_support STATIC RenderingTestSupport.cpp)
+    set_target_properties(panda_test_rendering_support PROPERTIES FOLDER "Panda/Test support")
+    target_link_libraries(panda_test_rendering_support PUBLIC Panda::Panda PandaTest::Support)
+    panda_configure_test(panda_test_rendering_support HEADERS RenderingTestSupport.hpp TestGeometry.hpp)
+    add_library(PandaTest::RenderingSupport ALIAS panda_test_rendering_support)
+endif()

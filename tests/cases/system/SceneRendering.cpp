@@ -15,12 +15,12 @@
 #include <panda/scene/Scene.hpp>
 #include <utility>
 
+#include "LogCapture.hpp"
+#include "RenderingTestSupport.hpp"
 #include "TestGeometry.hpp"
 
 namespace
 {
-constexpr auto renderExtent = glm::uvec2 {160, 120};
-
 class SceneRenderingSystem : public testing::Test
 {
 protected:
@@ -41,9 +41,17 @@ protected:
         }
         ASSERT_TRUE(created) << created.error().message;
         context.emplace(std::move(*created));
-        auto target = context->getResourceManager().createOffscreenTarget({.extent = renderExtent});
+        auto target =
+            context->getResourceManager().createOffscreenTarget({.extent = panda::test::rendering::renderExtent});
         ASSERT_TRUE(target) << target.error().message;
         renderTarget = std::move(*target);
+    }
+
+    void TearDown() override
+    {
+        renderTarget = {};
+        context.reset();
+        panda::test::expectNoLogErrors(records);
     }
 
     auto activeEngine() -> panda::Engine&
@@ -53,6 +61,8 @@ protected:
 
     std::optional<panda::Engine> context;
     panda::OffscreenTarget renderTarget;
+    panda::test::LogRecords records;
+    panda::test::ProcessSinkRegistration capture {records};
 };
 }
 

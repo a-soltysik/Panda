@@ -18,7 +18,6 @@
 #include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/geometry/Sphere.hpp>
 #include <panda/rendering/Camera.hpp>
@@ -408,10 +407,7 @@ protected:
     void TearDown() override
     {
         context.reset();
-        const auto error = std::ranges::find_if(records.entries, [](const auto& entry) {
-            return entry.level == panda::log::Level::Error;
-        });
-        EXPECT_EQ(error, records.entries.end()) << (error == records.entries.end() ? "" : error->message);
+        panda::test::expectNoLogErrors(records);
     }
 
     auto activeEngine() -> panda::Engine&

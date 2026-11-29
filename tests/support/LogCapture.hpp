@@ -15,6 +15,8 @@ struct LogRecords
 
 auto makeRecordingSink(LogRecords& records) -> std::unique_ptr<log::Sink>;
 
+void expectNoLogErrors(const LogRecords& records);
+
 class ProcessSinkRegistration final
 {
 public:
