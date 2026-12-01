@@ -66,8 +66,15 @@ if(TARGET Panda::Panda)
         LIBRARIES Panda::Panda Vulkan::Headers)
 endif()
 
+if(TARGET Panda::Import)
+    panda_add_test(panda_system_environment system
+        SOURCES EnvironmentLoading.cpp
+        LIBRARIES Panda::Import PandaTest::Support PandaTest::LogCapture PandaTest::TemporaryDirectory)
+endif()
+
 if(TARGET Panda::Scene)
     panda_add_test(panda_system_scene system
+        INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/src/scene"
         SOURCES SceneRendering.cpp
         HEADERS "${PROJECT_SOURCE_DIR}/tests/support/EnvironmentLighting.hpp"
                 "${PROJECT_SOURCE_DIR}/tests/support/RenderingTestSupport.hpp"
@@ -76,6 +83,14 @@ if(TARGET Panda::Scene)
     panda_add_shaders(panda_system_scene
         NAMESPACE test::application_shader
         SOURCES fixtures/shaders/application_resources.vert fixtures/shaders/application_resources.frag)
+endif()
+
+if(TARGET Panda::SceneFileIO)
+    panda_add_test(panda_system_scene_file_io system
+        VULKAN_INTERNAL
+        SOURCES SceneFileIO.cpp
+        LIBRARIES Panda::SceneFileIO Panda::Import PandaTest::TemporaryDirectory PandaTest::LogCapture
+                  PandaTest::RenderingSupport)
 endif()
 
 if(TARGET Panda::Cuda)

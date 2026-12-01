@@ -1,3 +1,5 @@
+#include "EnvironmentMap.hpp"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -9,8 +11,6 @@
 #include <panda/base/Error.hpp>
 #include <span>
 #include <vector>
-
-#include "EnvironmentMapFilter.hpp"
 
 namespace
 {

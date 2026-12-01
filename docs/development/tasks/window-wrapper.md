@@ -28,10 +28,10 @@ Tools/example CMake and window tests.
   Event failures are returned; moved-from and wrong-thread use are checked in Release.
 - Ordinary logs are direct; exception containment is confined to the C callback.
   GLFW headers remain private; Window and its session belong to the Tools module archive.
-- `PANDA_BUILD_EXAMPLES` adds `simple_scene` and requires Tools, selected through
-  `PANDA_BUILD_TOOLS` or enabled automatically by `PANDA_BUILD_TESTS`. Its application
-  loop waits for events, handles errors and releases its window through RAII.
-  Builds with tests and Tools disabled do not discover or link GLFW.
+- `PANDA_BUILD_EXAMPLES` enables the Engine and required components, including
+  Tools, so `simple_scene` is always built. Its application loop waits for events,
+  handles errors and releases its window through RAII. Builds with examples and
+  tests disabled and Tools off do not discover or link GLFW.
 - Report real quality-build/CPU checks, real GLFW smoke evidence and unavailable
   native-display/platform checks without treating them as passes.
 

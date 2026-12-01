@@ -202,6 +202,15 @@ struct EnvironmentLighting
     Texture specularRadiance;
 };
 
+/// @brief Loaded environment with preprocessed IBL and a sharp background cubemap.
+struct Environment
+{
+    /// Diffuse and roughness-filtered maps for lit materials.
+    EnvironmentLighting lighting;
+    /// Unfiltered environment used as the visible skybox.
+    Texture skybox;
+};
+
 /// @brief One uploaded mesh and material shared by its instances.
 struct MeshDraw
 {

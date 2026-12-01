@@ -24,7 +24,7 @@
 #include <variant>
 #include <vector>
 
-#include "../../EnvironmentMapFilter.hpp"
+#include "../../EnvironmentMap.hpp"
 #include "resources/BufferResource.hpp"
 #include "resources/MeshResource.hpp"
 #include "resources/TextureResource.hpp"
@@ -179,6 +179,10 @@ void commitUploadReservation(const UploadOperation& operation, UploadBatchId bat
     if (upload != nullptr && upload->firstForTexture)
     {
         upload->destination->commitUpload(batchId);
+    }
+    if (const auto* buffer = std::get_if<BufferUpload>(&operation); buffer != nullptr && buffer->mesh)
+    {
+        buffer->mesh->clearSceneOrigin();
     }
 }
 
@@ -385,11 +389,6 @@ auto UploadBatchImpl::createMeshUploads(const std::shared_ptr<MeshResource>& des
                                         std::span<const std::byte> vertexBytes,
                                         std::span<const std::byte> indexBytes) -> Result<std::vector<UploadOperation>>
 {
-    const auto valid = validateMeshWrite(_manager, destination, vertexBytes, indexBytes);
-    if (!valid)
-    {
-        return std::unexpected {valid.error()};
-    }
     auto writes = std::vector<UploadOperation> {};
     writes.reserve(destination->getIndexBuffer() ? 2 : 1);
     auto vertexUpload = createBufferUpload(destination->getVertexBuffer(), vertexBytes);
@@ -397,6 +396,7 @@ auto UploadBatchImpl::createMeshUploads(const std::shared_ptr<MeshResource>& des
     {
         return std::unexpected {vertexUpload.error()};
     }
+    vertexUpload->mesh = destination;
     writes.emplace_back(std::move(*vertexUpload));
     const auto& indexBuffer = destination->getIndexBuffer();
     if (indexBuffer)
@@ -434,6 +434,10 @@ auto UploadBatchImpl::write(const std::shared_ptr<MeshResource>& destination,
                             std::span<const std::byte> vertexBytes,
                             std::span<const std::byte> indexBytes) -> Result<void>
 {
+    if (const auto valid = validateMeshWrite(_manager, destination, vertexBytes, indexBytes); !valid)
+    {
+        return valid;
+    }
     auto uploads = createMeshUploads(destination, vertexBytes, indexBytes);
     if (!uploads)
     {

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
@@ -76,6 +77,7 @@ auto TextureResource::create(const vk::raii::Device& device,
     resource->_mipPolicy = description.mipPolicy;
     resource->_specularEnvironmentSamplesPerTexel = description.specularEnvironmentSamplesPerTexel;
     resource->_addressMode = description.addressMode;
+    resource->_samplerDescription = description.sampler;
     return resource;
 }
 
@@ -138,6 +140,31 @@ auto TextureResource::getPublicType() const -> TextureType
 auto TextureResource::getPublicUsage() const -> TextureUsage
 {
     return _publicUsage;
+}
+
+auto TextureResource::getMipLevels() const noexcept -> std::uint32_t
+{
+    return _mipLevels;
+}
+
+auto TextureResource::getMipPolicy() const noexcept -> TextureMipPolicy
+{
+    return _mipPolicy;
+}
+
+auto TextureResource::getSpecularEnvironmentSamplesPerTexel() const noexcept -> std::uint32_t
+{
+    return _specularEnvironmentSamplesPerTexel;
+}
+
+auto TextureResource::getAddressMode() const noexcept -> TextureAddressMode
+{
+    return _addressMode;
+}
+
+auto TextureResource::getSamplerDescription() const noexcept -> const std::optional<TextureSamplerDesc>&
+{
+    return _samplerDescription;
 }
 
 auto TextureResource::getNative() const -> vk::Image

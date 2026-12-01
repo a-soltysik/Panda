@@ -1,0 +1,149 @@
+{
+  "schema": "panda.scene",
+  "version": 1,
+  "documentId": "000000000000002a",
+  "settings": {
+    "ambientColor": [
+      1,
+      1,
+      1
+    ],
+    "ambientIntensity": 0.06,
+    "requestedSampleCount": 1,
+    "backgroundColor": [
+      0,
+      0,
+      0
+    ]
+  },
+  "activeCameraId": null,
+  "environment": null,
+  "skyboxAssetId": null,
+  "materials": [
+    {
+      "id": 0,
+      "model": 0,
+      "baseColor": [
+        0.25,
+        0.5,
+        0.75,
+        1
+      ],
+      "baseColorTextureAssetId": 3,
+      "metallicRoughnessTextureAssetId": null,
+      "emissiveTextureAssetId": null,
+      "normalTextureAssetId": null,
+      "normalScale": 1,
+      "emissive": [
+        0,
+        0,
+        0
+      ],
+      "metallic": 0,
+      "roughness": 0.3,
+      "renderFace": 0,
+      "alphaMode": 0,
+      "alphaCutoff": 0.5,
+      "occlusionTextureAssetId": null,
+      "occlusionStrength": 1,
+      "shaderProgramAssetId": null
+    }
+  ],
+  "objects": [
+    {
+      "id": 10,
+      "name": "Body",
+      "parentId": null,
+      "localTransform": {
+        "position": [
+          1,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "mesh": {
+        "assetId": 1,
+        "tint": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "materialId": 0
+      },
+      "camera": null,
+      "light": null
+    },
+    {
+      "id": 20,
+      "name": "Wheel",
+      "parentId": 10,
+      "localTransform": {
+        "position": [
+          1,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "visible": true,
+      "mesh": {
+        "assetId": 2,
+        "tint": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "materialId": 0
+      },
+      "camera": null,
+      "light": null
+    }
+  ],
+  "assets": [
+    {
+      "id": 1,
+      "source": {
+        "file": "portable-scene.glb",
+        "selector": "mesh/0"
+      }
+    },
+    {
+      "id": 2,
+      "source": {
+        "file": "portable-scene.glb",
+        "selector": "mesh/1"
+      }
+    },
+    {
+      "id": 3,
+      "source": {
+        "file": "portable-scene.glb",
+        "selector": "texture/0/color"
+      }
+    }
+  ]
+}

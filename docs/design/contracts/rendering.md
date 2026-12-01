@@ -18,7 +18,8 @@ accepted [camera contract](scene.md#transforms-and-camera-conventions). The exac
 presentation/color-space handling are specified in the first-version renderer contract below.
 For v1, built-in Lit materials support opt-in [image-based lighting](../../development/tasks/environment-lighting.md)
 from an application-supplied environment. It replaces the simple ambient term with diffuse environment lighting
-and adds roughness-dependent reflections. Direct lights apply with or without an environment.
+and adds roughness-dependent reflections. Direct lights apply with or without an environment. Dynamic shadow maps
+attenuate direct lights only; environment lighting has no local shadowing, except for a material's occlusion map.
 
 A view can independently select a linear HDR cubemap as its skybox. Sample it
 using the camera orientation and ignore camera translation. Draw it behind
@@ -99,8 +100,10 @@ chooses single-level data, a supplied chain, 2D downsampling, or cubemap specula
 environment prefiltering. Generated specular cubemaps use six base-level face writes;
 `TextureDesc::specularEnvironmentSamplesPerTexel` controls GGX filter quality. The
 policy does not choose sampler filtering. `TextureDesc::addressMode` applies
-repeat, mirrored repeat, or clamp-to-edge to both UV axes. Filtering is not
-configured per texture in this API. sRGB texture
+repeat, mirrored repeat, or clamp-to-edge to both UV axes. The optional
+`TextureDesc::sampler` overrides minification, magnification, mip filtering and
+addressing per axis. Imported samplers can use these overrides. Explicit filters
+disable preset anisotropy for that texture. sRGB texture
 formats decode color channels to linear values while alpha remains linear. The
 sampled alpha participates in Mask and Blend with material, draw, and vertex
 alpha.

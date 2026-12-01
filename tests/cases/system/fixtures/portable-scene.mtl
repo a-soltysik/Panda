@@ -1,0 +1,3 @@
+newmtl Color
+Kd 1 1 1
+map_Kd portable-color.png

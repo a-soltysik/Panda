@@ -6,6 +6,7 @@
 #include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/scene/Scene.hpp>
+#include <panda/scene/SceneSnapshot.hpp>
 #include <string>
 #include <utility>
 #include <vector>
@@ -58,6 +59,7 @@ public:
     void setSkybox(std::optional<Texture> skybox);
     [[nodiscard]] auto setVisible(const Entity& entity, bool visible) -> Result<void>;
     [[nodiscard]] auto setActiveCamera(const Entity& entity) -> Result<void>;
+    [[nodiscard]] auto getSnapshot() const -> SceneSnapshot;
     [[nodiscard]] auto createRenderView(float aspectRatio) -> Result<RenderView>;
 
 private:
@@ -77,12 +79,12 @@ private:
         bool dirty {true};
         bool visible {true};
         std::optional<MeshInstance> mesh;
-        std::optional<MaterialId> sceneMaterialId;
         std::optional<PerspectiveCamera> camera;
         std::optional<OrthographicCamera> orthographicCamera;
         std::optional<Light> light;
     };
 
+    [[nodiscard]] auto snapshotObject(ObjectId id, const Slot& slot) const -> SceneSnapshot::Object;
     [[nodiscard]] auto generateObjectId() -> ObjectId;
     [[nodiscard]] auto insertEntity(ObjectId objectId,
                                     const EntityDesc& description,

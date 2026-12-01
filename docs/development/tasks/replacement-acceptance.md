@@ -23,7 +23,6 @@ before requesting replacement acceptance.
   and ordinary and unity build results. Record skips and environment.
 - Verify the complete import, edit, navigate, save and reopen workflow in
   the [Scene Composer example](scene-composer-example.md).
-- Verify the external application combining graphics, assets, scene tools
-  and compute.
+- Verify the application combining graphics, assets, scene tools and compute.
 
 Learning: Reproduce one baseline and explain one measured bottleneck.

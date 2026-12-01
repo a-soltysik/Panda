@@ -7,6 +7,7 @@
 #include <panda/resources/Texture.hpp>
 #include <vector>
 
+#include "SceneAssetOrigin.hpp"
 #include "VulkanHpp.hpp"
 #include "resources/memory/MemoryAllocation.hpp"
 #include "resources/memory/MemoryPool.hpp"
@@ -53,25 +54,11 @@ public:
     [[nodiscard]] auto getPublicType() const -> TextureType;
     [[nodiscard]] auto getPublicUsage() const -> TextureUsage;
 
-    [[nodiscard]] auto getMipLevels() const noexcept -> std::uint32_t
-    {
-        return _mipLevels;
-    }
-
-    [[nodiscard]] auto getMipPolicy() const noexcept -> TextureMipPolicy
-    {
-        return _mipPolicy;
-    }
-
-    [[nodiscard]] auto getSpecularEnvironmentSamplesPerTexel() const noexcept -> std::uint32_t
-    {
-        return _specularEnvironmentSamplesPerTexel;
-    }
-
-    [[nodiscard]] auto getAddressMode() const noexcept -> TextureAddressMode
-    {
-        return _addressMode;
-    }
+    [[nodiscard]] auto getMipLevels() const noexcept -> std::uint32_t;
+    [[nodiscard]] auto getMipPolicy() const noexcept -> TextureMipPolicy;
+    [[nodiscard]] auto getSpecularEnvironmentSamplesPerTexel() const noexcept -> std::uint32_t;
+    [[nodiscard]] auto getAddressMode() const noexcept -> TextureAddressMode;
+    [[nodiscard]] auto getSamplerDescription() const noexcept -> const std::optional<TextureSamplerDesc>&;
 
     [[nodiscard]] auto getNative() const -> vk::Image;
     [[nodiscard]] auto getNativeView() const -> vk::ImageView;
@@ -85,6 +72,7 @@ public:
     void commitUpload(texture_upload::UploadBatchId batchId);
 
 private:
+    friend class SceneAssetAccess;
     [[nodiscard]] static auto createBoundResource(const vk::raii::Device& device,
                                                   texture_resources::MemoryPool& pool,
                                                   const TextureResourceCreateInfo& description,
@@ -118,6 +106,8 @@ private:
     TextureMipPolicy _mipPolicy {TextureMipPolicy::SingleLevel};
     std::uint32_t _specularEnvironmentSamplesPerTexel {defaultSpecularEnvironmentSamplesPerTexel};
     TextureAddressMode _addressMode {TextureAddressMode::Repeat};
+    std::optional<TextureSamplerDesc> _samplerDescription;
+    std::optional<SceneAssetOrigin> _origin;
     std::optional<texture_upload::UploadBatchId> _uploadBatchId;
     bool _uploaded {false};
 };

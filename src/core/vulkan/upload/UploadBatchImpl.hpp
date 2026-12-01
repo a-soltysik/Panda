@@ -11,7 +11,7 @@
 #include <span>
 #include <vector>
 
-#include "../../EnvironmentMapFilter.hpp"
+#include "../../EnvironmentMap.hpp"
 #include "upload/UploadBatchId.hpp"
 #include "upload/UploadOperation.hpp"
 

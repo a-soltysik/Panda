@@ -8,6 +8,7 @@
 
 #include "BufferResource.hpp"
 #include "MeshLayout.hpp"
+#include "SceneAssetOrigin.hpp"
 #include "resources/memory/MemoryPool.hpp"
 
 namespace panda::detail
@@ -24,9 +25,11 @@ public:
     [[nodiscard]] auto getVertexBuffer() const -> const std::shared_ptr<BufferResource>&;
     [[nodiscard]] auto getIndexBuffer() const -> const std::shared_ptr<BufferResource>&;
     [[nodiscard]] auto getLayout() const -> const mesh_resources::MeshLayout&;
+    void clearSceneOrigin() noexcept;
     [[nodiscard]] auto belongsTo(const mesh_resources::MemoryPool& pool) const -> bool;
 
 private:
+    friend class SceneAssetAccess;
     MeshResource(std::shared_ptr<BufferResource> vertexBuffer,
                  std::shared_ptr<BufferResource> indexBuffer,
                  mesh_resources::MeshLayout layout);
@@ -34,5 +37,6 @@ private:
     std::shared_ptr<BufferResource> _vertexBuffer;
     std::shared_ptr<BufferResource> _indexBuffer;
     mesh_resources::MeshLayout _layout;
+    std::optional<SceneAssetOrigin> _origin;
 };
 }

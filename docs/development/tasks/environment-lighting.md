@@ -6,12 +6,14 @@ Order, dependencies and status: [plan](../PLAN.md).
 
 Add opt-in image-based lighting (IBL) to built-in Lit materials for v1. Accept
 two linear HDR cubemaps per scene: one stores diffuse irradiance; the other
-stores specular radiance filtered by roughness across mip levels. This task
-includes cubemap upload and sampling, plus an internal CPU GGX prefilter for
-specular cubemap mip levels. Applications provide the sharp source cubemap and
-prepare diffuse irradiance separately. `Scene` retains environment handles and
-copies them into each `RenderView` snapshot. Direct renderer users can still set
-the same fields on `RenderView`.
+stores specular radiance filtered by roughness across mip levels. The optional
+`Panda::Import` module loads a Radiance HDR equirectangular image from a bounded
+asset root and prepares its sharp skybox, diffuse irradiance and specular source
+maps. It creates and uploads those maps through Engine resource APIs. Applications
+that already have cubemaps can continue to create and upload them through the
+lower-level resource API. `Scene` retains environment handles and copies them into
+each `RenderView` snapshot. Direct renderer users can still set the same fields
+on `RenderView`.
 
 Accept a separate optional application-supplied linear HDR cubemap as the visible
 skybox. Its unfiltered source radiance represents the background. `Scene` retains
@@ -86,23 +88,29 @@ built-in material values into each render snapshot. `scene_demo` uses the sharpe
 specular mip as its visible background and smooth metal materials on the neutral
 sphere and gray ground to show the colored reflections. `scene_demo` uploads six
 procedural HDR base faces through the ordinary region-writing API and lets the
-texture policy generate the specular roughness mips. The diffuse map has one mip
-and remains application-prepared.
+texture policy generate the specular roughness mips. `Importer::loadEnvironment()`
+reads a Radiance HDR equirectangular image beneath an explicit asset root, projects
+it into a sharp 1024-pixel skybox cubemap and a specular source cubemap, computes
+diffuse irradiance, uploads the three maps and waits for completion. The core
+resource API stays source-file agnostic; applications can opt into this file
+import behavior through `Panda::Import`. Import owns bounded file access and HDR
+decoding. Core owns the private equirectangular projection, diffuse irradiance and
+specular filtering pipeline, so cube-face orientation and RGBA16F packing have
+one implementation and Core has no image-codec dependency.
 
 ## Verification
 
 - Windows: MSVC 19.51.36260.0, CMake 4.4.2 and ccache 4.13.6 (`disable=false`).
-  `msvc-quality`, interface-header verification, `panda_format_checks`,
-  `clang-cuda-analysis-windows`, and `msvc-fast` all built successfully.
-  `ctest --preset msvc-fast` passed all 712 tests with 5 expected skips: 2
-  output-device failure cases and 3 non-coherent-memory cases.
-- WSL Ubuntu: GCC 16.0.1 experimental, CMake 4.2.3, shaderc 2026.1-1,
-  SPIRV-Tools 2026.1 and ccache 4.12.3 (`disable=false`). `gcc-quality`, interface-
-  header verification, `panda_format_checks`, `clang-cuda-analysis`, and
-  `gcc-fast` built successfully. `ctest --preset gcc-fast` passed all 712 tests
-  with 8 expected skips: 5 CUDA interop cases and 3 non-coherent-memory cases.
-- The documentation checker, Mermaid checks and Linux API documentation build
-  passed. Codecov reported 81.85% patch coverage before the latest test additions;
-  coverage was not rerun locally, and the updated result is left to the PR check.
-- The offscreen renderer was exercised by the system tests. `scene_demo` was not
-  launched for visual inspection. `git diff --check` passed.
+  The `msvc-quality` and `msvc-fast` builds passed, as did
+  `all_verify_interface_header_sets` and `panda_format_checks`. The Windows CUDA
+  analysis preset passed. `ctest --preset msvc-fast --output-on-failure` passed
+  812 tests; 5 of the 817 registered tests were skipped: 2 output-device failure
+  cases and 3 non-coherent-memory cases.
+- Linux: the `gcc-quality` and `gcc-fast` builds passed, as did
+  `all_verify_interface_header_sets`, `panda_format_checks` and the CUDA analysis
+  preset. `ctest --preset gcc-fast` passed 809 tests; 8 of the 817 registered
+  tests were skipped for CUDA interop/handoff and non-coherent memory.
+- `check_docs.py` checked 93 Markdown files and the task queue without structural
+  errors. `git diff --check` passed.
+- The application window was launched, but UI capture returned a black frame,
+  so the updated scene was not visually verified.

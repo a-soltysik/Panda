@@ -39,7 +39,7 @@ endfunction()
 
 function(panda_add_component target)
     cmake_parse_arguments(COMPONENT "" "TYPE;ALIAS;INCLUDE_DIRECTORY"
-        "SOURCES;LIBRARIES;PUBLIC_HEADERS;PRIVATE_HEADERS" ${ARGN})
+        "SOURCES;LIBRARIES;PUBLIC_HEADERS;PRIVATE_HEADERS;CPPCHECK_DEFINITIONS" ${ARGN})
     if(COMPONENT_UNPARSED_ARGUMENTS OR COMPONENT_KEYWORDS_MISSING_VALUES OR
        NOT COMPONENT_INCLUDE_DIRECTORY OR NOT COMPONENT_PUBLIC_HEADERS)
         message(FATAL_ERROR "Invalid arguments for component ${target}")
@@ -77,6 +77,9 @@ function(panda_add_component target)
     endif()
     if(COMPONENT_LIBRARIES)
         target_link_libraries(${target} ${COMPONENT_LIBRARIES})
+    endif()
+    if(COMPONENT_CPPCHECK_DEFINITIONS)
+        set_property(TARGET ${target} PROPERTY PANDA_CPPCHECK_DEFINITIONS "${COMPONENT_CPPCHECK_DEFINITIONS}")
     endif()
     panda_configure_target(${target} ${public_headers} ${private_headers})
 endfunction()

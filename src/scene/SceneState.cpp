@@ -24,6 +24,7 @@
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/ObjectId.hpp>
 #include <panda/scene/Scene.hpp>
+#include <panda/scene/SceneSnapshot.hpp>
 #include <random>
 #include <ranges>
 #include <utility>
@@ -219,11 +220,12 @@ auto SceneState::setSceneMaterial(const Entity& entity, MaterialId materialId) -
     {
         return std::unexpected {index.error()};
     }
-    if (!slotAt(*index).mesh || !_materials.contains(materialId.getValue()))
+    auto& mesh = slotAt(*index).mesh;
+    if (!mesh || !_materials.contains(materialId.getValue()))
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene material or mesh is unavailable")};
     }
-    slotAt(*index).sceneMaterialId = materialId;
+    mesh.value().materialId = materialId;
     return {};
 }
 
@@ -268,7 +270,6 @@ auto SceneState::insertEntity(ObjectId objectId,
                  .alive = true,
                  .dirty = false,
                  .mesh = std::nullopt,
-                 .sceneMaterialId = std::nullopt,
                  .camera = std::nullopt,
                  .orthographicCamera = std::nullopt,
                  .light = std::nullopt};
@@ -704,9 +705,58 @@ auto SceneState::setMesh(const Entity& entity, std::optional<MeshInstance> mesh)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene mesh or tint is invalid")};
     }
+    if (mesh && !_materials.contains(mesh->materialId.getValue()))
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene material ID is unknown")};
+    }
     slotAt(*index).mesh = std::move(mesh);
-    slotAt(*index).sceneMaterialId.reset();
     return {};
+}
+
+auto SceneState::snapshotObject(ObjectId id, const Slot& slot) const -> SceneSnapshot::Object
+{
+    auto object = SceneSnapshot::Object {.id = id,
+                                         .name = slot.name,
+                                         .localTransform = slot.local,
+                                         .parentId = slot.parent ? slotAt(*slot.parent).objectId : std::nullopt,
+                                         .visible = slot.visible,
+                                         .mesh = slot.mesh,
+                                         .camera = std::nullopt,
+                                         .light = slot.light};
+    if (slot.camera)
+    {
+        object.camera = *slot.camera;
+    }
+    else if (slot.orthographicCamera)
+    {
+        object.camera = *slot.orthographicCamera;
+    }
+    return object;
+}
+
+auto SceneState::getSnapshot() const -> SceneSnapshot
+{
+    auto snapshot = SceneSnapshot {.documentId = _documentId,
+                                   .settings = _settings,
+                                   .activeCameraId = _activeCamera ? slotAt(*_activeCamera).objectId : std::nullopt,
+                                   .environment = _environment,
+                                   .skybox = _skybox,
+                                   .materials = {},
+                                   .objects = {}};
+    snapshot.materials.reserve(_materials.size());
+    for (const auto& [id, material] : _materials)
+    {
+        snapshot.materials.push_back({.id = MaterialId {id}, .material = material});
+    }
+    snapshot.objects.reserve(_slots.size() - _freeSlots.size());
+    for (const auto& [id, index] : _objectSlots)
+    {
+        if (index)
+        {
+            snapshot.objects.push_back(snapshotObject(id, slotAt(*index)));
+        }
+    }
+    return snapshot;
 }
 
 auto SceneState::setCamera(const Entity& entity, std::optional<PerspectiveCamera> camera) -> Result<void>

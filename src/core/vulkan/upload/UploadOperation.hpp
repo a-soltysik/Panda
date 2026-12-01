@@ -8,6 +8,7 @@
 namespace panda::detail
 {
 class BufferResource;
+class MeshResource;
 class TextureResource;
 }
 
@@ -22,6 +23,7 @@ struct BufferUpload
     std::shared_ptr<api_detail::BufferResource> destination;
     std::uint64_t offset;
     std::uint64_t size;
+    std::shared_ptr<api_detail::MeshResource> mesh = nullptr;
 };
 
 struct TextureUpload

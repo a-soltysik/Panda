@@ -30,8 +30,9 @@ constexpr auto textureDescriptorsPerDraw = static_cast<std::uint32_t>(materialTe
 
 struct TextureFilterSettings
 {
-    vk::Filter texelFilter;
-    vk::SamplerMipmapMode mipmapMode;
+    TextureFilterMode minFilter;
+    TextureFilterMode magFilter;
+    TextureMipmapFilterMode mipmapFilter;
 };
 
 auto mapTextureFilter(TextureFilteringPreset preset) -> TextureFilterSettings
@@ -39,17 +40,35 @@ auto mapTextureFilter(TextureFilteringPreset preset) -> TextureFilterSettings
     switch (preset)
     {
     case TextureFilteringPreset::Nearest:
-        return {.texelFilter = vk::Filter::eNearest, .mipmapMode = vk::SamplerMipmapMode::eNearest};
+        return {.minFilter = TextureFilterMode::Nearest,
+                .magFilter = TextureFilterMode::Nearest,
+                .mipmapFilter = TextureMipmapFilterMode::Nearest};
     case TextureFilteringPreset::Bilinear:
-        return {.texelFilter = vk::Filter::eLinear, .mipmapMode = vk::SamplerMipmapMode::eNearest};
+        return {.minFilter = TextureFilterMode::Linear,
+                .magFilter = TextureFilterMode::Linear,
+                .mipmapFilter = TextureMipmapFilterMode::Nearest};
     case TextureFilteringPreset::Trilinear:
     case TextureFilteringPreset::Anisotropic2x:
     case TextureFilteringPreset::Anisotropic4x:
     case TextureFilteringPreset::Anisotropic8x:
     case TextureFilteringPreset::Anisotropic16x:
-        return {.texelFilter = vk::Filter::eLinear, .mipmapMode = vk::SamplerMipmapMode::eLinear};
+        return {.minFilter = TextureFilterMode::Linear,
+                .magFilter = TextureFilterMode::Linear,
+                .mipmapFilter = TextureMipmapFilterMode::Linear};
     }
-    return {.texelFilter = vk::Filter::eLinear, .mipmapMode = vk::SamplerMipmapMode::eLinear};
+    return {.minFilter = TextureFilterMode::Linear,
+            .magFilter = TextureFilterMode::Linear,
+            .mipmapFilter = TextureMipmapFilterMode::Linear};
+}
+
+auto mapTextureFilter(TextureFilterMode mode) -> vk::Filter
+{
+    return mode == TextureFilterMode::Nearest ? vk::Filter::eNearest : vk::Filter::eLinear;
+}
+
+auto mapMipmapFilter(TextureMipmapFilterMode mode) -> vk::SamplerMipmapMode
+{
+    return mode == TextureMipmapFilterMode::Nearest ? vk::SamplerMipmapMode::eNearest : vk::SamplerMipmapMode::eLinear;
 }
 
 auto mapAddressMode(TextureAddressMode mode) -> vk::SamplerAddressMode
@@ -138,24 +157,21 @@ auto MaterialTextureBindings::initialize(vk::DescriptorSetLayout layout,
         });
 }
 
-auto MaterialTextureBindings::createTextureSampler(TextureAddressMode addressMode,
-                                                   std::uint32_t mipLevels,
-                                                   TextureFilteringPreset preset,
-                                                   float anisotropy) const -> std::expected<vk::raii::Sampler, Error>
+auto MaterialTextureBindings::createTextureSampler(const TextureSamplerKey& key) const
+    -> std::expected<vk::raii::Sampler, Error>
 {
-    const auto filtering = mapTextureFilter(preset);
     return detail::createVulkanSampler(
         _device,
-        vk::SamplerCreateInfo {.magFilter = filtering.texelFilter,
-                               .minFilter = filtering.texelFilter,
-                               .mipmapMode = filtering.mipmapMode,
-                               .addressModeU = mapAddressMode(addressMode),
-                               .addressModeV = mapAddressMode(addressMode),
+        vk::SamplerCreateInfo {.magFilter = mapTextureFilter(key.magFilter),
+                               .minFilter = mapTextureFilter(key.minFilter),
+                               .mipmapMode = mapMipmapFilter(key.mipmapFilter),
+                               .addressModeU = mapAddressMode(key.addressModeU),
+                               .addressModeV = mapAddressMode(key.addressModeV),
                                .addressModeW = vk::SamplerAddressMode::eRepeat,
-                               .anisotropyEnable = anisotropy > 1.0F ? vk::True : vk::False,
-                               .maxAnisotropy = anisotropy,
+                               .anisotropyEnable = key.anisotropy > 1.0F ? vk::True : vk::False,
+                               .maxAnisotropy = key.anisotropy,
                                .minLod = 0.0F,
-                               .maxLod = static_cast<float>(mipLevels - 1U)});
+                               .maxLod = static_cast<float>(key.mipLevels - 1U)});
 }
 
 auto MaterialTextureBindings::getTextureSampler(FrameResources& frame, const Texture& texture)
@@ -168,11 +184,18 @@ auto MaterialTextureBindings::getTextureSampler(FrameResources& frame, const Tex
     const auto& resource = *::panda::detail::TextureResource::getResource(texture);
     const auto preset = requestedTextureFilteringPreset();
     const auto mipLevels = resource.getMipLevels();
-    const auto anisotropy = mipLevels > 1 ? getEffectiveAnisotropy(preset) : 1.0F;
-    const auto key = TextureSamplerKey {.addressMode = resource.getAddressMode(),
-                                        .preset = preset,
-                                        .mipLevels = mipLevels,
-                                        .anisotropy = anisotropy};
+    const auto overrides = resource.getSamplerDescription().value_or(TextureSamplerDesc {});
+    const auto filtering = mapTextureFilter(preset);
+    const auto hasFilterOverride = overrides.minFilter || overrides.magFilter || overrides.mipmapFilter;
+    const auto key = TextureSamplerKey {
+        .addressModeU = overrides.addressModeU.value_or(resource.getAddressMode()),
+        .addressModeV = overrides.addressModeV.value_or(resource.getAddressMode()),
+        .minFilter = overrides.minFilter.value_or(filtering.minFilter),
+        .magFilter = overrides.magFilter.value_or(filtering.magFilter),
+        .mipmapFilter = overrides.mipmapFilter.value_or(filtering.mipmapFilter),
+        .mipLevels = mipLevels,
+        .anisotropy = !hasFilterOverride && mipLevels > 1 ? getEffectiveAnisotropy(preset) : 1.0F,
+    };
     return getOrCreateTextureSampler(frame, key);
 }
 
@@ -187,11 +210,10 @@ auto MaterialTextureBindings::getOrCreateTextureSampler(FrameResources& frame, c
         cached->used = true;
         return *cached->sampler;
     }
-    return createTextureSampler(key.addressMode, key.mipLevels, key.preset, key.anisotropy)
-        .transform([&](auto created) {
-            frame.textureSamplers.push_back(TextureSampler {.key = key, .sampler = std::move(created), .used = true});
-            return *frame.textureSamplers.back().sampler;
-        });
+    return createTextureSampler(key).transform([&](auto created) {
+        frame.textureSamplers.push_back(TextureSampler {.key = key, .sampler = std::move(created), .used = true});
+        return *frame.textureSamplers.back().sampler;
+    });
 }
 
 auto MaterialTextureBindings::write(std::size_t frameIndex, const RenderView& view, vk::ImageView textureFallbackView)

@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
@@ -41,6 +42,21 @@ auto isValidAddressMode(TextureAddressMode mode) -> bool
 {
     return mode == TextureAddressMode::Repeat || mode == TextureAddressMode::MirroredRepeat ||
            mode == TextureAddressMode::ClampToEdge;
+}
+
+auto isValidFilterMode(TextureFilterMode mode) -> bool
+{
+    return mode == TextureFilterMode::Nearest || mode == TextureFilterMode::Linear;
+}
+
+auto isValidSamplerDescription(const TextureSamplerDesc& description) -> bool
+{
+    return (!description.minFilter || isValidFilterMode(*description.minFilter)) &&
+           (!description.magFilter || isValidFilterMode(*description.magFilter)) &&
+           (!description.mipmapFilter || *description.mipmapFilter == TextureMipmapFilterMode::Nearest ||
+            *description.mipmapFilter == TextureMipmapFilterMode::Linear) &&
+           (!description.addressModeU || isValidAddressMode(*description.addressModeU)) &&
+           (!description.addressModeV || isValidAddressMode(*description.addressModeV));
 }
 
 auto isValidTextureType(TextureType type) -> bool
@@ -156,6 +172,7 @@ auto makeTextureCreateInfo(const TextureDesc& description) -> Result<TextureReso
 {
     if (description.extent.x == 0 || description.extent.y == 0 || !isValidTextureType(description.type) ||
         !isValidMipPolicy(description) || !isValidAddressMode(description.addressMode) ||
+        (description.sampler && !isValidSamplerDescription(*description.sampler)) ||
         (description.type == TextureType::CubeMap &&
          (description.extent.x != description.extent.y || description.format != PixelFormat::Rgba16Float)))
     {
@@ -329,6 +346,7 @@ auto TextureResource::create(const vk::raii::Device& device,
         (*resource)->_mipPolicy = description.mipPolicy;
         (*resource)->_specularEnvironmentSamplesPerTexel = description.specularEnvironmentSamplesPerTexel;
         (*resource)->_addressMode = description.addressMode;
+        (*resource)->_samplerDescription = description.sampler;
     }
     return resource;
 }
@@ -480,6 +498,31 @@ auto TextureResource::getPublicType() const -> TextureType
 auto TextureResource::getPublicUsage() const -> TextureUsage
 {
     return _publicUsage;
+}
+
+auto TextureResource::getMipLevels() const noexcept -> std::uint32_t
+{
+    return _mipLevels;
+}
+
+auto TextureResource::getMipPolicy() const noexcept -> TextureMipPolicy
+{
+    return _mipPolicy;
+}
+
+auto TextureResource::getSpecularEnvironmentSamplesPerTexel() const noexcept -> std::uint32_t
+{
+    return _specularEnvironmentSamplesPerTexel;
+}
+
+auto TextureResource::getAddressMode() const noexcept -> TextureAddressMode
+{
+    return _addressMode;
+}
+
+auto TextureResource::getSamplerDescription() const noexcept -> const std::optional<TextureSamplerDesc>&
+{
+    return _samplerDescription;
 }
 
 auto TextureResource::getNative() const -> vk::Image

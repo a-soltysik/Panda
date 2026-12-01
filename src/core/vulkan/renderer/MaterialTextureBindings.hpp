@@ -29,8 +29,11 @@ public:
 private:
     struct TextureSamplerKey
     {
-        TextureAddressMode addressMode;
-        TextureFilteringPreset preset;
+        TextureAddressMode addressModeU;
+        TextureAddressMode addressModeV;
+        TextureFilterMode minFilter;
+        TextureFilterMode magFilter;
+        TextureMipmapFilterMode mipmapFilter;
         std::uint32_t mipLevels;
         float anisotropy;
         friend auto operator==(const TextureSamplerKey&, const TextureSamplerKey&) -> bool = default;
@@ -57,10 +60,8 @@ private:
         std::vector<vk::WriteDescriptorSet>& writes;
     };
 
-    [[nodiscard]] auto createTextureSampler(TextureAddressMode addressMode,
-                                            std::uint32_t mipLevels,
-                                            TextureFilteringPreset preset,
-                                            float anisotropy) const -> std::expected<vk::raii::Sampler, Error>;
+    [[nodiscard]] auto createTextureSampler(const TextureSamplerKey& key) const
+        -> std::expected<vk::raii::Sampler, Error>;
     [[nodiscard]] auto getTextureSampler(FrameResources& frame, const Texture& texture)
         -> std::expected<vk::Sampler, Error>;
     [[nodiscard]] auto getOrCreateTextureSampler(FrameResources& frame, const TextureSamplerKey& key)

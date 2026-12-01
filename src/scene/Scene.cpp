@@ -1,4 +1,3 @@
-#include <expected>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <memory>
 #include <optional>
@@ -10,10 +9,10 @@
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/ObjectId.hpp>
 #include <panda/scene/Scene.hpp>
+#include <panda/scene/SceneSnapshot.hpp>
 #include <string>
 #include <utility>
 
-#include "SceneDocumentAdapter.hpp"
 #include "SceneState.hpp"
 
 namespace panda::scene
@@ -52,30 +51,6 @@ auto Scene::findEntity(ObjectId objectId) const -> std::optional<Entity>
 auto Scene::getDocumentId() const -> DocumentId
 {
     return expect(_state, "Cannot use a moved-from Scene").getDocumentId();
-}
-
-auto Scene::toDocument() const -> Result<SceneDocument>
-{
-    return exportDocument().transform([](SceneExport result) {
-        return std::move(result.document);
-    });
-}
-
-auto Scene::exportDocument() const -> Result<SceneExport>
-{
-    return detail::SceneDocumentAdapter::exportDocument(expect(_state, "Cannot use a moved-from Scene"));
-}
-
-auto Scene::fromDocument(const SceneDocument& document, const SceneAssets& assets) -> Result<Scene>
-{
-    auto state = detail::SceneDocumentAdapter::fromDocument(document, assets);
-    if (!state)
-    {
-        return std::unexpected {state.error()};
-    }
-    auto scene = Scene {};
-    scene._state = std::move(*state);
-    return scene;
 }
 
 auto Scene::getSettings() const -> SceneSettings
@@ -201,6 +176,11 @@ auto Scene::setVisible(const Entity& entity, bool visible) -> Result<void>
 auto Scene::setActiveCamera(const Entity& entity) -> Result<void>
 {
     return expect(_state, "Cannot use a moved-from Scene").setActiveCamera(entity);
+}
+
+auto Scene::getSnapshot() const -> SceneSnapshot
+{
+    return expect(_state, "Cannot use a moved-from Scene").getSnapshot();
 }
 
 auto Scene::createRenderView(float aspectRatio) -> Result<RenderView>

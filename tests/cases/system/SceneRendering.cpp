@@ -17,6 +17,7 @@
 #include <panda/resources/Texture.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/Scene.hpp>
+#include <panda/scene/SceneSnapshot.hpp>
 #include <test/application_shader/ShaderResources.hpp>
 #include <utility>
 #include <variant>
@@ -24,6 +25,8 @@
 #include "EnvironmentLighting.hpp"
 #include "LogCapture.hpp"
 #include "RenderingTestSupport.hpp"
+#include "SceneDocument.hpp"
+#include "SceneDocumentAdapter.hpp"
 #include "TestGeometry.hpp"
 
 namespace
@@ -83,7 +86,7 @@ struct SceneRoundTripFixture
     panda::ShaderProgram program;
     panda::Material material;
     panda::scene::MaterialId materialId {0};
-    panda::scene::SceneExport saved;
+    panda::scene::detail::SceneExport saved;
 };
 
 void createSceneRoundTripResources(const panda::Engine& engine, SceneRoundTripFixture& fixture)
@@ -223,13 +226,13 @@ void prepareSceneRoundTrip(SceneRoundTripFixture& fixture, const panda::Engine& 
     createSceneRoundTripResources(engine, fixture);
     registerSceneRoundTripMaterial(fixture);
     createSceneRoundTripObjects(fixture);
-    auto saved = fixture.scene.exportDocument();
+    auto saved = panda::scene::detail::SceneDocumentAdapter::exportDocument(fixture.scene);
     ASSERT_TRUE(saved) << saved.error().message;
     fixture.saved = std::move(*saved);
 }
 
-auto sceneAssetIdFor(const panda::scene::SceneExport& saved, std::uint64_t resourceId)
-    -> std::optional<panda::scene::AssetId>
+auto sceneAssetIdFor(const panda::scene::detail::SceneExport& saved, std::uint64_t resourceId)
+    -> std::optional<panda::scene::detail::AssetId>
 {
     const auto found = std::ranges::find_if(saved.assets, [resourceId](const auto& asset) {
         return std::visit(
@@ -245,10 +248,10 @@ auto findSerializedMaterial(const SceneRoundTripFixture& fixture)
 {
     return std::ranges::find(fixture.saved.document.materials,
                              fixture.materialId,
-                             &panda::scene::SceneMaterialDocument::id);
+                             &panda::scene::detail::SceneMaterialDocument::id);
 }
 
-void expectSerializedMaterialTextures(const panda::scene::SceneMaterialDocument& material)
+void expectSerializedMaterialTextures(const panda::scene::detail::SceneMaterialDocument& material)
 {
     EXPECT_EQ(material.metallicRoughnessTextureAssetId, material.baseColorTextureAssetId);
     EXPECT_EQ(material.emissiveTextureAssetId, material.baseColorTextureAssetId);
@@ -278,7 +281,7 @@ void expectSerializedMeshObject(const SceneRoundTripFixture& fixture)
     EXPECT_TRUE(object->parentId);
 }
 
-void expectSerializedOrthographicCamera(const panda::scene::SceneDocument& document)
+void expectSerializedOrthographicCamera(const panda::scene::detail::SceneDocument& document)
 {
     const auto camera = std::ranges::find_if(document.objects, [](const auto& entry) {
         return entry.name == "Orthographic camera";
@@ -289,7 +292,7 @@ void expectSerializedOrthographicCamera(const panda::scene::SceneDocument& docum
     EXPECT_FALSE(camera->visible);
 }
 
-void expectSerializedLights(const panda::scene::SceneDocument& document)
+void expectSerializedLights(const panda::scene::detail::SceneDocument& document)
 {
     EXPECT_TRUE(std::ranges::any_of(document.objects, [](const auto& entry) {
         return entry.light && std::holds_alternative<panda::scene::DirectionalLight>(*entry.light);
@@ -410,11 +413,12 @@ void expectRestoredRenderView(const SceneRoundTripFixture& fixture, panda::scene
 
 void expectRestoredAssetsRetained(const SceneRoundTripFixture& fixture, const panda::scene::Scene& restored)
 {
-    const auto exported = restored.exportDocument();
+    const auto exported = panda::scene::detail::SceneDocumentAdapter::exportDocument(restored);
     ASSERT_TRUE(exported) << exported.error().message;
     for (const auto& asset : fixture.saved.assets)
     {
-        EXPECT_NE(std::ranges::find(exported->assets, asset.id, &panda::scene::SceneAsset::id), exported->assets.end());
+        EXPECT_NE(std::ranges::find(exported->assets, asset.id, &panda::scene::detail::SceneAsset::id),
+                  exported->assets.end());
     }
 }
 }
@@ -428,10 +432,12 @@ TEST_F(SceneRenderingSystem, BuildsHeadlessSnapshotAndRetainsDeletedObjectMesh)
     ASSERT_TRUE(mesh);
     const auto object = scene.createEntity({.name = {}, .transform = {.position = {2.0F, 0.0F, 0.0F}}});
     ASSERT_TRUE(object);
-    auto meshInstance = panda::scene::MeshInstance {.mesh = *mesh};
-    meshInstance.material.metallic = 0.75F;
-    meshInstance.material.roughness = 0.25F;
-    ASSERT_TRUE(scene.setMesh(*object, meshInstance));
+    auto material = panda::Material {};
+    material.metallic = 0.75F;
+    material.roughness = 0.25F;
+    const auto materialId = scene.registerMaterial(material);
+    ASSERT_TRUE(materialId);
+    ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *materialId}));
     auto moved = std::move(scene);
     EXPECT_TRUE(moved.isAlive(*object));
     const auto view = moved.createRenderView(1.5F);
@@ -465,7 +471,7 @@ TEST_F(SceneRenderingSystem, RestoresSharedMeshAndKeepsItsDocumentId)
         ASSERT_TRUE(object);
         ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh}));
     }
-    const auto saved = scene.exportDocument();
+    const auto saved = panda::scene::detail::SceneDocumentAdapter::exportDocument(scene);
     ASSERT_TRUE(saved) << saved.error().message;
     ASSERT_EQ(saved->assets.size(), 1);
     const auto id = saved->assets.front().id;
@@ -481,17 +487,18 @@ TEST_F(SceneRenderingSystem, RestoresSharedMeshAndKeepsItsDocumentId)
     ASSERT_TRUE(reloadedMesh);
     ASSERT_NE(*mesh, *reloadedMesh);
     EXPECT_NE(mesh->getId(), reloadedMesh->getId());
-    const auto assets = panda::scene::SceneAssets {
-        {.id = id, .resource = *reloadedMesh}
-    };
-    const auto restored = panda::scene::Scene::fromDocument(saved->document, assets);
+    const auto restored =
+        panda::scene::detail::SceneDocumentAdapter::fromDocument(saved->document,
+                                                                 {
+                                                                     {.id = id, .resource = *reloadedMesh}
+    });
     ASSERT_TRUE(restored) << restored.error().message;
-    const auto exported = restored->exportDocument();
+    const auto exported = panda::scene::detail::SceneDocumentAdapter::exportDocument(*restored);
     ASSERT_TRUE(exported);
     ASSERT_EQ(exported->assets.size(), 1);
     EXPECT_EQ(exported->document.materials.front().roughness, studio.roughness);
     ASSERT_TRUE(exported->document.objects.front().mesh);
-    EXPECT_FALSE(exported->document.objects.front().mesh->materialId);
+    EXPECT_EQ(exported->document.objects.front().mesh->materialId, panda::scene::studioMaterialId);
     EXPECT_EQ(exported->assets.front().id, id);
     EXPECT_EQ(std::get<panda::Mesh>(exported->assets.front().resource), *reloadedMesh);
 }
@@ -502,7 +509,8 @@ TEST_F(SceneRenderingSystem, RoundTripsSceneSettingsMaterialsAndReferencedAssets
     prepareSceneRoundTrip(fixture, activeEngine());
     expectSerializedScene(fixture);
 
-    auto restored = panda::scene::Scene::fromDocument(fixture.saved.document, fixture.saved.assets);
+    auto restored =
+        panda::scene::detail::SceneDocumentAdapter::fromDocument(fixture.saved.document, fixture.saved.assets);
     ASSERT_TRUE(restored) << restored.error().message;
     EXPECT_EQ(restored->getDocumentId(), fixture.scene.getDocumentId());
     expectRestoredSceneSettings(fixture, *restored);
@@ -521,44 +529,46 @@ TEST_F(SceneRenderingSystem, RejectsDuplicateAndMismatchedSceneAssets)
     });
     ASSERT_TRUE(texture);
 
-    auto document = panda::scene::SceneDocument {};
+    auto document = panda::scene::detail::SceneDocument {};
     document.materials.emplace_back();
-    const auto duplicateIdAssets = panda::scene::SceneAssets {
-        {.id = panda::scene::AssetId {12}, .resource = *texture},
-        {.id = panda::scene::AssetId {12}, .resource = *texture}
+    const auto duplicateIdAssets = panda::scene::detail::SceneAssets {
+        {.id = panda::scene::detail::AssetId {12}, .resource = *texture},
+        {.id = panda::scene::detail::AssetId {12}, .resource = *texture}
     };
-    const auto duplicateId = panda::scene::Scene::fromDocument(document, duplicateIdAssets);
+    const auto duplicateId = panda::scene::detail::SceneDocumentAdapter::fromDocument(document, duplicateIdAssets);
     ASSERT_FALSE(duplicateId);
     EXPECT_EQ(duplicateId.error().code, panda::ErrorCode::InvalidArgument);
 
-    const auto duplicateResourceAssets = panda::scene::SceneAssets {
-        {.id = panda::scene::AssetId {12}, .resource = *texture},
-        {.id = panda::scene::AssetId {13}, .resource = *texture}
+    const auto duplicateResourceAssets = panda::scene::detail::SceneAssets {
+        {.id = panda::scene::detail::AssetId {12}, .resource = *texture},
+        {.id = panda::scene::detail::AssetId {13}, .resource = *texture}
     };
-    const auto duplicateResource = panda::scene::Scene::fromDocument(document, duplicateResourceAssets);
+    const auto duplicateResource =
+        panda::scene::detail::SceneDocumentAdapter::fromDocument(document, duplicateResourceAssets);
     ASSERT_FALSE(duplicateResource);
     EXPECT_EQ(duplicateResource.error().code, panda::ErrorCode::InvalidArgument);
 
-    auto meshObject = panda::scene::SceneObjectDocument {};
+    auto meshObject = panda::scene::detail::SceneObjectDocument {};
     meshObject.id = panda::scene::ObjectId {1};
-    auto mesh = panda::scene::SceneMeshDocument {};
-    mesh.assetId = panda::scene::AssetId {12};
+    auto mesh = panda::scene::detail::SceneMeshDocument {};
+    mesh.assetId = panda::scene::detail::AssetId {12};
     meshObject.mesh = mesh;
     document.objects.push_back(meshObject);
-    const auto wrongTypeAssets = panda::scene::SceneAssets {
-        {.id = panda::scene::AssetId {12}, .resource = *texture}
+    const auto wrongTypeAssets = panda::scene::detail::SceneAssets {
+        {.id = panda::scene::detail::AssetId {12}, .resource = *texture}
     };
-    const auto wrongType = panda::scene::Scene::fromDocument(document, wrongTypeAssets);
+    const auto wrongType = panda::scene::detail::SceneDocumentAdapter::fromDocument(document, wrongTypeAssets);
     ASSERT_FALSE(wrongType);
     EXPECT_EQ(wrongType.error().code, panda::ErrorCode::InvalidArgument);
 
     const auto uploadOnlyMesh = engine.getResourceManager().createMesh(
         {.vertexCount = 3, .vertexStride = 16, .indices = std::nullopt, .attributes = {}});
     ASSERT_TRUE(uploadOnlyMesh) << uploadOnlyMesh.error().message;
-    const auto incompatibleLayoutAssets = panda::scene::SceneAssets {
-        {.id = panda::scene::AssetId {12}, .resource = *uploadOnlyMesh}
+    const auto incompatibleLayoutAssets = panda::scene::detail::SceneAssets {
+        {.id = panda::scene::detail::AssetId {12}, .resource = *uploadOnlyMesh}
     };
-    const auto incompatibleLayout = panda::scene::Scene::fromDocument(document, incompatibleLayoutAssets);
+    const auto incompatibleLayout =
+        panda::scene::detail::SceneDocumentAdapter::fromDocument(document, incompatibleLayoutAssets);
     ASSERT_FALSE(incompatibleLayout);
     EXPECT_EQ(incompatibleLayout.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -592,44 +602,88 @@ TEST_F(SceneRenderingSystem, RejectsNewAssetsAfterImportedAssetIdsAreExhausted)
     });
     ASSERT_TRUE(program) << program.error().message;
 
-    auto document = panda::scene::SceneDocument {};
+    auto document = panda::scene::detail::SceneDocument {};
     document.materials.emplace_back();
-    const auto exhaustedAssets = panda::scene::SceneAssets {
-        {.id = panda::scene::AssetId {std::numeric_limits<std::uint64_t>::max()}, .resource = *importedTexture}
+    const auto exhaustedAssets = panda::scene::detail::SceneAssets {
+        {.id = panda::scene::detail::AssetId {std::numeric_limits<std::uint64_t>::max()},
+         .resource = *importedTexture}
     };
-    auto texturedScene = panda::scene::Scene::fromDocument(document, exhaustedAssets);
+    auto texturedScene = panda::scene::detail::SceneDocumentAdapter::fromDocument(document, exhaustedAssets);
     ASSERT_TRUE(texturedScene) << texturedScene.error().message;
     auto texturedMaterial = panda::Material {};
     texturedMaterial.baseColorTexture = *additionalTexture;
     ASSERT_TRUE(texturedScene->registerMaterial(std::move(texturedMaterial)));
-    const auto textureExport = texturedScene->exportDocument();
+    const auto textureExport = panda::scene::detail::SceneDocumentAdapter::exportDocument(*texturedScene);
     ASSERT_FALSE(textureExport);
     EXPECT_EQ(textureExport.error().code, panda::ErrorCode::NotSerializable);
 
-    auto shaderScene = panda::scene::Scene::fromDocument(document, exhaustedAssets);
+    auto shaderScene = panda::scene::detail::SceneDocumentAdapter::fromDocument(document, exhaustedAssets);
     ASSERT_TRUE(shaderScene) << shaderScene.error().message;
     auto shaderMaterial = panda::Material {};
     shaderMaterial.shaderProgram = *program;
     ASSERT_TRUE(shaderScene->registerMaterial(std::move(shaderMaterial)));
-    const auto shaderExport = shaderScene->exportDocument();
+    const auto shaderExport = panda::scene::detail::SceneDocumentAdapter::exportDocument(*shaderScene);
     ASSERT_FALSE(shaderExport);
     EXPECT_EQ(shaderExport.error().code, panda::ErrorCode::NotSerializable);
 }
 
-TEST_F(SceneRenderingSystem, RejectsUnregisteredNondefaultMeshMaterialDuringExport)
+TEST_F(SceneRenderingSystem, RejectsUnknownMaterialAndPreservesMeshAssignmentInSnapshot)
 {
     auto scene = panda::scene::Scene {};
     auto mesh = activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
+    const auto parent = scene.createEntity();
     const auto object = scene.createEntity();
+    ASSERT_TRUE(parent);
     ASSERT_TRUE(object);
-    auto instance = panda::scene::MeshInstance {.mesh = *mesh};
-    instance.material.roughness = 0.25F;
-    ASSERT_TRUE(scene.setMesh(*object, instance));
+    ASSERT_TRUE(scene.setParent(*object, *parent));
+    ASSERT_TRUE(scene.setVisible(*object, false));
+    auto material = panda::Material {};
+    material.roughness = 0.25F;
+    const auto materialId = scene.registerMaterial(material);
+    ASSERT_TRUE(materialId);
+    ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *materialId}));
 
-    const auto exported = scene.exportDocument();
-    ASSERT_FALSE(exported);
-    EXPECT_EQ(exported.error().code, panda::ErrorCode::NotSerializable);
+    const auto result =
+        scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh, .materialId = panda::scene::MaterialId {99}});
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
+
+    const auto snapshot = scene.getSnapshot();
+    ASSERT_EQ(snapshot.objects.size(), 2U);
+    const auto& child = snapshot.objects.back();
+    EXPECT_EQ(child.parentId, snapshot.objects.front().id);
+    EXPECT_FALSE(child.visible);
+    ASSERT_TRUE(child.mesh);
+    EXPECT_EQ(child.mesh->materialId, *materialId);
+    ASSERT_EQ(snapshot.materials.size(), 2U);
+    EXPECT_EQ(snapshot.materials.back().id, *materialId);
+    EXPECT_FLOAT_EQ(snapshot.materials.back().material.roughness, 0.25F);
+}
+
+TEST_F(SceneRenderingSystem, RestoresOriginalDefaultMaterialFromLegacyDocument)
+{
+    auto document = panda::scene::detail::SceneDocument {};
+    document.materials.emplace_back().roughness = 0.25F;
+    auto mesh = activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    ASSERT_TRUE(mesh);
+    const auto assetId = panda::scene::detail::AssetId {1};
+    auto& object = document.objects.emplace_back();
+    object.id = panda::scene::ObjectId {1};
+    object.mesh = panda::scene::detail::SceneMeshDocument {.assetId = assetId, .materialId = std::nullopt};
+
+    auto scene = panda::scene::detail::SceneDocumentAdapter::fromDocument(document,
+                                                                          {
+                                                                              {.id = assetId, .resource = *mesh}
+    });
+    ASSERT_TRUE(scene) << scene.error().message;
+    const auto snapshot = scene->getSnapshot();
+    ASSERT_EQ(snapshot.objects.size(), 1U);
+    ASSERT_TRUE(snapshot.objects.front().mesh);
+    ASSERT_EQ(snapshot.materials.size(), 2U);
+    EXPECT_FLOAT_EQ(snapshot.materials.front().material.roughness, 0.25F);
+    EXPECT_EQ(snapshot.objects.front().mesh->materialId, snapshot.materials.back().id);
+    EXPECT_FLOAT_EQ(snapshot.materials.back().material.roughness, panda::Material {}.roughness);
 }
 
 TEST_F(SceneRenderingSystem, BatchesCompatibleOpaqueObjectsAndKeepsBlendOrdering)
@@ -663,14 +717,19 @@ TEST_F(SceneRenderingSystem, BatchesCompatibleOpaqueObjectsAndKeepsBlendOrdering
                                   .mesh = *mesh,
                                   .tint = {0.0F, 1.0F, 0.0F, 1.0F}
     }));
-    auto changedMaterial = panda::scene::MeshInstance {.mesh = *mesh};
-    changedMaterial.material.baseColor = {0.5F, 0.5F, 0.5F, 1.0F};
-    ASSERT_TRUE(scene.setMesh(*differentMaterial, changedMaterial));
+    auto changedMaterial = panda::Material {};
+    changedMaterial.baseColor = {0.5F, 0.5F, 0.5F, 1.0F};
+    const auto changedMaterialId = scene.registerMaterial(changedMaterial);
+    ASSERT_TRUE(changedMaterialId);
+    ASSERT_TRUE(scene.setMesh(*differentMaterial,
+                              panda::scene::MeshInstance {.mesh = *mesh, .materialId = *changedMaterialId}));
     ASSERT_TRUE(scene.setMesh(*mirrored, panda::scene::MeshInstance {.mesh = *mesh}));
-    auto blended = panda::scene::MeshInstance {.mesh = *mesh};
-    blended.material.alphaMode = panda::AlphaMode::Blend;
-    ASSERT_TRUE(scene.setMesh(*firstBlend, blended));
-    ASSERT_TRUE(scene.setMesh(*secondBlend, blended));
+    auto blended = panda::Material {};
+    blended.alphaMode = panda::AlphaMode::Blend;
+    const auto blendedId = scene.registerMaterial(blended);
+    ASSERT_TRUE(blendedId);
+    ASSERT_TRUE(scene.setMesh(*firstBlend, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *blendedId}));
+    ASSERT_TRUE(scene.setMesh(*secondBlend, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *blendedId}));
 
     const auto view = scene.createRenderView(1.0F);
 

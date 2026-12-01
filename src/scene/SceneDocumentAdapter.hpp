@@ -8,6 +8,8 @@
 #include <panda/scene/Scene.hpp>
 #include <vector>
 
+#include "SceneDocument.hpp"
+
 namespace panda::scene::detail
 {
 class SceneState;
@@ -28,11 +30,14 @@ private:
 class SceneDocumentAdapter final
 {
 public:
-    [[nodiscard]] static auto exportDocument(const SceneState& scene) -> Result<SceneExport>;
-    [[nodiscard]] static auto fromDocument(const SceneDocument& document, const SceneAssets& assets)
-        -> Result<std::unique_ptr<SceneState>>;
+    [[nodiscard]] static auto exportDocument(const Scene& scene) -> Result<SceneExport>;
+    [[nodiscard]] static auto toDocument(const Scene& scene) -> Result<SceneDocument>;
+    [[nodiscard]] static auto fromDocument(const SceneDocument& document, const SceneAssets& assets = {})
+        -> Result<Scene>;
+    [[nodiscard]] static auto validate(const SceneDocument& document) -> Result<void>;
 
 private:
+    [[nodiscard]] static auto exportState(const SceneState& scene) -> Result<SceneExport>;
     [[nodiscard]] static auto exportSceneResources(const SceneState& scene, SceneDocument document, AssetExport& assets)
         -> Result<SceneExport>;
     [[nodiscard]] static auto exportObjects(const SceneState& scene, AssetExport& assets)
