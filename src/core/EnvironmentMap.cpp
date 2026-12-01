@@ -1,3 +1,5 @@
+#include "EnvironmentMap.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -17,8 +19,6 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
-
-#include "EnvironmentMapFilter.hpp"
 
 namespace panda::detail
 {
@@ -53,45 +53,15 @@ struct FilterContext
 constexpr auto rgbaChannelCount = std::size_t {4};
 constexpr auto rgbChannelCount = std::size_t {3};
 
-auto radicalInverse(std::uint32_t bits) -> float
-{
-    bits = (bits << 16U) | (bits >> 16U);
-    bits = ((bits & 0x55555555U) << 1U) | ((bits & 0xAAAAAAAAU) >> 1U);
-    bits = ((bits & 0x33333333U) << 2U) | ((bits & 0xCCCCCCCCU) >> 2U);
-    bits = ((bits & 0x0F0F0F0FU) << 4U) | ((bits & 0xF0F0F0F0U) >> 4U);
-    bits = ((bits & 0x00FF00FFU) << 8U) | ((bits & 0xFF00FF00U) >> 8U);
-    return static_cast<float>(bits) * 2.3283064365386963e-10F;
-}
-
 auto makeHammersleyPoints(std::uint32_t count) -> std::vector<HammersleyPoint>
 {
     auto points = std::vector<HammersleyPoint>(count);
     for (auto index = std::uint32_t {}; index < count; ++index)
     {
-        points.at(index) = {.x = static_cast<float>(index) / static_cast<float>(count), .y = radicalInverse(index)};
+        points.at(index) = {.x = static_cast<float>(index) / static_cast<float>(count),
+                            .y = environmentMapRadicalInverse(index)};
     }
     return points;
-}
-
-auto directionForFace(std::uint32_t face, glm::vec2 uv) -> glm::vec3
-{
-    const auto faceS = (2.0F * uv.x) - 1.0F;
-    const auto faceT = (2.0F * uv.y) - 1.0F;
-    switch (face)
-    {
-    case 0:
-        return {1.0F, -faceT, -faceS};
-    case 1:
-        return {-1.0F, -faceT, faceS};
-    case 2:
-        return {faceS, 1.0F, faceT};
-    case 3:
-        return {faceS, -1.0F, -faceT};
-    case 4:
-        return {faceS, -faceT, 1.0F};
-    default:
-        return {-faceS, -faceT, -1.0F};
-    }
 }
 
 auto makeCubeCoordinates(std::uint32_t face, float faceS, float faceT, float majorAxis) -> CubeCoordinates
@@ -157,7 +127,7 @@ auto readTexel(const EnvironmentMapSource& source, std::uint32_t face, std::int6
     {
         const auto uv = glm::vec2 {(static_cast<float>(x) + 0.5F) / static_cast<float>(source.faceSize),
                                    (static_cast<float>(y) + 0.5F) / static_cast<float>(source.faceSize)};
-        const auto adjacent = coordinatesForDirection(directionForFace(face, uv));
+        const auto adjacent = coordinatesForDirection(environmentMapDirectionForFace(face, uv));
         face = adjacent.face;
         x = std::clamp(static_cast<std::int64_t>(adjacent.uv.x * static_cast<float>(source.faceSize)),
                        std::int64_t {},
@@ -191,7 +161,7 @@ auto sampleCube(const EnvironmentMapSource& source, glm::vec3 direction) -> glm:
 
 auto makeTangentBasis(std::uint32_t face, glm::vec2 uv) -> TangentBasis
 {
-    const auto normal = glm::normalize(directionForFace(face, uv));
+    const auto normal = environmentMapDirectionForFace(face, uv);
     const auto up = std::abs(normal.z) < 0.999F ? glm::vec3 {0.0F, 0.0F, 1.0F} : glm::vec3 {1.0F, 0.0F, 0.0F};
     const auto tangent = glm::normalize(glm::cross(up, normal));
     return {.normal = normal, .tangent = tangent, .bitangent = glm::cross(normal, tangent)};
@@ -292,7 +262,6 @@ auto mipLevelCount(std::uint32_t size) -> std::uint32_t
 
 void writeFilteredFace(EnvironmentMapMip& mip, std::uint32_t face, const FilterContext& context)
 {
-    static constexpr auto maximumHalfFloat = 65504.0F;
     auto& output = mip.faces.at(face);
     output.resize(static_cast<std::size_t>(mip.extent.x) * mip.extent.y * rgbaChannelCount);
     for (auto row = std::uint32_t {}; row < mip.extent.y; ++row)
@@ -303,11 +272,7 @@ void writeFilteredFace(EnvironmentMapMip& mip, std::uint32_t face, const FilterC
                                        (static_cast<float>(row) + 0.5F) / static_cast<float>(mip.extent.y)};
             const auto basis = makeTangentBasis(face, uv);
             const auto color = prefilterTexel(context, basis);
-            const auto offset = ((static_cast<std::size_t>(row) * mip.extent.x) + column) * rgbaChannelCount;
-            output.at(offset) = glm::packHalf1x16(std::clamp(color.r, 0.0F, maximumHalfFloat));
-            output.at(offset + 1U) = glm::packHalf1x16(std::clamp(color.g, 0.0F, maximumHalfFloat));
-            output.at(offset + 2U) = glm::packHalf1x16(std::clamp(color.b, 0.0F, maximumHalfFloat));
-            output.at(offset + 3U) = glm::packHalf1x16(1.0F);
+            storeEnvironmentRadiance(output, (static_cast<std::size_t>(row) * mip.extent.x) + column, color);
         }
     }
 }
@@ -360,6 +325,49 @@ auto buildMipChain(const EnvironmentMapSource& source, std::uint32_t samplesPerT
     }
     return chain;
 }
+}
+
+auto environmentMapDirectionForFace(std::uint32_t face, glm::vec2 uv) -> glm::vec3
+{
+    const auto faceS = (2.0F * uv.x) - 1.0F;
+    const auto faceT = (2.0F * uv.y) - 1.0F;
+    switch (face)
+    {
+    case 0:
+        return glm::normalize(glm::vec3 {1.0F, -faceT, -faceS});
+    case 1:
+        return glm::normalize(glm::vec3 {-1.0F, -faceT, faceS});
+    case 2:
+        return glm::normalize(glm::vec3 {faceS, 1.0F, faceT});
+    case 3:
+        return glm::normalize(glm::vec3 {faceS, -1.0F, -faceT});
+    case 4:
+        return glm::normalize(glm::vec3 {faceS, -faceT, 1.0F});
+    default:
+        return glm::normalize(glm::vec3 {-faceS, -faceT, -1.0F});
+    }
+}
+
+auto environmentMapRadicalInverse(std::uint32_t index) -> float
+{
+    auto bits = index;
+    bits = (bits << 16U) | (bits >> 16U);
+    bits = ((bits & 0x55555555U) << 1U) | ((bits & 0xAAAAAAAAU) >> 1U);
+    bits = ((bits & 0x33333333U) << 2U) | ((bits & 0xCCCCCCCCU) >> 2U);
+    bits = ((bits & 0x0F0F0F0FU) << 4U) | ((bits & 0xF0F0F0F0U) >> 4U);
+    bits = ((bits & 0x00FF00FFU) << 8U) | ((bits & 0xFF00FF00U) >> 8U);
+    return static_cast<float>(bits) * 2.3283064365386963e-10F;
+}
+
+void storeEnvironmentRadiance(std::vector<std::uint16_t>& pixels, std::size_t pixel, glm::vec3 color)
+{
+    static constexpr auto maximumHalfFloat = 65504.0F;
+    color = glm::clamp(color, glm::vec3 {0.0F}, glm::vec3 {maximumHalfFloat});
+    const auto offset = pixel * rgbaChannelCount;
+    pixels.at(offset) = glm::packHalf1x16(color.r);
+    pixels.at(offset + 1U) = glm::packHalf1x16(color.g);
+    pixels.at(offset + 2U) = glm::packHalf1x16(color.b);
+    pixels.at(offset + 3U) = glm::packHalf1x16(1.0F);
 }
 
 auto validateEnvironmentFace(std::span<const std::uint16_t> face, std::uint32_t faceSize) -> Result<void>

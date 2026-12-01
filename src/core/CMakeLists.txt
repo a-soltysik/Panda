@@ -14,8 +14,10 @@ panda_add_component(panda_core
         Buffer.cpp
         Mesh.cpp
         ResourceId.cpp
+        SceneAssetAccess.cpp
         Texture.cpp
         EnvironmentMap.cpp
+        EnvironmentMapProjection.cpp
         OffscreenTarget.cpp
         ResourceManager.cpp
         ShaderProgram.cpp
@@ -112,9 +114,11 @@ panda_add_component(panda_core
         panda/rendering/ShaderProgram.hpp
         panda/rendering/ShaderResources.hpp
     PRIVATE_HEADERS
-        EnvironmentMapFilter.hpp
+        EnvironmentMap.hpp
         Math.hpp
         ResourceId.hpp
+        SceneAssetAccess.hpp
+        vulkan/resources/SceneAssetOrigin.hpp
         vulkan/EngineCreation.hpp
         vulkan/EngineCreateInfo.hpp
         vulkan/DeviceContext.hpp

@@ -1,4 +1,4 @@
-if(PANDA_BUILD_ENGINE OR PANDA_BUILD_TOOLS OR PANDA_BUILD_TESTS OR PANDA_BUILD_BENCHMARKS)
+if(PANDA_BUILD_ENGINE OR PANDA_BUILD_TOOLS OR PANDA_BUILD_IMPORT OR PANDA_BUILD_TESTS OR PANDA_BUILD_BENCHMARKS)
     if(NOT COMMAND CPMAddPackage)
         include("${CMAKE_CURRENT_LIST_DIR}/CPM.cmake")
     endif()
@@ -27,12 +27,46 @@ if (PANDA_BUILD_TOOLS)
     )
     panda_enable_sanitizers(glfw)
 
-    # stb_image_write 1.18 is private to image export in Panda::Tools.
+endif ()
+
+if (PANDA_BUILD_TOOLS OR PANDA_BUILD_IMPORT)
+    # stb 1.18 supplies the private image codec used by Tools and Import.
     panda_add_dependency(stb 1.18
             GIT_TAG 9600522de53973336fa033a289858a4354cbb04c
             GIT_SHALLOW FALSE
             GITHUB_REPOSITORY nothings/stb
             DOWNLOAD_ONLY YES)
+endif ()
+
+if (PANDA_BUILD_IMPORT)
+    # Assimp 6.0.6 is private to optional import.
+    function(panda_add_assimp_dependency)
+        set(BUILD_SHARED_LIBS OFF)
+        panda_add_dependency(assimp 6.0.6
+                GIT_TAG v6.0.6
+                GITHUB_REPOSITORY assimp/assimp
+                SYSTEM YES
+                OPTIONS
+                "ASSIMP_BUILD_TESTS OFF"
+                "ASSIMP_BUILD_SAMPLES OFF"
+                "ASSIMP_BUILD_ASSIMP_TOOLS OFF"
+                "ASSIMP_BUILD_ASSIMP_VIEW OFF"
+                "ASSIMP_NO_EXPORT ON"
+                "ASSIMP_INJECT_DEBUG_POSTFIX OFF"
+                "ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT ON"
+                "ASSIMP_INSTALL OFF"
+        )
+    endfunction()
+    panda_add_assimp_dependency()
+    if(MSVC)
+        get_target_property(assimp_type assimp TYPE)
+        if(assimp_type STREQUAL "STATIC_LIBRARY")
+            # The static archive has no Windows DLL version resource.
+            get_target_property(assimp_sources assimp SOURCES)
+            list(FILTER assimp_sources EXCLUDE REGEX "[.]rc$")
+            set_property(TARGET assimp PROPERTY SOURCES "${assimp_sources}")
+        endif()
+    endif()
 endif ()
 
 if(PANDA_BUILD_ENGINE)
@@ -93,8 +127,8 @@ if (PANDA_BUILD_BENCHMARKS)
     )
 endif ()
 
-if(PANDA_BUILD_BENCHMARKS OR (PANDA_BUILD_EXAMPLES AND PANDA_BUILD_SCENE))
-    # JSON is private to the scene example and optional benchmark executable.
+if(PANDA_BUILD_BENCHMARKS OR PANDA_BUILD_SCENE_FILE_IO)
+    # JSON is private to the Scene module and optional benchmark executable.
     panda_add_dependency(nlohmann_json 3.12.0
             GIT_TAG v3.12.0
             GITHUB_REPOSITORY nlohmann/json

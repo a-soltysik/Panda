@@ -15,15 +15,18 @@ static linking of every OS/driver/dependency library.
 |-------------------|------------------------------------------------------|-----------------------------------------|
 | `Panda::Panda`    | `panda/Panda.hpp`, engine, geometry and math headers | `PANDA_BUILD_ENGINE`                    |
 | `Panda::Scene`    | `panda/scene/Scene.hpp`                              | `PANDA_BUILD_SCENE`                     |
+| `Panda::Import`  | `panda/import/Importer.hpp`                            | `PANDA_BUILD_IMPORT`, requires Scene    |
+| `Panda::SceneFileIO` | `panda/scene/SceneFile.hpp`                          | `PANDA_BUILD_SCENE_FILE_IO`, requires Import |
 | `Panda::Tools`    | `panda/tools/gui/Window.hpp`                         | `PANDA_BUILD_TOOLS`                     |
 | `Panda::Cuda`     | `panda/cuda/Cuda.hpp`                                | `PANDA_BUILD_CUDA`                      |
 | `Panda::All`      | Configured production targets; no umbrella header    | Always available as an interface target |
 
 Core, Tools, the CUDA availability facade and the first CPU identity/transform
-slice of Scene are implemented; Import and Physics remain planned. Scene starts
+slice of Scene are implemented. Scene starts
 empty and provides runtime handles, scene-lifetime object IDs, names, TRS hierarchy,
 cached world matrices, perspective and orthographic cameras, directional lights,
-and render-view snapshots. Persistence, importing and physics remain planned.
+and render-view snapshots. Optional Import and SceneFileIO provide model import
+and portable scene files. Physics remains planned.
 The C++ scene API lives in `panda::scene`, including `Scene`, `Entity`, `ObjectId`,
 `MeshInstance`, `PerspectiveCamera`, `OrthographicCamera` and `DirectionalLight`.
 Shared renderer resources and math remain in `panda`; `Panda::Scene` is the CMake
@@ -195,23 +198,26 @@ the build directory when replacing its recorded toolchain/SDK installation.
 headless Engine-owned allocation, Buffer diagnostics and RAII shutdown through the public
 API. It uses Core only and submits no GPU work.
 
-`PANDA_BUILD_EXAMPLES` (OFF by default) requires the engine. It adds the headless
-`buffer_allocation`, `error_handling` and `offscreen_rendering` examples. When Tools
-is enabled, it also adds [`simple_scene`](../../examples/simple_scene/README.md).
-The example creates a local Window without an OpenGL context, then a Vulkan
-Engine borrowing that window. It creates and uploads standard cube geometry,
-then passes camera and draw data to the renderer each frame. The renderer uses
-Core only; no scene or ECS library is required. The loop polls events or waits
-for an event while the framebuffer is suspended. Closing the window ends the
-loop; destruction releases the Engine before the Window, including failure or
-exception unwinding. Creation, event and frame errors are logged and return a
-failing process exit status.
+`PANDA_BUILD_EXAMPLES` (OFF by default) implicitly enables `Panda::Panda`,
+`Panda::Tools`, `Panda::Scene`, `Panda::Import` and `Panda::SceneFileIO`, so every
+non-CUDA example is built without individually selecting its required components.
+It also adds the headless `buffer_allocation`,
+`error_handling` and `offscreen_rendering` examples. [`simple_scene`](../../examples/simple_scene/README.md)
+creates a local Window without an OpenGL context, then a Vulkan Engine borrowing
+that window. It creates and uploads standard cube geometry, then passes camera and
+draw data to the renderer each frame. The renderer uses Core only; no scene or ECS
+library is required. The loop polls events or waits for an event while the
+framebuffer is suspended. Closing the window ends the loop; destruction releases
+the Engine before the Window, including failure or exception unwinding. Creation,
+event and frame errors are logged and return a failing process exit status.
 
-When both `PANDA_BUILD_SCENE=ON` and `PANDA_BUILD_TOOLS=ON`, the example switch builds
-[`scene_demo`](../../examples/scene_demo/README.md). It puts meshes, a camera and a
+[`scene_demo`](../../examples/scene_demo/README.md) puts meshes, a camera and a
 directional light into scene objects and renders snapshots from
 `Scene::createRenderView()`. An animated hierarchy demonstrates shared meshes and
 derived world transforms.
+
+The [`application`](../../examples/application/README.md) example imports and
+persists a model using the same importer and scene file I/O libraries.
 
 When `PANDA_BUILD_CUDA=ON`, the same example switch also builds
 [`cuda_connection`](../../examples/cuda_connection/README.md). It links
@@ -268,9 +274,9 @@ destruction. This wrapper does not create Vulkan surfaces or implement rendering
 | Shader metadata | SPIRV-Reflect           | Private shader-load validation                                                                                    |
 | Windowing       | GLFW                    | Private window/input implementation                                                                               |
 | Engine math     | GLM                     | Public value types with a documented layout/configuration contract                                                |
-| Scene parser    | nlohmann/json           | Private; schema and integration follow the [scene specification](contracts/scene.md#persistence-import-and-tools) |
-| Image codec     | `stb_image` / `stb_image_write` | Private adapter with a restricted, tested feature set                                           |
-| Model import    | Assimp                  | Only `Panda::Import`; selected static importers                                                                   |
+| Scene parser    | nlohmann/json           | Private to SceneFileIO; see the [scene specification](contracts/scene.md#persistence-import-and-tools) |
+| Image codec     | `stb_image` / `stb_image_write` | Private to Import image decoding and Tools image writing, with a restricted feature set          |
+| Model import    | Assimp                  | Private to `Panda::Import`; default Assimp importers                                                                   |
 | GUI/gizmos      | Dear ImGui and ImGuizmo | Only `Panda::Tools`; direct application ImGui panels remain possible                                              |
 | Physics         | Panda code              | No external physics engine                                                                                        |
 | GPU allocation  | Panda code              | No VMA; limited allocation design in the resource contract                                                        |
@@ -334,10 +340,11 @@ types and compatible configuration; implementation probes must check those layou
 Do not silently accept ABI-changing consumer macros.
 
 The source build pins GLFW `3.4` (when Tools is enabled), GLM `1.0.3`, and
-GoogleTest/gMock `1.18.0` (when tests are enabled) through CPM. When Tools is
-enabled, it fetches stb commit `9600522de53973336fa033a289858a4354cbb04c`
-(`stb_image` 2.32 and `stb_image_write` 1.18) for the test decoder and the
-PNG/BMP/JPEG writer. The upstream headers are public domain or MIT licensed; no
+GoogleTest/gMock `1.18.0` (when tests are enabled) through CPM. When Tools or
+Import is enabled, it fetches stb commit `9600522de53973336fa033a289858a4354cbb04c`
+(`stb_image` 2.32 and `stb_image_write` 1.18). Import uses `stb_image` for model
+textures and Radiance HDR environment images; Tools uses `stb_image_write` for
+PNG/BMP/JPEG output. The upstream headers are public domain or MIT licensed; no
 other stb features are built into Panda. GLFW is static
 independently of the parent's `BUILD_SHARED_LIBS`; GLM keeps its upstream default
 library build enabled.

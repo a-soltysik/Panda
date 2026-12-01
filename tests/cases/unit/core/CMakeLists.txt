@@ -101,7 +101,7 @@ panda_add_test(panda_unit_upload_batch unit
 
 panda_add_test(panda_unit_environment_map unit
     INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/src/core"
-    SOURCES EnvironmentMap.cpp
+    SOURCES EnvironmentMap.cpp EnvironmentMapProjection.cpp
     LIBRARIES Panda::Panda)
 
 panda_add_test(panda_unit_upload_batch_impl unit

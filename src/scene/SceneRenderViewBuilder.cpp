@@ -213,8 +213,7 @@ auto SceneRenderViewBuilder::appendRenderObject(std::size_t index, RenderView& v
     }
     if (slot.mesh)
     {
-        const auto& material =
-            slot.sceneMaterialId ? _scene._materials.at(slot.sceneMaterialId->getValue()) : slot.mesh->material;
+        const auto& material = _scene._materials.at(slot.mesh->materialId.getValue());
         view.meshes.push_back(
             {.mesh = slot.mesh->mesh,
              .material = material,

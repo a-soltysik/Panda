@@ -280,7 +280,7 @@ void addSpotLight(panda::scene::Scene& scene)
                   "Attach spot light");
 }
 
-void addGround(panda::scene::Scene& scene, const panda::Mesh& ground)
+void addGround(panda::scene::Scene& scene, const panda::Mesh& ground, panda::scene::MaterialId materialId)
 {
     const auto floor =
         panda::expect(scene.createEntity({
@@ -292,13 +292,15 @@ void addGround(panda::scene::Scene& scene, const panda::Mesh& ground)
                                 panda::scene::MeshInstance {
                                     .mesh = ground,
                                     .tint = {0.45F, 0.47F, 0.5F, 1.0F},
-                                    .material = makeMaterial(0.7F, 0.3F)
+                                    .materialId = materialId
     }),
                   "Attach ground");
 }
 
-auto addSphere(panda::scene::Scene& scene, const panda::Mesh& sphere, const panda::scene::Entity& group)
-    -> panda::scene::Entity
+auto addSphere(panda::scene::Scene& scene,
+               const panda::Mesh& sphere,
+               const panda::scene::Entity& group,
+               panda::scene::MaterialId materialId) -> panda::scene::Entity
 {
     const auto object = panda::expect(scene.createEntity({.name = "Sphere", .transform = {.scale = glm::vec3 {1.3F}}}),
                                       "Create sphere object");
@@ -306,15 +308,17 @@ auto addSphere(panda::scene::Scene& scene, const panda::Mesh& sphere, const pand
                                 panda::scene::MeshInstance {
                                     .mesh = sphere,
                                     .tint = {0.95F, 0.95F, 0.95F, 1.0F},
-                                    .material = makeMaterial(0.7F, 0.3F)
+                                    .materialId = materialId
     }),
                   "Attach sphere mesh");
     panda::expect(scene.setParent(object, group), "Parent sphere to group");
     return object;
 }
 
-auto addCube(panda::scene::Scene& scene, const panda::Mesh& cube, const panda::scene::Entity& group, glm::vec2 grid)
-    -> panda::scene::Entity
+auto addCube(panda::scene::Scene& scene,
+             panda::scene::MeshInstance mesh,
+             const panda::scene::Entity& group,
+             glm::vec2 grid) -> panda::scene::Entity
 {
     const auto object = panda::expect(
         scene.createEntity({
@@ -323,16 +327,16 @@ auto addCube(panda::scene::Scene& scene, const panda::Mesh& cube, const panda::s
                           .rotation = glm::angleAxis(glm::radians(30.0F), glm::vec3 {0.0F, 1.0F, 0.0F})}
     }),
         "Create cube object");
-    const auto color = glm::vec4 {0.5F + (0.25F * grid.x), 0.5F + (0.25F * grid.y), 0.7F, 1.0F};
-    panda::expect(
-        scene.setMesh(object,
-                      panda::scene::MeshInstance {.mesh = cube, .tint = color, .material = makeMaterial(0.7F, 0.3F)}),
-        "Attach shared cube mesh");
+    mesh.tint = glm::vec4 {0.5F + (0.25F * grid.x), 0.5F + (0.25F * grid.y), 0.7F, 1.0F};
+    panda::expect(scene.setMesh(object, std::move(mesh)), "Attach shared cube mesh");
     panda::expect(scene.setParent(object, group), "Parent cube to group");
     return object;
 }
 
-void addGridObjects(panda::scene::Scene& scene, const SceneMeshes& meshes, AnimatedObjects& objects)
+void addGridObjects(panda::scene::Scene& scene,
+                    const SceneMeshes& meshes,
+                    AnimatedObjects& objects,
+                    panda::scene::MaterialId materialId)
 {
     static constexpr auto gridRadius = 1;
     static constexpr auto gridSide = (gridRadius * 2) + 1;
@@ -344,7 +348,7 @@ void addGridObjects(panda::scene::Scene& scene, const SceneMeshes& meshes, Anima
         const auto row = (index % gridSide) - gridRadius;
         if (index == centerIndex)
         {
-            objects.objects.push_back(addSphere(scene, meshes.sphere, objects.group));
+            objects.objects.push_back(addSphere(scene, meshes.sphere, objects.group, materialId));
         }
         else if (index == triangleIndex)
         {
@@ -354,7 +358,7 @@ void addGridObjects(panda::scene::Scene& scene, const SceneMeshes& meshes, Anima
         else
         {
             objects.objects.push_back(addCube(scene,
-                                              meshes.cube,
+                                              {.mesh = meshes.cube, .materialId = materialId},
                                               objects.group,
                                               glm::vec2 {static_cast<float>(column), static_cast<float>(row)}));
         }
@@ -363,11 +367,12 @@ void addGridObjects(panda::scene::Scene& scene, const SceneMeshes& meshes, Anima
 
 auto addObjects(panda::scene::Scene& scene, const SceneMeshes& meshes) -> AnimatedObjects
 {
-    addGround(scene, meshes.ground);
+    const auto materialId = panda::expect(scene.registerMaterial(makeMaterial(0.7F, 0.3F)), "Register grid material");
+    addGround(scene, meshes.ground, materialId);
     auto objects =
         AnimatedObjects {.group = panda::expect(scene.createEntity({.name = "Animated group"}), "Create group"),
                          .objects = {}};
-    addGridObjects(scene, meshes, objects);
+    addGridObjects(scene, meshes, objects, materialId);
     return objects;
 }
 

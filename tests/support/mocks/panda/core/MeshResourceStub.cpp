@@ -10,6 +10,7 @@
 
 #include "BufferResource.hpp"
 #include "MeshLayout.hpp"
+#include "MeshResource.hpp"
 #include "ScopedMock.hpp"
 #include "panda/core/MeshResourceMock.hpp"
 #include "resources/memory/MemoryPool.hpp"
@@ -61,5 +62,10 @@ auto MeshResource::getIndexBuffer() const -> const std::shared_ptr<BufferResourc
 auto MeshResource::getLayout() const -> const mesh_resources::MeshLayout&
 {
     return test::ScopedMock<test::MeshResourceMock>::getActiveMock().getLayout(*this);
+}
+
+void MeshResource::clearSceneOrigin() noexcept
+{
+    _origin.reset();
 }
 }

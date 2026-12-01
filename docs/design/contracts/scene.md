@@ -6,7 +6,7 @@ Applications may supply render data directly without a scene, tools or ECS. The
 optional `Panda::Scene` module supports rapid prototyping and runs without the GUI;
 it builds on the renderer's direct interface. A newly constructed `Scene` starts empty. The
 current implementation provides runtime handles, 64-bit object IDs, names,
-transform hierarchy, mesh associations with tint and built-in material values,
+transform hierarchy, mesh associations with tint and registered materials,
 perspective and orthographic cameras, lights, and optional scene-wide environment
 lighting and skybox handles. `Scene::createRenderView()` copies these into a
 snapshot for the direct renderer. Core provides CPU geometry helpers; applications
@@ -72,7 +72,7 @@ component reference. Mutators validate and mark derived data dirty themselves.
 The public scene API provides these behaviors:
 
 - Create an empty scene. Create objects with a name, identity local transform and
-  no parent; attach application-created mesh handles with tint and material values,
+  no parent; attach application-created mesh handles with tint and a registered material ID,
   and optional camera/light values; prepare renderer input from the scene state. Core provides CPU geometry
   helpers for cube, plane and sphere meshes; the application caches and uploads GPU meshes.
 - Check scene identity and the slot reuse count when resolving handles. Support explicit
@@ -255,53 +255,36 @@ Importer mapping and path validation policy are specified below.
 
 ## Persistence boundary
 
-`Panda::Scene` owns the editable scene and its value representation,
-`SceneDocument`. The application owns file format, storage, resource origins and
-domain state. It can embed the scene document alongside solver settings or
-other application data. A visualization anchor uses an `ObjectId` within its
-`DocumentId`. GPU simulation buffers and checkpoints belong to the application.
+The optional `Panda::SceneFileIO` module owns the portable scene file format.
+It depends on Scene and Import. An application using Scene directly can manage
+its own storage and application state. A visualization anchor uses an
+`ObjectId` within its `DocumentId`.
+
+Every scene mesh references a material registered in that scene. A mesh
+defaults to the built-in Studio entry. Register a custom material with
+`Scene::registerMaterial` and pass its ID in `MeshInstance::materialId`.
+Import registers and assigns model materials when it instantiates into a scene.
+Use `Scene::getSnapshot` with `panda/scene/SceneSnapshot.hpp` to read the
+objects, components and material table for an application-owned format.
 
 ## Persistence, import and tools
 
 ### Scene documents and application configuration
 
-Build and edit the scene with ordinary operations such as `setMesh`.
-`scene.toDocument()` assigns positive 64-bit asset IDs on export and preserves
-previously assigned IDs for live resources. References to one mesh, texture
-or shader program share one ID. These IDs are local to the document. Scene
-uses the handle's process-local `getId()` value to recognize the same resource
-without extending its lifetime. `scene.exportDocument()`
-returns a `SceneExport` value with the document and the ID and handle pairs
-referenced by that export. The list retains those handles.
+Use `saveScene` and `loadScene` from `panda/scene/SceneFile.hpp`. The file stores
+object IDs, transforms, hierarchy, visibility, cameras, lights, settings, the
+active camera, shared material edits and references to imported resources.
+A resource without a portable origin or a material with application shader
+bindings prevents saving.
 
-The document stores settings, the active camera, objects, hierarchy, local
-transforms, visibility, cameras and lights, and mesh, environment and skybox
-references. It describes each registered material once, including Studio under
-`MaterialId{0}`. Mesh records with explicit material IDs preserve sharing
-and edits. An empty material ID keeps the mesh's default material values.
-Register a nondefault inline mesh material before export. A material with
-application shader bindings reports `NotSerializable`. The application can
-persist those bindings separately.
+Each imported resource carries a model path and a selector. The model path in
+the file is relative to its directory. Keep the model and its sidecar files
+beneath that directory when moving the scene. `loadScene` imports each model
+once, selects the required resources and publishes a new scene only after
+successful reconstruction. Reacquire entities by their saved `ObjectId`.
+An unsuccessful save preserves the previous file.
 
-When saving, match exported handles to their origins and write these origins
-under the exported IDs. An origin can select part of a model file or specify
-the parameters of a generator. The code creating a resource knows its origin.
-
-When loading, prepare the referenced resources and build a `SceneAssets` list
-with one entry per ID and resource identity. Supply valid handles from the
-Engine that will render the scene. `Scene::fromDocument(document, assets)`
-validates the document and references and returns a new scene. A missing or
-mismatched asset produces an error with the field and ID. Documents without
-resource references can use `Scene::fromDocument(document)`. Reacquire an entity
-in the resulting scene by its saved `ObjectId`.
-
-The example application's UTF-8 JSON nests the scene document alongside asset
-origins. It writes `DocumentId` as 16 lowercase hexadecimal digits. Object,
-material and asset IDs are unsigned integers. Each application chooses its
-schema, migrations and file replacement policy.
-
-See [UC Save and load a scene document](../../use-cases/save-load-scene-document.md)
-for the call sequence and how the optional importer fits into it.
+See [UC Save and load a scene document](../../use-cases/save-load-scene-document.md).
 
 ### Import adapter
 
@@ -314,17 +297,17 @@ the model file's directory, still bounded by that root. Cache images by canonica
 path plus color/data usage and sampler policy. CPU mesh retention defaults off;
 `retainCpuMesh=true` is explicit and reports its memory cost.
 
-The planned importer must expose a selector for each returned resource,
-along with its source file. A GLB with two meshes needs two distinct mesh
-selectors. A texture selector must distinguish any usage and sampler
-differences required to reconstruct its handle. On reload, group references
-by model file, import each file once, and use those selectors to fill
-`SceneAssets`. `Scene::fromDocument` then rebuilds the saved scene hierarchy.
-Instantiate the source tree only when inserting a model into a scene for
-the first time. Importer integration is part of the
+The importer must expose a selector for each returned resource along with its
+source file. A GLB with two meshes needs two distinct mesh selectors. A texture
+selector must distinguish usage and sampler differences. One import of a model
+can produce all handles referenced by its selectors. The JSON reader rebuilds
+the saved hierarchy. Instantiate the source
+tree when inserting a model for the first time. See the
 [static asset import task](../../development/tasks/asset-import.md).
 
-The initial tested subset is static glTF/GLB 2.0 with nodes, transforms, indexed
+Import enables the formats provided by Assimp's default import configuration.
+Panda converts supported static content from those formats. The initial verification
+focuses on static glTF/GLB 2.0 with nodes, transforms, indexed
 triangle meshes, UV0, vertex colors and core metallic/roughness material;
 OBJ+MTL with basic diffuse/color/normal conversion; FBX static meshes/materials;
 STL/PLY static geometry with available color. Triangulate polygons and generate

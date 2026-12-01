@@ -6,8 +6,8 @@ The right cube uses Panda's built-in Lit material. The example samples its
 animation at 0 and 1 seconds and writes `custom_shaders.png` and
 `custom_shaders_next.png` to the working directory.
 
-For a `Scene` entity, set the same field on its `MeshInstance::material`.
-`Scene` copies the material into that entity's mesh draw when it builds a view.
+For a `Scene` entity, set the shader on a `Material`, call
+`Scene::registerMaterial`, and pass the returned ID as `MeshInstance::materialId`.
 
 `panda_add_shaders` compiles and validates the GLSL at build time. The resulting
 SPIR-V is embedded in the example. The vertex stage reads the renderer's

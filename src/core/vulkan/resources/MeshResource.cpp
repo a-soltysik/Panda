@@ -106,4 +106,9 @@ auto MeshResource::belongsTo(const MemoryPool& pool) const -> bool
 {
     return _vertexBuffer->belongsTo(pool);
 }
+
+void MeshResource::clearSceneOrigin() noexcept
+{
+    _origin.reset();
+}
 }

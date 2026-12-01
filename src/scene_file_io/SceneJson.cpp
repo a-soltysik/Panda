@@ -1,14 +1,14 @@
-#include "SceneJson.hpp"
-
 #include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <expected>
+#include <filesystem>
 #include <format>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <initializer_list>
+#include <map>
 #include <nlohmann/adl_serializer.hpp>
 #include <nlohmann/detail/macro_scope.hpp>
 #include <nlohmann/json.hpp>  // IWYU pragma: keep
@@ -16,17 +16,27 @@
 #include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/base/StrongAlias.hpp>
+#include <panda/import/Importer.hpp>
 #include <panda/math/Transform.hpp>
 #include <panda/rendering/RenderView.hpp>
+#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/scene/ObjectId.hpp>
 #include <panda/scene/Scene.hpp>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
+
+#include "SceneAssetAccess.hpp"
+#include "SceneDocument.hpp"
+#include "SceneDocumentAdapter.hpp"
+#include "SceneFileAssets.hpp"
+#include "vulkan/resources/SceneAssetOrigin.hpp"
 
 namespace nlohmann
 {
@@ -227,27 +237,6 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(DirectionalLight, color, intensity, shadow, s
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(PointLight, color, intensity, range, shadow)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
     SpotLight, color, intensity, range, innerConeAngleRadians, outerConeAngleRadians, shadow)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SceneMaterialDocument,
-                                   id,
-                                   model,
-                                   baseColor,
-                                   baseColorTextureAssetId,
-                                   metallicRoughnessTextureAssetId,
-                                   emissiveTextureAssetId,
-                                   normalTextureAssetId,
-                                   normalScale,
-                                   emissive,
-                                   metallic,
-                                   roughness,
-                                   renderFace,
-                                   alphaMode,
-                                   alphaCutoff,
-                                   occlusionTextureAssetId,
-                                   occlusionStrength,
-                                   shaderProgramAssetId)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SceneMeshDocument, assetId, tint, materialId)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SceneEnvironmentDocument, diffuseIrradianceAssetId, specularRadianceAssetId)
-
 using CameraDocument = std::variant<PerspectiveCamera, OrthographicCamera>;
 
 // ADL requires the customization in the associated namespace.
@@ -328,19 +317,46 @@ static void from_json(const nlohmann::json& value, Light& light)
     }
 }
 
+}
+
+namespace panda::scene::detail
+{
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SceneMaterialDocument,
+                                   id,
+                                   model,
+                                   baseColor,
+                                   baseColorTextureAssetId,
+                                   metallicRoughnessTextureAssetId,
+                                   emissiveTextureAssetId,
+                                   normalTextureAssetId,
+                                   normalScale,
+                                   emissive,
+                                   metallic,
+                                   roughness,
+                                   renderFace,
+                                   alphaMode,
+                                   alphaCutoff,
+                                   occlusionTextureAssetId,
+                                   occlusionStrength,
+                                   shaderProgramAssetId)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SceneMeshDocument, assetId, tint, materialId)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SceneEnvironmentDocument, diffuseIrradianceAssetId, specularRadianceAssetId)
+
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
     SceneObjectDocument, id, name, parentId, localTransform, visible, mesh, camera, light)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
     SceneDocument, version, documentId, settings, activeCameraId, environment, skyboxAssetId, materials, objects)
 }
 
-namespace panda::application
+namespace panda::scene
 {
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(AssetDocument, id, type, source)
-
 namespace
 {
 using Json = nlohmann::json;
+using detail::AssetId;
+using detail::SceneAssets;
+using detail::SceneDocument;
+using detail::SceneDocumentAdapter;
 
 void requireKeys(const Json& value, std::initializer_list<std::string_view> keys)
 {
@@ -358,26 +374,160 @@ void requireKeys(const Json& value, std::initializer_list<std::string_view> keys
     }
 }
 
-void validateAssets(const std::vector<AssetDocument>& assets)
+auto sceneDirectory(const std::filesystem::path& path) -> std::filesystem::path
 {
-    auto ids = std::set<std::uint64_t> {};
-    const auto invalid = std::ranges::any_of(assets, [&ids](const auto& asset) {
-        return asset.type != "mesh" || asset.source.empty() || !ids.insert(asset.id.getValue()).second;
-    });
-    if (invalid)
-    {
-        throw std::invalid_argument {"asset entries need a unique ID, supported type and nonempty source"};
-    }
+    return std::filesystem::canonical(path.has_parent_path() ? path.parent_path() : std::filesystem::path {"."});
 }
 
-auto sceneJson(const scene::SceneDocument& document) -> Json
+auto isPortablePath(const std::filesystem::path& path) -> bool
+{
+    return !path.empty() && !path.has_root_path() && std::ranges::none_of(path, [](const auto& part) {
+        return part == "..";
+    });
+}
+
+auto boundedModelPath(const std::filesystem::path& root, const std::filesystem::path& relative) -> std::filesystem::path
+{
+    if (!isPortablePath(relative))
+    {
+        throw std::invalid_argument {"Expected a relative model path beneath the scene directory"};
+    }
+    const auto file = std::filesystem::canonical(root / relative);
+    if (!isPortablePath(file.lexically_relative(root)) || !std::filesystem::is_regular_file(file))
+    {
+        throw std::invalid_argument {"Model escapes the scene directory or is not a regular file"};
+    }
+    return file;
+}
+
+auto getOrigin(const detail::SceneResource& resource) -> const ::panda::detail::SceneAssetOrigin*
+{
+    return std::visit(
+        []<typename Handle>(const Handle& handle) -> const ::panda::detail::SceneAssetOrigin* {
+            if constexpr (!std::is_same_v<Handle, ShaderProgram>)
+            {
+                return ::panda::detail::SceneAssetAccess::getOrigin(handle);
+            }
+            else
+            {
+                return nullptr;
+            }
+        },
+        resource);
+}
+
+auto encodeOrigin(const ::panda::detail::SceneAssetOrigin& origin, const std::filesystem::path& root) -> Json
+{
+    const auto relative = origin.file.lexically_relative(root);
+    std::ignore = boundedModelPath(root, relative);
+    const auto utf8 = relative.generic_u8string();
+    return Json {
+        {"file",     std::string {utf8.begin(), utf8.end()}},
+        {"selector", origin.selector                       }
+    };
+}
+
+auto encodeAssets(const SceneAssets& assets, const std::filesystem::path& root) -> Result<Json>
+{
+    auto entries = Json::array();
+    for (const auto& asset : assets)
+    {
+        const auto* origin = getOrigin(asset.resource);
+        if (origin == nullptr)
+        {
+            return std::unexpected {
+                makeError(ErrorCode::NotSerializable,
+                          "Scene asset " + std::to_string(asset.id.getValue()) + " has no portable source")};
+        }
+        entries.push_back({
+            {"id", asset.id},
+            {"source", encodeOrigin(*origin, root)}
+        });
+    }
+    return entries;
+}
+
+using ImportedModels = std::map<std::filesystem::path, import::ImportedAsset>;
+
+auto findImportedResource(const import::ImportedAsset& model, std::string_view selector)
+    -> Result<detail::SceneResource>
+{
+    if (const auto* mesh = model.findMesh(selector))
+    {
+        return mesh->mesh;
+    }
+    if (const auto* texture = model.findTexture(selector))
+    {
+        return texture->texture;
+    }
+    return std::unexpected {makeError(ErrorCode::InvalidArgument, "Missing model resource: " + std::string {selector})};
+}
+
+auto loadAsset(const Json& source, const Engine& engine, const std::filesystem::path& root, ImportedModels& models)
+    -> Result<detail::SceneResource>
+{
+    requireKeys(source, {"file", "selector"});
+    const auto name = source.at("file").get<std::string>();
+    const auto relative = std::filesystem::path {
+        std::u8string {name.begin(), name.end()}
+    };
+    const auto file = boundedModelPath(root, relative);
+    auto model = models.find(file);
+    if (model == models.end())
+    {
+        auto imported = import::Importer::loadModel(engine, root, file.lexically_relative(root));
+        if (!imported)
+        {
+            return std::unexpected {imported.error()};
+        }
+        model = models.emplace(file, std::move(*imported)).first;
+    }
+    return findImportedResource(model->second, source.at("selector").get<std::string>());
+}
+
+auto readAssetId(const Json& entry, std::set<std::uint64_t>& ids) -> AssetId
+{
+    requireKeys(entry, {"id", "source"});
+    const auto id = entry.at("id").get<AssetId>();
+    if (id.getValue() == 0 || !ids.insert(id.getValue()).second)
+    {
+        throw std::invalid_argument {"assets need unique nonzero IDs"};
+    }
+    return id;
+}
+
+auto resolveAssets(const Json& entries, const Engine& engine, const std::filesystem::path& root) -> Result<SceneAssets>
+{
+    if (!entries.is_array())
+    {
+        throw std::invalid_argument {"assets must be an array"};
+    }
+    auto assets = SceneAssets {};
+    auto ids = std::set<std::uint64_t> {};
+    auto models = ImportedModels {};
+    for (const auto& entry : entries)
+    {
+        const auto id = readAssetId(entry, ids);
+        auto resource = loadAsset(entry.at("source"), engine, root, models);
+        if (!resource)
+        {
+            auto error = std::move(resource.error());
+            error.message = "Scene asset " + std::to_string(id.getValue()) + ": " + error.message;
+            return std::unexpected {std::move(error)};
+        }
+        assets.push_back({.id = id, .resource = std::move(*resource)});
+    }
+    return assets;
+}
+
+auto sceneJson(const SceneDocument& document) -> Json
 {
     auto value = static_cast<Json>(document);
     value["schema"] = "panda.scene";
     return value;
 }
 
-auto parseScene(const Json& value) -> scene::SceneDocument
+auto parseScene(const Json& value) -> SceneDocument
 {
     requireKeys(value,
                 {"schema",
@@ -387,6 +537,7 @@ auto parseScene(const Json& value) -> scene::SceneDocument
                  "activeCameraId",
                  "environment",
                  "skyboxAssetId",
+                 "assets",
                  "materials",
                  "objects"});
     if (value.at("schema") != "panda.scene")
@@ -397,48 +548,55 @@ auto parseScene(const Json& value) -> scene::SceneDocument
     {
         throw std::invalid_argument {"unsupported scene document version"};
     }
-    return value.get<scene::SceneDocument>();
+    return value.get<SceneDocument>();
 }
 
 }
 
-auto encodeApplicationDocument(const ApplicationDocument& document) -> Result<std::string>
+auto detail::encodeSceneFile(const Scene& scene, const std::filesystem::path& path) -> Result<std::string>
 {
     try
     {
-        validateAssets(document.assets);
-        return Json {
-            {"schema",  "panda.example.application"},
-            {"version", 1                          },
-            {"scene",   sceneJson(document.scene)  },
-            {"assets",  document.assets            }
-        }
-            .dump(2);
-    }
-    catch (const std::exception& error)
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, error.what())};
-    }
-}
-
-auto decodeApplicationDocument(std::string_view text) -> Result<ApplicationDocument>
-{
-    try
-    {
-        const auto value = Json::parse(text);
-        requireKeys(value, {"schema", "version", "scene", "assets"});
-        if (value.at("schema") != "panda.example.application" || value.at("version") != 1)
+        const auto snapshot = SceneDocumentAdapter::exportDocument(scene);
+        if (!snapshot)
         {
-            throw std::invalid_argument {"unsupported application document schema or version"};
+            return std::unexpected {snapshot.error()};
         }
-        auto document = ApplicationDocument {.scene = parseScene(value.at("scene")),
-                                             .assets = value.at("assets").get<std::vector<AssetDocument>>()};
-        validateAssets(document.assets);
-        return document;
+        const auto assets = encodeAssets(snapshot->assets, sceneDirectory(path));
+        if (!assets)
+        {
+            return std::unexpected {assets.error()};
+        }
+        auto json = sceneJson(snapshot->document);
+        json["assets"] = *assets;
+        return json.dump(2);
+    }
+    catch (const std::exception& error)
+    {
+        return std::unexpected {makeError(ErrorCode::NotSerializable, error.what())};
+    }
+}
+
+auto detail::decodeSceneFile(const Engine& engine, const std::filesystem::path& path, std::string_view json)
+    -> Result<Scene>
+{
+    try
+    {
+        const auto value = Json::parse(json);
+        const auto document = parseScene(value);
+        const auto valid = SceneDocumentAdapter::validate(document);
+        if (!valid)
+        {
+            return std::unexpected {valid.error()};
+        }
+        return resolveAssets(value.at("assets"), engine, sceneDirectory(path)).and_then([&](const auto& assets) {
+            return SceneDocumentAdapter::fromDocument(document, assets);
+        });
     }
     catch (const std::exception& error)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, error.what())};
     }
 }
+
 }

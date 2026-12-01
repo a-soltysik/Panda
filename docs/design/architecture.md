@@ -7,15 +7,16 @@ are implemented.
 
 ## Modules and responsibilities
 
-| Target              | Owns                                                                          | Must not require                                  |
-|---------------------|-------------------------------------------------------------------------------|---------------------------------------------------|
-| `Panda::Panda`      | Vulkan context/resources, mesh data, shape generators, renderer and CPU math  | Scene, CUDA, importers, tools, physics            |
-| `Panda::Scene`      | Optional prototype scene, identity, transforms and renderer-input preparation | GUI, CUDA, physics, application ECS               |
-| `Panda::Import`     | Import adapter and conversion into Panda assets                              | Tools, CUDA, physics                              |
-| `Panda::Tools`      | Optional GUI, inspection and transform gizmos                                | Importers, CUDA, physics                          |
-| `Panda::Cuda`       | Optional CUDA device matching, external-buffer import and ordered handoff     | Application solver code and simulation schedule   |
-| `Panda::Physics`    | Restricted CPU physics and scene adapter                                     | CUDA, importers, tools                            |
-| `Panda::All`        | Interface aggregation of production targets enabled by the configuration    | Enabling modules or discovering dependencies      |
+| Target               | Owns                                                                                       | Must not require                                |
+|----------------------|--------------------------------------------------------------------------------------------|-------------------------------------------------|
+| `Panda::Panda`       | Vulkan context/resources, mesh and shape data, renderer, CPU math, environment-map processing | Scene, CUDA, importers, tools, physics          |
+| `Panda::Scene`       | Optional prototype scene, identity, transforms and renderer-input preparation              | GUI, CUDA, physics, application ECS             |
+| `Panda::SceneFileIO` | Portable scene files and restoration through Scene and Import                             | Tools, CUDA, physics                            |
+| `Panda::Import`      | File-format adapters and resource creation from imported data                              | Tools, CUDA, physics                            |
+| `Panda::Tools`       | Optional GUI, inspection and transform gizmos                                             | Importers, CUDA, physics                        |
+| `Panda::Cuda`        | Optional CUDA device matching, external-buffer import and ordered handoff                  | Application solver code and simulation schedule |
+| `Panda::Physics`     | Restricted CPU physics and scene adapter                                                  | CUDA, importers, tools                          |
+| `Panda::All`         | Interface aggregation of production targets enabled by the configuration                  | Enabling modules or discovering dependencies    |
 
 Common errors, diagnostics and shared value types live in the internal `panda_base`
 library. Public modules bring it in transitively; it is not a separately selectable

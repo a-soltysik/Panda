@@ -19,6 +19,11 @@
 #include <variant>
 #include <vector>
 
+namespace panda::import
+{
+struct ImportedAsset;
+}
+
 namespace panda::scene
 {
 namespace detail
@@ -27,14 +32,11 @@ class SceneState;
 class SceneDocumentAdapter;
 struct SceneIdentity;
 struct MaterialIdTag;
-struct AssetIdTag;
 struct DocumentIdTag;
 }
 
 /// Stable, document-local identifier for one registered scene material.
 using MaterialId = StrongAlias<std::uint64_t, detail::MaterialIdTag>;
-/// Stable, document-local key assigned by Scene for a referenced render resource.
-using AssetId = StrongAlias<std::uint64_t, detail::AssetIdTag>;
 /// Random 64-bit identity for one scene document.
 using DocumentId = StrongAlias<std::uint64_t, detail::DocumentIdTag>;
 /// ID reserved for the built-in Studio material.
@@ -78,8 +80,8 @@ struct MeshInstance
     Mesh mesh;
     /// Nonnegative finite linear RGBA tint.
     glm::vec4 tint {1.0F};
-    /// Material copied into snapshots. Its shader selection applies only to this mesh instance.
-    Material material {};
+    /// Material registered in the target Scene. Defaults to the built-in Studio material.
+    MaterialId materialId {studioMaterialId};
 };
 
 /// @brief Perspective lens; pose comes from the object's world transform, looking along local -Z.
@@ -150,86 +152,7 @@ struct SpotLight
 /// @brief One light component attached to a scene entity.
 using Light = std::variant<DirectionalLight, PointLight, SpotLight>;
 
-/// @brief Handle-free description of one registered scene material.
-struct SceneMaterialDocument
-{
-    MaterialId id {0};                                       ///< Document-local material ID.
-    MaterialModel model {MaterialModel::Lit};                ///< Built-in shading model.
-    glm::vec4 baseColor {1.0F};                              ///< Linear RGBA base color.
-    std::optional<AssetId> baseColorTextureAssetId;          ///< Optional base color texture.
-    std::optional<AssetId> metallicRoughnessTextureAssetId;  ///< Optional metallic and roughness texture.
-    std::optional<AssetId> emissiveTextureAssetId;           ///< Optional emissive texture.
-    std::optional<AssetId> normalTextureAssetId;             ///< Optional normal texture.
-    float normalScale {1.0F};                                ///< Multiplier for the tangent-space normal map.
-    glm::vec3 emissive {};                                   ///< Linear emissive color.
-    float metallic {0.0F};                                   ///< Metallic factor.
-    float roughness {1.0F};                                  ///< Perceptual roughness.
-    RenderFace renderFace {RenderFace::Front};               ///< Faces selected for rendering.
-    AlphaMode alphaMode {AlphaMode::Opaque};                 ///< Alpha coverage or blending mode.
-    float alphaCutoff {0.5F};                                ///< Cutoff for masked alpha.
-    std::optional<AssetId> occlusionTextureAssetId;          ///< Optional occlusion texture.
-    float occlusionStrength {1.0F};                          ///< Strength of the occlusion map.
-    std::optional<AssetId> shaderProgramAssetId;             ///< Optional custom graphics program.
-};
-
-/// @brief Handle-free mesh component with stable application asset identity.
-struct SceneMeshDocument
-{
-    AssetId assetId {0};                   ///< ID of the mesh resource.
-    glm::vec4 tint {1.0F};                 ///< Linear RGBA modulation.
-    std::optional<MaterialId> materialId;  ///< Empty keeps the built-in default material values.
-};
-
-/// @brief Handle-free environment map references for a scene document.
-struct SceneEnvironmentDocument
-{
-    AssetId diffuseIrradianceAssetId {0};  ///< ID of the diffuse irradiance texture.
-    AssetId specularRadianceAssetId {0};   ///< ID of the specular radiance texture.
-};
-
-/// @brief One handle-free object record in a scene document.
-struct SceneObjectDocument
-{
-    ObjectId id {0};                        ///< Stable identity within the document.
-    std::string name;                       ///< Editable label.
-    std::optional<ObjectId> parentId;       ///< Parent ID. An empty value marks a root object.
-    Transform localTransform {};            ///< Transform relative to the parent.
-    bool visible {true};                    ///< Whether this object contributes visible geometry.
-    std::optional<SceneMeshDocument> mesh;  ///< Optional renderable mesh.
-    std::optional<std::variant<PerspectiveCamera, OrthographicCamera>>
-        camera;                  ///< Optional lens. Pose follows the object transform.
-    std::optional<Light> light;  ///< Optional light. Pose follows the object transform.
-};
-
-/// @brief Versioned, handle-free value description of the Panda scene state.
-struct SceneDocument
-{
-    std::uint32_t version {1};                            ///< Scene document schema version.
-    DocumentId documentId {0};                            ///< Stable identity of the document.
-    SceneSettings settings {};                            ///< Renderer and background settings.
-    std::optional<ObjectId> activeCameraId;               ///< ID of the object selected as the active camera.
-    std::optional<SceneEnvironmentDocument> environment;  ///< Optional environment lighting textures.
-    std::optional<AssetId> skyboxAssetId;                 ///< Optional skybox texture.
-    std::vector<SceneMaterialDocument> materials;         ///< Registered materials, including Studio.
-    std::vector<SceneObjectDocument> objects;             ///< Objects and their components.
-};
-
-/// @brief Connects one document asset ID with its runtime resource.
-struct SceneAsset
-{
-    AssetId id {0};                                       ///< Nonzero ID from this scene document.
-    std::variant<Mesh, Texture, ShaderProgram> resource;  ///< Valid handle retained by this entry.
-};
-
-/// @brief Runtime assets for one document. IDs and resource identities must each be unique.
-using SceneAssets = std::vector<SceneAsset>;
-
-/// @brief One scene export with the runtime handles referenced by its document.
-struct SceneExport
-{
-    SceneDocument document;  ///< Handle-free values and asset IDs.
-    SceneAssets assets;      ///< Handles to match to their sources when saving a file.
-};
+struct SceneSnapshot;
 
 /// @brief Move-only owner of CPU scene objects, transform hierarchy and retained render resource handles.
 /// CPU scene state is independent of Engine. Any Engine that owns a retained mesh
@@ -320,7 +243,9 @@ public:
     /// @brief Deletes an object and all its descendants.
     [[nodiscard]] auto destroySubtree(const Entity& entity) -> Result<void>;
 
-    /// @brief Attaches or removes a retained mesh and tint. Invalid edits leave existing data unchanged.
+    /// @brief Attaches or removes a retained mesh, tint and registered material assignment.
+    /// @return InvalidArgument for an invalid mesh or tint or a material ID absent from this Scene.
+    /// Failed edits leave the existing component unchanged.
     [[nodiscard]] auto setMesh(const Entity& entity, std::optional<MeshInstance> mesh) -> Result<void>;
 
     /// @brief Registers a scene-owned material and returns its stable document-local ID.
@@ -358,6 +283,11 @@ public:
     /// @brief Selects a live object with a camera lens. Deletion/removal clears the selection.
     [[nodiscard]] auto setActiveCamera(const Entity& entity) -> Result<void>;
 
+    /// @brief Copies the editable scene state, including hidden objects and inactive cameras.
+    /// @return An independent snapshot. Include <panda/scene/SceneSnapshot.hpp> to use it.
+    /// Calls are serialized with Scene mutation; no GPU work is submitted.
+    [[nodiscard]] auto getSnapshot() const -> SceneSnapshot;
+
     /// @brief Copies visible draws, active camera and visible lights into renderer input.
     /// @param aspectRatio Finite positive framebuffer width divided by height, supplied each frame.
     /// @return A snapshot retaining its meshes, environment and skybox, or InvalidArgument for a missing camera or invalid pose.
@@ -369,20 +299,9 @@ public:
     /// Calls are serialized with Scene mutation; no GPU work is submitted.
     [[nodiscard]] auto createRenderView(float aspectRatio) -> Result<RenderView>;
 
-    /// @brief Exports scene state as values and stable references. Scene assigns asset IDs automatically.
-    [[nodiscard]] auto toDocument() const -> Result<SceneDocument>;
-
-    /// @brief Exports the document with its referenced asset handles in one result.
-    [[nodiscard]] auto exportDocument() const -> Result<SceneExport>;
-
-    /// @brief Creates a new Scene after the document validates and all asset references resolve.
-    /// @param document Values and references to reconstruct.
-    /// @param assets Ready-to-use handles keyed by the document's asset IDs. Empty for a resource-free document.
-    [[nodiscard]] static auto fromDocument(const SceneDocument& document, const SceneAssets& assets = {})
-        -> Result<Scene>;
-
 private:
     friend class detail::SceneDocumentAdapter;
+    friend struct ::panda::import::ImportedAsset;
     std::unique_ptr<detail::SceneState> _state;
 };
 }

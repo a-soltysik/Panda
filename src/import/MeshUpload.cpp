@@ -1,0 +1,52 @@
+#include <chrono>
+#include <expected>
+#include <panda/Engine.hpp>
+#include <panda/base/Error.hpp>
+#include <panda/geometry/Geometry.hpp>
+#include <panda/resources/Mesh.hpp>
+#include <panda/submission/CompletionPoint.hpp>
+#include <panda/submission/SubmissionManager.hpp>
+#include <utility>
+
+#include "AssimpScene.hpp"
+#include "SceneAssetAccess.hpp"
+#include "vulkan/resources/SceneAssetOrigin.hpp"
+
+namespace panda::import::detail
+{
+namespace
+{
+auto uploadGeometry(const SubmissionManager& submissions, const Mesh& mesh, const Geometry& geometry) -> Result<void>
+{
+    return submissions.createUploadBatch()
+        .and_then([&](auto&& batch) {
+            return batch.write(mesh, geometry).and_then([&] {
+                return batch.submit();
+            });
+        })
+        .and_then([&](auto point) {
+            return submissions.wait(point, std::chrono::seconds {10});
+        })
+        .and_then([](WaitStatus status) -> Result<void> {
+            if (status == WaitStatus::Completed)
+            {
+                return {};
+            }
+            return std::unexpected {makeError(ErrorCode::Timeout, "Scene mesh upload did not finish in time")};
+        });
+}
+
+}
+
+auto uploadModelMesh(const Engine& engine, const Geometry& geometry, ::panda::detail::SceneAssetOrigin origin)
+    -> Result<Mesh>
+{
+    return engine.getResourceManager().createMeshFromGeometry(geometry).and_then([&](Mesh&& mesh) {
+        return uploadGeometry(engine.getSubmissionManager(), mesh, geometry).transform([&] {
+            ::panda::detail::SceneAssetAccess::setOrigin(mesh, std::move(origin));
+            return std::move(mesh);
+        });
+    });
+}
+
+}

@@ -9,6 +9,7 @@
 #include <functional>
 #include <glm/vec2.hpp>
 #include <memory>
+#include <optional>
 #include <panda/resources/PixelFormat.hpp>
 
 namespace panda
@@ -67,6 +68,40 @@ enum class TextureAddressMode : std::uint8_t
     ClampToEdge,
 };
 
+/// @brief Texel filter used for texture magnification or minification.
+enum class TextureFilterMode : std::uint8_t
+{
+    /// Select the closest texel.
+    Nearest,
+    /// Interpolate neighboring texels.
+    Linear,
+};
+
+/// @brief Filter used between mip levels during minification.
+enum class TextureMipmapFilterMode : std::uint8_t
+{
+    /// Select the closest mip level.
+    Nearest,
+    /// Interpolate between neighboring mip levels.
+    Linear,
+};
+
+/// @brief Optional per-texture sampling override.
+/// When present, it replaces Engine filtering and the legacy addressMode value for this texture.
+struct TextureSamplerDesc
+{
+    /// Optional filter used when shrinking the image; absence follows the Engine preset.
+    std::optional<TextureFilterMode> minFilter;
+    /// Optional filter used when enlarging the image; absence follows the Engine preset.
+    std::optional<TextureFilterMode> magFilter;
+    /// Optional filter between mip levels; absence follows the Engine preset.
+    std::optional<TextureMipmapFilterMode> mipmapFilter;
+    /// Optional horizontal addressing; absence follows TextureDesc::addressMode.
+    std::optional<TextureAddressMode> addressModeU;
+    /// Optional vertical addressing; absence follows TextureDesc::addressMode.
+    std::optional<TextureAddressMode> addressModeV;
+};
+
 namespace detail
 {
 inline constexpr auto defaultSpecularEnvironmentSamplesPerTexel = std::uint32_t {128};
@@ -90,6 +125,8 @@ struct TextureDesc
     TextureAddressMode addressMode {TextureAddressMode::Repeat};
     /// Image view type; CubeMap requires square Rgba16Float data.
     TextureType type {TextureType::Texture2D};
+    /// Optional explicit sampler. Absence keeps Engine filtering and addressMode behavior.
+    std::optional<TextureSamplerDesc> sampler = std::nullopt;
 };
 
 /// @brief Copyable resource owner. Engine outlives every copy.

@@ -1,24 +1,23 @@
-#include "ScenePersistence.hpp"
-
+#include <cstddef>
 #include <expected>
 #include <filesystem>
 #include <fstream>
 #include <ios>
-#include <iterator>
+#include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/scene/Scene.hpp>
+#include <panda/scene/SceneFile.hpp>
 #include <string>
+#include <string_view>
 #include <system_error>
-#include <utility>
 
-#include "AssetSources.hpp"
-#include "SceneJson.hpp"
+#include "SceneFileAssets.hpp"
 
-namespace panda::application
+namespace panda::scene
 {
 namespace
 {
-auto writeFile(const std::filesystem::path& path, const std::string& text) -> bool
+auto writeFile(const std::filesystem::path& path, std::string_view text) -> bool
 {
     auto file = std::ofstream {path, std::ios::binary};
     file.write(text.data(), static_cast<std::streamsize>(text.size()));
@@ -33,7 +32,7 @@ void removeTemporaryDocument(const std::filesystem::path& directory, const std::
     std::filesystem::remove(directory, error);
 }
 
-auto replaceDocumentFile(const std::filesystem::path& path, const std::string& text) -> Result<void>
+auto replaceDocumentFile(const std::filesystem::path& path, std::string_view text) -> Result<void>
 {
     auto temporaryDirectory = path;
     temporaryDirectory += ".tmp";
@@ -63,39 +62,48 @@ auto replaceDocumentFile(const std::filesystem::path& path, const std::string& t
 }
 }
 
-auto readApplicationDocument(const std::filesystem::path& path) -> Result<ApplicationDocument>
+namespace
 {
-    auto file = std::ifstream {path, std::ios::binary};
-    if (!file)
+auto readSceneFile(const std::filesystem::path& path) -> Result<std::string>
+{
+    auto error = std::error_code {};
+    if (!std::filesystem::is_regular_file(path, error))
     {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Could not open scene document")};
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Expected a regular scene file")};
     }
-    auto contents = std::string {std::istreambuf_iterator<char> {file}, std::istreambuf_iterator<char> {}};
-    if (file.bad())
+    auto file = std::ifstream {path, std::ios::binary};
+    file.seekg(0, std::ios::end);
+    const auto size = file.tellg();
+    if (size < 0)
+    {
+        return std::unexpected {makeError(ErrorCode::BackendFailure, "Could not open scene document")};
+    }
+    auto contents = std::string(static_cast<std::size_t>(size), '\0');
+    file.seekg(0);
+    if (!file.read(contents.data(), static_cast<std::streamsize>(contents.size())))
     {
         return std::unexpected {makeError(ErrorCode::BackendFailure, "Could not read scene document")};
     }
-    return decodeApplicationDocument(contents);
+    return contents;
 }
 
-auto writeSceneDocument(const std::filesystem::path& path, const scene::Scene& scene) -> Result<void>
-{
-    auto snapshot = scene.exportDocument();
-    if (!snapshot)
-    {
-        return std::unexpected {snapshot.error()};
-    }
-    auto sources = describeAssets(snapshot->assets);
-    if (!sources)
-    {
-        return std::unexpected {sources.error()};
-    }
-    auto encoded = encodeApplicationDocument({.scene = std::move(snapshot->document), .assets = std::move(*sources)});
-    if (!encoded)
-    {
-        return std::unexpected {encoded.error()};
-    }
+}
 
-    return replaceDocumentFile(path, *encoded);
+auto saveScene(const Scene& scene, const std::filesystem::path& path) -> Result<void>
+{
+    return detail::encodeSceneFile(scene, path).and_then([&](const auto& json) {
+        return replaceDocumentFile(path, json);
+    });
+}
+
+auto loadScene(const Engine& engine, const std::filesystem::path& path) -> Result<Scene>
+{
+    if (!engine.isValid())
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene load requires a live Engine")};
+    }
+    return readSceneFile(path).and_then([&](const auto& json) {
+        return detail::decodeSceneFile(engine, path, json);
+    });
 }
 }

@@ -34,3 +34,15 @@ option(PANDA_ENABLE_SANITIZER_LEAK "Detect memory leaks with standalone LeakSani
 option(PANDA_BUILD_TOOLS "Build Panda::Tools" OFF)
 option(PANDA_BUILD_SCENE "Build Panda::Scene" OFF)
 option(PANDA_BUILD_CUDA "Build Panda::Cuda" OFF)
+option(PANDA_BUILD_IMPORT "Build Panda::Import" OFF)
+
+option(PANDA_BUILD_SCENE_FILE_IO "Enable saving and loading Panda scene files" OFF)
+
+if(PANDA_BUILD_EXAMPLES)
+    message(STATUS "PANDA_BUILD_EXAMPLES enables Panda::Panda, Panda::Tools, Panda::Scene, Panda::Import and Panda::SceneFileIO")
+    set(PANDA_BUILD_ENGINE ON)
+    set(PANDA_BUILD_TOOLS ON)
+    set(PANDA_BUILD_SCENE ON)
+    set(PANDA_BUILD_IMPORT ON)
+    set(PANDA_BUILD_SCENE_FILE_IO ON)
+endif()

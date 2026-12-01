@@ -30,6 +30,7 @@
 #include <variant>
 #include <vector>
 
+#include "SceneDocument.hpp"
 #include "SceneState.hpp"
 
 namespace panda::scene::detail
@@ -498,22 +499,31 @@ auto createDocumentObjects(const std::vector<SceneObjectDocument>& objects, Scen
     return entities;
 }
 
-auto attachDocumentMesh(const SceneMeshDocument& document,
-                        const Entity& entity,
-                        const AssetLookup& lookup,
-                        SceneState& scene) -> Result<void>
+struct ObjectRestoration
 {
-    auto mesh = getAsset<Mesh>(lookup, document.assetId, "mesh");
+    const AssetLookup& lookup;
+    SceneState& scene;
+    MaterialId defaultMaterial {studioMaterialId};
+};
+
+auto attachDocumentMesh(const SceneMeshDocument& document, const Entity& entity, const ObjectRestoration& restoration)
+    -> Result<void>
+{
+    auto mesh = getAsset<Mesh>(restoration.lookup, document.assetId, "mesh");
     if (!mesh)
     {
         return std::unexpected {mesh.error()};
     }
-    auto attached = scene.setMesh(entity, MeshInstance {.mesh = std::move(*mesh), .tint = document.tint});
+    auto attached = restoration.scene.setMesh(
+        entity,
+        MeshInstance {.mesh = std::move(*mesh),
+                      .tint = document.tint,
+                      .materialId = document.materialId.value_or(restoration.defaultMaterial)});
     if (!attached)
     {
         return std::unexpected {contextualize(attached.error(), "mesh")};
     }
-    return document.materialId ? scene.setSceneMaterial(entity, *document.materialId) : Result<void> {};
+    return {};
 }
 
 auto restoreCamera(const SceneObjectDocument& object, const Entity& entity, SceneState& scene) -> Result<void>
@@ -534,25 +544,42 @@ auto restoreCamera(const SceneObjectDocument& object, const Entity& entity, Scen
 
 auto restoreObjectComponents(const SceneObjectDocument& object,
                              const Entity& entity,
-                             const AssetLookup& lookup,
-                             SceneState& scene) -> Result<void>
+                             const ObjectRestoration& restoration) -> Result<void>
 {
     if (object.mesh)
     {
-        if (auto attached = attachDocumentMesh(*object.mesh, entity, lookup, scene); !attached)
+        if (auto attached = attachDocumentMesh(*object.mesh, entity, restoration); !attached)
         {
             return attached;
         }
     }
-    if (auto camera = restoreCamera(object, entity, scene); !camera)
+    if (auto camera = restoreCamera(object, entity, restoration.scene); !camera)
     {
         return camera;
     }
-    if (auto light = scene.setLight(entity, object.light); !light)
+    if (auto light = restoration.scene.setLight(entity, object.light); !light)
     {
         return std::unexpected {contextualize(light.error(), "light")};
     }
-    return scene.setVisible(entity, object.visible);
+    return restoration.scene.setVisible(entity, object.visible);
+}
+
+auto restoreDefaultMaterial(const std::vector<SceneObjectDocument>& objects, SceneState& scene) -> Result<MaterialId>
+{
+    const auto hasLegacyMeshes = std::ranges::any_of(objects, [](const SceneObjectDocument& object) {
+        return object.mesh && !object.mesh->materialId;
+    });
+    if (!hasLegacyMeshes)
+    {
+        return studioMaterialId;
+    }
+    const auto studio = expect(scene.getRegisteredMaterial(studioMaterialId), "Restored scene has no Studio material");
+    if (isDefaultMaterial(studio))
+    {
+        return studioMaterialId;
+    }
+    // Older files could use the original default values independently of the Studio entry.
+    return scene.registerMaterial(Material {});
 }
 
 auto restoreComponents(const std::vector<SceneObjectDocument>& objects,
@@ -560,9 +587,16 @@ auto restoreComponents(const std::vector<SceneObjectDocument>& objects,
                        const AssetLookup& resolver,
                        SceneState& scene) -> Result<void>
 {
+    const auto defaultMaterial = restoreDefaultMaterial(objects, scene);
+    if (!defaultMaterial)
+    {
+        return std::unexpected {contextualize(defaultMaterial.error(), "materials")};
+    }
+    const auto restoration =
+        ObjectRestoration {.lookup = resolver, .scene = scene, .defaultMaterial = *defaultMaterial};
     for (std::size_t index = 0; index < objects.size(); ++index)
     {
-        auto restored = restoreObjectComponents(objects[index], entities.at(objects[index].id), resolver, scene);
+        auto restored = restoreObjectComponents(objects[index], entities.at(objects[index].id), restoration);
         if (!restored)
         {
             return std::unexpected {contextualize(restored.error(), "objects[" + std::to_string(index) + "]")};
@@ -678,30 +712,40 @@ auto exportMaterials(const std::map<std::uint64_t, Material>& materials, AssetEx
     return records;
 }
 
-auto exportMesh(const std::optional<MeshInstance>& mesh,
-                const std::optional<MaterialId>& materialId,
-                ObjectId objectId,
-                AssetExport& assets) -> Result<std::optional<SceneMeshDocument>>
+auto exportMesh(const std::optional<MeshInstance>& mesh, ObjectId objectId, AssetExport& assets)
+    -> Result<std::optional<SceneMeshDocument>>
 {
     if (!mesh)
     {
         return std::optional<SceneMeshDocument> {};
     }
     const auto path = "objects[" + std::to_string(objectId.value()) + "].mesh";
-    if (!materialId && !isDefaultMaterial(mesh->material))
-    {
-        return std::unexpected {
-            notSerializable(path + ".material", "register non-default materials before serializing the scene")};
-    }
     return assets.identify(mesh->mesh, path).transform([&](AssetId id) {
         return std::optional {
-            SceneMeshDocument {.assetId = id, .tint = mesh->tint, .materialId = materialId}
+            SceneMeshDocument {.assetId = id, .tint = mesh->tint, .materialId = mesh->materialId}
         };
     });
 }
 }
 
-auto SceneDocumentAdapter::exportDocument(const SceneState& scene) -> Result<SceneExport>
+auto SceneDocumentAdapter::exportDocument(const Scene& scene) -> Result<SceneExport>
+{
+    return exportState(expect(scene._state, "Cannot use a moved-from Scene"));
+}
+
+auto SceneDocumentAdapter::toDocument(const Scene& scene) -> Result<SceneDocument>
+{
+    return exportDocument(scene).transform([](SceneExport result) {
+        return std::move(result.document);
+    });
+}
+
+auto SceneDocumentAdapter::validate(const SceneDocument& document) -> Result<void>
+{
+    return validateDocument(document);
+}
+
+auto SceneDocumentAdapter::exportState(const SceneState& scene) -> Result<SceneExport>
 {
     auto assets = AssetExport {scene._assetIds};
     auto document = SceneDocument {};
@@ -798,7 +842,7 @@ auto SceneDocumentAdapter::toObjectDocument(const SceneState& scene, std::size_t
     object.parentId = slot.parent ? scene._slots.at(*slot.parent).objectId : std::nullopt;
     object.camera = exportCamera(slot.camera, slot.orthographicCamera);
     object.light = slot.light;
-    auto mesh = exportMesh(slot.mesh, slot.sceneMaterialId, objectId, assets);
+    auto mesh = exportMesh(slot.mesh, objectId, assets);
     if (!mesh)
     {
         return std::unexpected {mesh.error()};
@@ -847,8 +891,7 @@ auto indexAssets(const SceneAssets& assets, SceneAssetRegistry& ids) -> Result<A
 }
 }
 
-auto SceneDocumentAdapter::fromDocument(const SceneDocument& document, const SceneAssets& assets)
-    -> Result<std::unique_ptr<SceneState>>
+auto SceneDocumentAdapter::fromDocument(const SceneDocument& document, const SceneAssets& assets) -> Result<Scene>
 {
     if (auto valid = validateDocument(document); !valid)
     {
@@ -865,7 +908,9 @@ auto SceneDocumentAdapter::fromDocument(const SceneDocument& document, const Sce
     {
         return std::unexpected {restored.error()};
     }
-    return state;
+    auto scene = Scene {};
+    scene._state = std::move(state);
+    return scene;
 }
 
 auto SceneDocumentAdapter::restoreState(const SceneDocument& document, const AssetLookup& lookup, SceneState& state)

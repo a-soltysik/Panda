@@ -13,22 +13,25 @@
 #include <utility>
 #include <vector>
 
+#include "SceneDocument.hpp"
+#include "SceneDocumentAdapter.hpp"
+
 namespace
 {
-auto validSceneDocument() -> panda::scene::SceneDocument
+auto validSceneDocument() -> panda::scene::detail::SceneDocument
 {
-    auto document = panda::scene::SceneDocument {};
+    auto document = panda::scene::detail::SceneDocument {};
     document.documentId = panda::scene::DocumentId {123};
     document.materials.emplace_back();
-    auto object = panda::scene::SceneObjectDocument {};
+    auto object = panda::scene::detail::SceneObjectDocument {};
     object.id = panda::scene::ObjectId {1};
     document.objects.push_back(object);
     return document;
 }
 
-void expectInvalidDocument(const panda::scene::SceneDocument& document)
+void expectInvalidDocument(const panda::scene::detail::SceneDocument& document)
 {
-    const auto restored = panda::scene::Scene::fromDocument(document);
+    const auto restored = panda::scene::detail::SceneDocumentAdapter::fromDocument(document);
     ASSERT_FALSE(restored);
     EXPECT_EQ(restored.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -73,12 +76,12 @@ TEST(Scene, ConvertsToAndFromAHandleFreeDocument)
     ASSERT_TRUE(object);
     ASSERT_TRUE(original.setParent(*object, *camera));
 
-    auto document = original.toDocument();
+    auto document = panda::scene::detail::SceneDocumentAdapter::toDocument(original);
     ASSERT_TRUE(document) << document.error().message;
     EXPECT_EQ(document->documentId, original.getDocumentId());
     ASSERT_EQ(document->objects.size(), 2);
 
-    auto reconstructed = panda::scene::Scene::fromDocument(*document);
+    auto reconstructed = panda::scene::detail::SceneDocumentAdapter::fromDocument(*document);
     ASSERT_TRUE(reconstructed) << reconstructed.error().message;
     EXPECT_EQ(reconstructed->getDocumentId(), original.getDocumentId());
     const auto cameraId = original.getObjectId(*camera);
@@ -87,35 +90,35 @@ TEST(Scene, ConvertsToAndFromAHandleFreeDocument)
     ASSERT_TRUE(objectId);
     EXPECT_TRUE(reconstructed->findEntity(*cameraId));
     EXPECT_TRUE(reconstructed->findEntity(*objectId));
-    const auto savedAgain = reconstructed->toDocument();
+    const auto savedAgain = panda::scene::detail::SceneDocumentAdapter::toDocument(*reconstructed);
     ASSERT_TRUE(savedAgain) << savedAgain.error().message;
     EXPECT_EQ(savedAgain->objects.size(), document->objects.size());
 }
 
 TEST(Scene, RejectsInvalidHierarchyAndUnresolvedMeshAssets)
 {
-    auto document = panda::scene::SceneDocument {};
+    auto document = panda::scene::detail::SceneDocument {};
     document.materials.emplace_back();
-    auto parent = panda::scene::SceneObjectDocument {};
+    auto parent = panda::scene::detail::SceneObjectDocument {};
     parent.id = panda::scene::ObjectId {1};
     parent.parentId = panda::scene::ObjectId {2};
-    auto child = panda::scene::SceneObjectDocument {};
+    auto child = panda::scene::detail::SceneObjectDocument {};
     child.id = *parent.parentId;
     child.parentId = parent.id;
     document.objects = {parent, child};
-    const auto cycle = panda::scene::Scene::fromDocument(document);
+    const auto cycle = panda::scene::detail::SceneDocumentAdapter::fromDocument(document);
     ASSERT_FALSE(cycle);
     EXPECT_EQ(cycle.error().code, panda::ErrorCode::InvalidArgument);
 
     document.objects.clear();
-    auto meshObject = panda::scene::SceneObjectDocument {};
+    auto meshObject = panda::scene::detail::SceneObjectDocument {};
     meshObject.id = panda::scene::ObjectId {3};
-    auto mesh = panda::scene::SceneMeshDocument {};
-    mesh.assetId = panda::scene::AssetId {17};
+    auto mesh = panda::scene::detail::SceneMeshDocument {};
+    mesh.assetId = panda::scene::detail::AssetId {17};
     mesh.materialId = panda::scene::MaterialId {0};
     meshObject.mesh = mesh;
     document.objects.push_back(meshObject);
-    const auto missingMesh = panda::scene::Scene::fromDocument(document);
+    const auto missingMesh = panda::scene::detail::SceneDocumentAdapter::fromDocument(document);
     ASSERT_FALSE(missingMesh);
     EXPECT_EQ(missingMesh.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -156,7 +159,7 @@ TEST(Scene, OmitsDeletedObjectsFromDocuments)
     ASSERT_TRUE(retainedId);
     ASSERT_TRUE(scene.destroyEntity(*removed));
 
-    const auto document = scene.toDocument();
+    const auto document = panda::scene::detail::SceneDocumentAdapter::toDocument(scene);
 
     ASSERT_TRUE(document);
     ASSERT_EQ(document->objects.size(), 1U);
@@ -251,12 +254,12 @@ TEST(SceneDocument, RejectsUnsupportedVersionsAndInvalidSettings)
 
     auto oneSampleDocument = validSceneDocument();
     oneSampleDocument.settings.requestedSampleCount = panda::SampleCount::One;
-    EXPECT_TRUE(panda::scene::Scene::fromDocument(oneSampleDocument));
+    EXPECT_TRUE(panda::scene::detail::SceneDocumentAdapter::fromDocument(oneSampleDocument));
 }
 
 TEST(SceneDocument, RejectsInvalidMaterialsAndObjectReferences)
 {
-    auto invalidDocuments = std::vector<panda::scene::SceneDocument> {};
+    auto invalidDocuments = std::vector<panda::scene::detail::SceneDocument> {};
     const auto addInvalid = [&invalidDocuments](auto configure) {
         auto document = validSceneDocument();
         configure(document);
@@ -318,17 +321,17 @@ TEST(SceneDocument, RejectsInvalidMaterialsAndObjectReferences)
         document.objects.push_back(document.objects.front());
     });
     addInvalid([](auto& document) {
-        auto mesh = panda::scene::SceneMeshDocument {};
+        auto mesh = panda::scene::detail::SceneMeshDocument {};
         mesh.materialId = panda::scene::MaterialId {99};
         document.objects.front().mesh = mesh;
     });
     addInvalid([](auto& document) {
-        auto mesh = panda::scene::SceneMeshDocument {};
+        auto mesh = panda::scene::detail::SceneMeshDocument {};
         mesh.tint = {-1.0F, 1.0F, 1.0F, 1.0F};
         document.objects.front().mesh = mesh;
     });
     addInvalid([](auto& document) {
-        auto mesh = panda::scene::SceneMeshDocument {};
+        auto mesh = panda::scene::detail::SceneMeshDocument {};
         mesh.tint = {std::numeric_limits<float>::infinity(), 1.0F, 1.0F, 1.0F};
         document.objects.front().mesh = mesh;
     });
@@ -340,7 +343,7 @@ TEST(SceneDocument, RejectsInvalidMaterialsAndObjectReferences)
     });
     addInvalid([](auto& document) {
         document.objects.front().parentId = panda::scene::ObjectId {2};
-        auto child = panda::scene::SceneObjectDocument {};
+        auto child = panda::scene::detail::SceneObjectDocument {};
         child.id = panda::scene::ObjectId {2};
         child.parentId = panda::scene::ObjectId {1};
         document.objects.push_back(child);
@@ -354,7 +357,7 @@ TEST(SceneDocument, RejectsInvalidMaterialsAndObjectReferences)
 
 TEST(SceneDocument, RejectsInvalidComponentsAndMissingResources)
 {
-    auto invalidDocuments = std::vector<panda::scene::SceneDocument> {};
+    auto invalidDocuments = std::vector<panda::scene::detail::SceneDocument> {};
     const auto addInvalid = [&invalidDocuments](auto configure) {
         auto document = validSceneDocument();
         configure(document);
@@ -374,23 +377,23 @@ TEST(SceneDocument, RejectsInvalidComponentsAndMissingResources)
         document.objects.front().light = panda::scene::PointLight {.range = 0.0F, .shadow = std::nullopt};
     });
     addInvalid([](auto& document) {
-        document.materials.front().baseColorTextureAssetId = panda::scene::AssetId {17};
+        document.materials.front().baseColorTextureAssetId = panda::scene::detail::AssetId {17};
     });
     addInvalid([](auto& document) {
-        document.materials.front().shaderProgramAssetId = panda::scene::AssetId {17};
+        document.materials.front().shaderProgramAssetId = panda::scene::detail::AssetId {17};
     });
     addInvalid([](auto& document) {
-        auto mesh = panda::scene::SceneMeshDocument {};
-        mesh.assetId = panda::scene::AssetId {17};
+        auto mesh = panda::scene::detail::SceneMeshDocument {};
+        mesh.assetId = panda::scene::detail::AssetId {17};
         document.objects.front().mesh = mesh;
     });
     addInvalid([](auto& document) {
-        document.environment =
-            panda::scene::SceneEnvironmentDocument {.diffuseIrradianceAssetId = panda::scene::AssetId {17},
-                                                    .specularRadianceAssetId = panda::scene::AssetId {18}};
+        document.environment = panda::scene::detail::SceneEnvironmentDocument {
+            .diffuseIrradianceAssetId = panda::scene::detail::AssetId {17},
+            .specularRadianceAssetId = panda::scene::detail::AssetId {18}};
     });
     addInvalid([](auto& document) {
-        document.skyboxAssetId = panda::scene::AssetId {17};
+        document.skyboxAssetId = panda::scene::detail::AssetId {17};
     });
 
     for (const auto& document : invalidDocuments)
@@ -399,17 +402,17 @@ TEST(SceneDocument, RejectsInvalidComponentsAndMissingResources)
     }
 
     auto document = validSceneDocument();
-    const auto invalidAsset = panda::scene::SceneAssets {
-        {.id = panda::scene::AssetId {0}, .resource = panda::Mesh {}}
+    const auto invalidAsset = panda::scene::detail::SceneAssets {
+        {.id = panda::scene::detail::AssetId {0}, .resource = panda::Mesh {}}
     };
-    const auto rejected = panda::scene::Scene::fromDocument(document, invalidAsset);
+    const auto rejected = panda::scene::detail::SceneDocumentAdapter::fromDocument(document, invalidAsset);
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, panda::ErrorCode::InvalidArgument);
 
-    const auto invalidResource = panda::scene::SceneAssets {
-        {.id = panda::scene::AssetId {17}, .resource = panda::Mesh {}}
+    const auto invalidResource = panda::scene::detail::SceneAssets {
+        {.id = panda::scene::detail::AssetId {17}, .resource = panda::Mesh {}}
     };
-    const auto rejectedResource = panda::scene::Scene::fromDocument(document, invalidResource);
+    const auto rejectedResource = panda::scene::detail::SceneDocumentAdapter::fromDocument(document, invalidResource);
     ASSERT_FALSE(rejectedResource);
     EXPECT_EQ(rejectedResource.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -422,7 +425,7 @@ TEST(Scene, DoesNotExportApplicationShaderBindingsOrInvalidResources)
         std::vector {panda::ShaderResourceBinding {.name = "applicationData",
                                                    .resource = panda::ShaderUniformBlock {.bytes = {std::byte {1}}}}}};
     ASSERT_TRUE(scene.registerMaterial(std::move(material)));
-    const auto shaderBindings = scene.toDocument();
+    const auto shaderBindings = panda::scene::detail::SceneDocumentAdapter::toDocument(scene);
     ASSERT_FALSE(shaderBindings);
     EXPECT_EQ(shaderBindings.error().code, panda::ErrorCode::NotSerializable);
 
@@ -430,19 +433,19 @@ TEST(Scene, DoesNotExportApplicationShaderBindingsOrInvalidResources)
     auto invalidMaterial = panda::Material {};
     invalidMaterial.baseColor.x = -1.0F;
     ASSERT_TRUE(invalidMaterialScene.registerMaterial(invalidMaterial));
-    const auto materialValues = invalidMaterialScene.toDocument();
+    const auto materialValues = panda::scene::detail::SceneDocumentAdapter::toDocument(invalidMaterialScene);
     ASSERT_FALSE(materialValues);
     EXPECT_EQ(materialValues.error().code, panda::ErrorCode::NotSerializable);
 
     auto invalidEnvironmentScene = panda::scene::Scene {};
     invalidEnvironmentScene.setEnvironment(panda::EnvironmentLighting {});
-    const auto environment = invalidEnvironmentScene.exportDocument();
+    const auto environment = panda::scene::detail::SceneDocumentAdapter::exportDocument(invalidEnvironmentScene);
     ASSERT_FALSE(environment);
     EXPECT_EQ(environment.error().code, panda::ErrorCode::NotSerializable);
 
     auto invalidSkyboxScene = panda::scene::Scene {};
     invalidSkyboxScene.setSkybox(panda::Texture {});
-    const auto skybox = invalidSkyboxScene.exportDocument();
+    const auto skybox = panda::scene::detail::SceneDocumentAdapter::exportDocument(invalidSkyboxScene);
     ASSERT_FALSE(skybox);
     EXPECT_EQ(skybox.error().code, panda::ErrorCode::NotSerializable);
 }
