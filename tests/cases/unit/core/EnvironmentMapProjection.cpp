@@ -71,6 +71,24 @@ TEST(EnvironmentMapProjection, ProjectsRadianceAndComputesDiffuseIrradiance)
                            0.004F);
 }
 
+TEST(EnvironmentMapProjection, ProjectsAxisAlignedDiffuseFaces)
+{
+    const auto rgb = makeConstantEnvironment();
+    const auto result = panda::detail::projectEquirectangularEnvironmentMap(
+        {
+            .extent = {2, 2},
+            .rgb = std::span<const float> {rgb}
+    },
+        {.skyboxFaceSize = 1, .specularFaceSize = 1, .diffuseFaceSize = 1, .diffuseSampleCount = 16});
+
+    ASSERT_TRUE(result) << result.error().message;
+    expectConstantRadiance(result->diffuseIrradiance,
+                           {std::numbers::pi_v<float> * 1.00390625F,
+                            std::numbers::pi_v<float> * 0.50390625F,
+                            std::numbers::pi_v<float> * 0.25390625F},
+                           0.004F);
+}
+
 TEST(EnvironmentMapProjection, RejectsInvalidRadianceAndOverflowingSizes)
 {
     const auto rgb = makeConstantEnvironment();
@@ -92,21 +110,73 @@ TEST(EnvironmentMapProjection, RejectsInvalidRadianceAndOverflowingSizes)
             .rgb = std::span<const float> {rgb}
     },
         {.skyboxFaceSize = 2, .specularFaceSize = 2, .diffuseFaceSize = 2, .diffuseSampleCount = 0});
-    const auto overflowingSize = panda::detail::projectEquirectangularEnvironmentMap(
+    static constexpr auto invalidFaceSizes = std::array {
+        panda::detail::EnvironmentMapSizes {.skyboxFaceSize = 0,
+                                            .specularFaceSize = 2,
+                                            .diffuseFaceSize = 2,
+                                            .diffuseSampleCount = 16},
+        panda::detail::EnvironmentMapSizes {.skyboxFaceSize = 2,
+                                            .specularFaceSize = 0,
+                                            .diffuseFaceSize = 2,
+                                            .diffuseSampleCount = 16},
+        panda::detail::EnvironmentMapSizes {.skyboxFaceSize = 2,
+                                            .specularFaceSize = 2,
+                                            .diffuseFaceSize = 0,
+                                            .diffuseSampleCount = 16},
+        panda::detail::EnvironmentMapSizes {.skyboxFaceSize = std::numeric_limits<std::uint32_t>::max(),
+                                            .specularFaceSize = 2,
+                                            .diffuseFaceSize = 2,
+                                            .diffuseSampleCount = 16}
+    };
+    for (const auto invalidSize : invalidFaceSizes)
+    {
+        const auto rejected = panda::detail::projectEquirectangularEnvironmentMap(
+            {
+                .extent = {2, 2},
+                .rgb = std::span<const float> {rgb}
+        },
+            invalidSize);
+        ASSERT_FALSE(rejected);
+        EXPECT_EQ(rejected.error().code, panda::ErrorCode::ResourceExhausted);
+    }
+    const auto tooNarrow = panda::detail::projectEquirectangularEnvironmentMap(
         {
-            .extent = {2, 2},
+            .extent = {1, 2},
             .rgb = std::span<const float> {rgb}
     },
-        {.skyboxFaceSize = std::numeric_limits<std::uint32_t>::max(),
-         .specularFaceSize = 2,
-         .diffuseFaceSize = 2,
-         .diffuseSampleCount = 16});
+        sizes);
+    const auto tooShort = panda::detail::projectEquirectangularEnvironmentMap(
+        {
+            .extent = {2, 1},
+            .rgb = std::span<const float> {rgb}
+    },
+        sizes);
+    const auto tooWide = panda::detail::projectEquirectangularEnvironmentMap(
+        {
+            .extent = {std::numeric_limits<std::uint32_t>::max(), 2},
+            .rgb = std::span<const float> {rgb}
+    },
+        sizes);
+    const auto tooTall = panda::detail::projectEquirectangularEnvironmentMap(
+        {
+            .extent = {2, std::numeric_limits<std::uint32_t>::max()},
+            .rgb = std::span<const float> {rgb}
+    },
+        sizes);
     auto invalidRadiance = rgb;
     invalidRadiance.front() = -1.0F;
     const auto negativeRadiance = panda::detail::projectEquirectangularEnvironmentMap(
         {
             .extent = {2, 2},
             .rgb = std::span<const float> {invalidRadiance}
+    },
+        sizes);
+    auto nonFiniteRadiance = rgb;
+    nonFiniteRadiance.front() = std::numeric_limits<float>::quiet_NaN();
+    const auto nanRadiance = panda::detail::projectEquirectangularEnvironmentMap(
+        {
+            .extent = {2, 2},
+            .rgb = std::span<const float> {nonFiniteRadiance}
     },
         sizes);
 
@@ -116,8 +186,16 @@ TEST(EnvironmentMapProjection, RejectsInvalidRadianceAndOverflowingSizes)
     EXPECT_EQ(mismatchedSource.error().code, panda::ErrorCode::InvalidArgument);
     EXPECT_FALSE(zeroSamples);
     EXPECT_EQ(zeroSamples.error().code, panda::ErrorCode::InvalidArgument);
-    EXPECT_FALSE(overflowingSize);
-    EXPECT_EQ(overflowingSize.error().code, panda::ErrorCode::ResourceExhausted);
+    EXPECT_FALSE(tooNarrow);
+    EXPECT_EQ(tooNarrow.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_FALSE(tooShort);
+    EXPECT_EQ(tooShort.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_FALSE(tooWide);
+    EXPECT_EQ(tooWide.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_FALSE(tooTall);
+    EXPECT_EQ(tooTall.error().code, panda::ErrorCode::InvalidArgument);
     EXPECT_FALSE(negativeRadiance);
     EXPECT_EQ(negativeRadiance.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_FALSE(nanRadiance);
+    EXPECT_EQ(nanRadiance.error().code, panda::ErrorCode::InvalidArgument);
 }

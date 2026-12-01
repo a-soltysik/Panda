@@ -294,6 +294,38 @@ TEST_F(SceneFileIOSystem, ImportsDistinctGltfSamplersForOneImage)
                    .addressModeU = panda::TextureAddressMode::Repeat,
                    .addressModeV = panda::TextureAddressMode::ClampToEdge},
                   2U);
+
+    const auto camera = panda::createPerspectiveCamera({
+        .position = {0.0F, 0.0F, 3.0F},
+        .target = {},
+        .up = {0.0F, 1.0F, 0.0F},
+        .verticalFieldOfViewRadians = 1.04719755F,
+        .aspectRatio = 1.0F,
+        .nearPlane = 0.1F,
+        .farPlane = 10.0F
+    });
+    ASSERT_TRUE(camera) << camera.error().message;
+    auto view = panda::RenderView {.camera = *camera,
+                                   .lights = {},
+                                   .meshes = {},
+                                   .environment = {},
+                                   .skybox = {},
+                                   .proceduralDraws = {}};
+    view.requestedSampleCount = panda::SampleCount::One;
+    for (const auto& mesh : model->meshes)
+    {
+        const auto* material = model->findMaterial(mesh.materialSelector);
+        ASSERT_NE(material, nullptr);
+        view.meshes.push_back({.mesh = mesh.mesh, .material = material->material, .shaderResources = {}});
+    }
+    const auto target = engine().getResourceManager().createOffscreenTarget({
+        .extent = {32, 32}
+    });
+    ASSERT_TRUE(target) << target.error().message;
+    const auto firstFrame = engine().getOffscreenRenderer().render(view, *target);
+    ASSERT_TRUE(firstFrame) << firstFrame.error().message;
+    const auto cachedSamplerFrame = engine().getOffscreenRenderer().render(view, *target);
+    ASSERT_TRUE(cachedSamplerFrame) << cachedSamplerFrame.error().message;
 }
 
 TEST_F(SceneFileIOSystem, StrictImportRejectsMissingTextureThatDefaultImportReports)

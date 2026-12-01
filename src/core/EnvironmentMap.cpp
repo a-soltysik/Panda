@@ -50,9 +50,6 @@ struct FilterContext
     std::span<const HammersleyPoint> samples;
 };
 
-constexpr auto rgbaChannelCount = std::size_t {4};
-constexpr auto rgbChannelCount = std::size_t {3};
-
 auto makeHammersleyPoints(std::uint32_t count) -> std::vector<HammersleyPoint>
 {
     auto points = std::vector<HammersleyPoint>(count);
@@ -115,7 +112,7 @@ auto coordinatesForDirection(glm::vec3 direction) -> CubeCoordinates
 
 auto readRgba16f(std::span<const std::uint16_t> pixels, std::size_t offset) -> std::array<std::uint16_t, 4>
 {
-    auto rgba = std::array<std::uint16_t, rgbaChannelCount> {};
+    auto rgba = std::array<std::uint16_t, environmentMapRgbaChannelCount> {};
     std::ranges::copy(pixels.subspan(offset, rgba.size()), rgba.begin());
     return rgba;
 }
@@ -136,8 +133,8 @@ auto readTexel(const EnvironmentMapSource& source, std::uint32_t face, std::int6
                        std::int64_t {},
                        size - 1);
     }
-    const auto offset =
-        ((static_cast<std::size_t>(y) * source.faceSize) + static_cast<std::size_t>(x)) * rgbaChannelCount;
+    const auto offset = ((static_cast<std::size_t>(y) * source.faceSize) + static_cast<std::size_t>(x)) *
+                        environmentMapRgbaChannelCount;
     const auto& pixels = source.faces.at(face);
     const auto rgba = readRgba16f(pixels, offset);
     return {glm::unpackHalf1x16(rgba.at(0)), glm::unpackHalf1x16(rgba.at(1)), glm::unpackHalf1x16(rgba.at(2))};
@@ -195,9 +192,9 @@ auto prefilterTexel(const FilterContext& context, const TangentBasis& basis) -> 
     return totalWeight > 0.0F ? radiance / totalWeight : sampleCube(context.source, basis.normal);
 }
 
-auto hasValidRadiance(const std::array<std::uint16_t, rgbaChannelCount>& rgba) -> bool
+auto hasValidRadiance(const std::array<std::uint16_t, environmentMapRgbaChannelCount>& rgba) -> bool
 {
-    for (auto channel = std::size_t {}; channel < rgbChannelCount; ++channel)
+    for (auto channel = std::size_t {}; channel < environmentMapRgbChannelCount; ++channel)
     {
         const auto value = glm::unpackHalf1x16(rgba.at(channel));
         if (!std::isfinite(value) || value < 0.0F)
@@ -215,7 +212,7 @@ auto validateFace(std::span<const std::uint16_t> face, std::size_t valueCount) -
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Environment cubemap face does not match its declared size")};
     }
-    for (auto offset = std::size_t {}; offset < face.size(); offset += rgbaChannelCount)
+    for (auto offset = std::size_t {}; offset < face.size(); offset += environmentMapRgbaChannelCount)
     {
         const auto rgba = readRgba16f(face, offset);
         if (!hasValidRadiance(rgba))
@@ -234,11 +231,11 @@ auto validateSource(const EnvironmentMapSource& source) -> Result<void>
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Environment cubemap face size must be nonzero")};
     }
     const auto size = static_cast<std::size_t>(source.faceSize);
-    if (size > std::numeric_limits<std::size_t>::max() / size / rgbaChannelCount)
+    if (size > std::numeric_limits<std::size_t>::max() / size / environmentMapRgbaChannelCount)
     {
         return std::unexpected {makeError(ErrorCode::ResourceExhausted, "Environment cubemap face is too large")};
     }
-    const auto valueCount = size * size * rgbaChannelCount;
+    const auto valueCount = size * size * environmentMapRgbaChannelCount;
     for (const auto face : source.faces)
     {
         if (const auto valid = validateFace(face, valueCount); !valid)
@@ -263,7 +260,7 @@ auto mipLevelCount(std::uint32_t size) -> std::uint32_t
 void writeFilteredFace(EnvironmentMapMip& mip, std::uint32_t face, const FilterContext& context)
 {
     auto& output = mip.faces.at(face);
-    output.resize(static_cast<std::size_t>(mip.extent.x) * mip.extent.y * rgbaChannelCount);
+    output.resize(static_cast<std::size_t>(mip.extent.x) * mip.extent.y * environmentMapRgbaChannelCount);
     for (auto row = std::uint32_t {}; row < mip.extent.y; ++row)
     {
         for (auto column = std::uint32_t {}; column < mip.extent.x; ++column)
@@ -363,7 +360,7 @@ void storeEnvironmentRadiance(std::vector<std::uint16_t>& pixels, std::size_t pi
 {
     static constexpr auto maximumHalfFloat = 65504.0F;
     color = glm::clamp(color, glm::vec3 {0.0F}, glm::vec3 {maximumHalfFloat});
-    const auto offset = pixel * rgbaChannelCount;
+    const auto offset = pixel * environmentMapRgbaChannelCount;
     pixels.at(offset) = glm::packHalf1x16(color.r);
     pixels.at(offset + 1U) = glm::packHalf1x16(color.g);
     pixels.at(offset + 2U) = glm::packHalf1x16(color.b);
@@ -377,11 +374,11 @@ auto validateEnvironmentFace(std::span<const std::uint16_t> face, std::uint32_t 
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Environment cubemap face size must be nonzero")};
     }
     const auto size = static_cast<std::size_t>(faceSize);
-    if (size > std::numeric_limits<std::size_t>::max() / size / rgbaChannelCount)
+    if (size > std::numeric_limits<std::size_t>::max() / size / environmentMapRgbaChannelCount)
     {
         return std::unexpected {makeError(ErrorCode::ResourceExhausted, "Environment cubemap face is too large")};
     }
-    return validateFace(face, size * size * rgbaChannelCount);
+    return validateFace(face, size * size * environmentMapRgbaChannelCount);
 }
 
 auto prefilterSpecularEnvironmentMap(const EnvironmentMapSource& source, std::uint32_t samplesPerTexel)

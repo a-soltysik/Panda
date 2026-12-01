@@ -21,9 +21,6 @@ namespace panda::detail
 {
 namespace
 {
-constexpr auto rgbaChannelCount = std::size_t {4};
-constexpr auto rgbChannelCount = std::size_t {3};
-
 struct EnvironmentMapFaceSettings
 {
     std::uint32_t index {};
@@ -37,9 +34,9 @@ auto readTexel(const EquirectangularEnvironmentSource& image, glm::ivec2 positio
     const auto height = static_cast<int>(image.extent.y);
     const auto wrappedX = ((position.x % width) + width) % width;
     const auto clampedY = std::clamp(position.y, 0, height - 1);
-    const auto offset =
-        ((static_cast<std::size_t>(clampedY) * image.extent.x) + static_cast<std::size_t>(wrappedX)) * rgbChannelCount;
-    const auto channels = image.rgb.subspan(offset, rgbChannelCount);
+    const auto offset = ((static_cast<std::size_t>(clampedY) * image.extent.x) + static_cast<std::size_t>(wrappedX)) *
+                        environmentMapRgbChannelCount;
+    const auto channels = image.rgb.subspan(offset, environmentMapRgbChannelCount);
     return {channels.front(), channels.subspan(1U).front(), channels.subspan(2U).front()};
 }
 
@@ -79,8 +76,8 @@ auto integrateDiffuse(const EquirectangularEnvironmentSource& image, glm::vec3 n
 auto makeCubeMapFace(const EquirectangularEnvironmentSource& image, EnvironmentMapFaceSettings settings)
     -> std::vector<std::uint16_t>
 {
-    auto pixels =
-        std::vector<std::uint16_t>(static_cast<std::size_t>(settings.size) * settings.size * rgbaChannelCount);
+    auto pixels = std::vector<std::uint16_t>(static_cast<std::size_t>(settings.size) * settings.size *
+                                             environmentMapRgbaChannelCount);
     for (auto row = std::uint32_t {}; row < settings.size; ++row)
     {
         for (auto column = std::uint32_t {}; column < settings.size; ++column)
@@ -116,7 +113,7 @@ auto makeCubeMap(const EquirectangularEnvironmentSource& image,
 auto validFaceSize(std::uint32_t faceSize) -> bool
 {
     const auto size = static_cast<std::size_t>(faceSize);
-    return size > 0 && size <= std::numeric_limits<std::size_t>::max() / size / rgbaChannelCount;
+    return size > 0 && size <= std::numeric_limits<std::size_t>::max() / size / environmentMapRgbaChannelCount;
 }
 
 auto validateSizes(EnvironmentMapSizes sizes) -> Result<void>
@@ -146,11 +143,11 @@ auto validateSource(const EquirectangularEnvironmentSource& source) -> Result<vo
     const auto width = static_cast<std::size_t>(source.extent.x);
     const auto height = static_cast<std::size_t>(source.extent.y);
     if (height > std::numeric_limits<std::size_t>::max() / width ||
-        width * height > std::numeric_limits<std::size_t>::max() / rgbChannelCount)
+        width * height > std::numeric_limits<std::size_t>::max() / environmentMapRgbChannelCount)
     {
         return std::unexpected {makeError(ErrorCode::ResourceExhausted, "Environment image dimensions are too large")};
     }
-    const auto channelCount = width * height * rgbChannelCount;
+    const auto channelCount = width * height * environmentMapRgbChannelCount;
     if (source.rgb.size() != channelCount)
     {
         return std::unexpected {

@@ -15,6 +15,8 @@
 #include <panda/rendering/RenderView.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/Scene.hpp>
+#include <panda/scene/SceneSnapshot.hpp>
+#include <variant>
 
 namespace
 {
@@ -379,6 +381,32 @@ TEST(SceneState, RequiresActiveCameraAndClearsSelectionOnDeletion)
     const auto replacement = createObject(scene);
     ASSERT_TRUE(scene.setCamera(replacement, panda::scene::PerspectiveCamera {}));
     EXPECT_FALSE(scene.createRenderView(1.0F));
+}
+
+TEST(SceneState, SnapshotIncludesCameraLensAndActiveCameraIdentity)
+{
+    auto scene = panda::scene::detail::SceneState {};
+    const auto camera = createObject(scene);
+    const auto objectId = scene.getObjectId(camera);
+    ASSERT_TRUE(objectId);
+
+    const auto withoutCamera = scene.getSnapshot();
+    ASSERT_EQ(withoutCamera.objects.size(), 1U);
+    EXPECT_FALSE(withoutCamera.objects.front().camera);
+    EXPECT_FALSE(withoutCamera.activeCameraId);
+
+    ASSERT_TRUE(scene.setCamera(camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setActiveCamera(camera));
+    const auto perspective = scene.getSnapshot();
+    ASSERT_TRUE(perspective.objects.front().camera);
+    EXPECT_TRUE(std::holds_alternative<panda::scene::PerspectiveCamera>(*perspective.objects.front().camera));
+    ASSERT_TRUE(perspective.activeCameraId);
+    EXPECT_EQ(*perspective.activeCameraId, *objectId);
+
+    ASSERT_TRUE(scene.setOrthographicCamera(camera, panda::scene::OrthographicCamera {}));
+    const auto orthographic = scene.getSnapshot();
+    ASSERT_TRUE(orthographic.objects.front().camera);
+    EXPECT_TRUE(std::holds_alternative<panda::scene::OrthographicCamera>(*orthographic.objects.front().camera));
 }
 
 TEST(SceneState, TransformsParentedLightAndKeepsReturnedSnapshotIndependent)

@@ -145,8 +145,15 @@
         "lhs": "${hostSystemName}",
         "rhs": "Linux"
       },
+      "environment": {
+        "CCACHE_DIR": "${sourceDir}/.cache/ccache"
+      },
       "cacheVariables": {
+        "CMAKE_C_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
         "PANDA_ENABLE_COVERAGE": "ON",
+        "PANDA_BUILD_IMPORT": "ON",
+        "PANDA_BUILD_SCENE_FILE_IO": "ON",
         "PANDA_BUILD_TOOLS": "ON",
         "PANDA_BUILD_BENCHMARKS": "ON"
       }

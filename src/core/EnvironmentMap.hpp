@@ -13,6 +13,8 @@
 namespace panda::detail
 {
 inline constexpr auto environmentMapFaceCount = std::uint32_t {6};
+inline constexpr auto environmentMapRgbaChannelCount = std::size_t {4};
+inline constexpr auto environmentMapRgbChannelCount = std::size_t {3};
 
 struct EnvironmentMapSource
 {

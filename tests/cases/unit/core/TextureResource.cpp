@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/resources/PixelFormat.hpp>
@@ -79,6 +80,16 @@ auto unsupportedMipPolicy() -> panda::TextureMipPolicy
 auto unsupportedAddressMode() -> panda::TextureAddressMode
 {
     return std::bit_cast<panda::TextureAddressMode>(std::uint8_t {0xff});
+}
+
+auto unsupportedFilterMode() -> panda::TextureFilterMode
+{
+    return std::bit_cast<panda::TextureFilterMode>(std::uint8_t {0xff});
+}
+
+auto unsupportedMipmapFilterMode() -> panda::TextureMipmapFilterMode
+{
+    return std::bit_cast<panda::TextureMipmapFilterMode>(std::uint8_t {0xff});
 }
 
 auto validImageCreateInfo(const VkImageCreateInfo* info, const VkImage* output) -> bool
@@ -444,11 +455,46 @@ TEST_F(TextureResourceTest, RejectsInvalidMipPolicyAndAddressModeBeforeCreatingN
 
     const auto policy = TextureResource::create(device, *pool, invalidPolicy);
     const auto addressMode = TextureResource::create(device, *pool, invalidAddressMode);
+    const auto invalidSamplers = std::array {
+        panda::TextureSamplerDesc {.minFilter = unsupportedFilterMode(),
+                                   .magFilter = std::nullopt,
+                                   .mipmapFilter = std::nullopt,
+                                   .addressModeU = std::nullopt,
+                                   .addressModeV = std::nullopt            },
+        panda::TextureSamplerDesc {.minFilter = std::nullopt,
+                                   .magFilter = unsupportedFilterMode(),
+                                   .mipmapFilter = std::nullopt,
+                                   .addressModeU = std::nullopt,
+                                   .addressModeV = std::nullopt            },
+        panda::TextureSamplerDesc {.minFilter = std::nullopt,
+                                   .magFilter = std::nullopt,
+                                   .mipmapFilter = unsupportedMipmapFilterMode(),
+                                   .addressModeU = std::nullopt,
+                                   .addressModeV = std::nullopt            },
+        panda::TextureSamplerDesc {.minFilter = std::nullopt,
+                                   .magFilter = std::nullopt,
+                                   .mipmapFilter = std::nullopt,
+                                   .addressModeU = unsupportedAddressMode(),
+                                   .addressModeV = std::nullopt            },
+        panda::TextureSamplerDesc {.minFilter = std::nullopt,
+                                   .magFilter = std::nullopt,
+                                   .mipmapFilter = std::nullopt,
+                                   .addressModeU = panda::TextureAddressMode::ClampToEdge,
+                                   .addressModeV = unsupportedAddressMode()}
+    };
 
     ASSERT_FALSE(policy);
     EXPECT_EQ(policy.error().code, panda::ErrorCode::InvalidArgument);
     ASSERT_FALSE(addressMode);
     EXPECT_EQ(addressMode.error().code, panda::ErrorCode::InvalidArgument);
+    for (const auto& sampler : invalidSamplers)
+    {
+        auto invalidDescription = description();
+        invalidDescription.sampler = sampler;
+        const auto result = TextureResource::create(device, *pool, invalidDescription);
+        ASSERT_FALSE(result);
+        EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
+    }
 }
 
 TEST_F(TextureResourceTest, RejectsUnsupportedFormatUsageAndExtentBeforeCreatingImage)
@@ -648,7 +694,13 @@ TEST_F(TextureResourceTest, OwnsItsViewImageAndAllocationAndTracksBatchReservati
     EXPECT_CALL(poolMock, release(Ref(*pool), 9)).InSequence(cleanup);
 
     {
-        auto created = TextureResource::create(device, *pool, description());
+        auto desc = description();
+        desc.sampler = panda::TextureSamplerDesc {.minFilter = panda::TextureFilterMode::Nearest,
+                                                  .magFilter = panda::TextureFilterMode::Linear,
+                                                  .mipmapFilter = panda::TextureMipmapFilterMode::Nearest,
+                                                  .addressModeU = panda::TextureAddressMode::ClampToEdge,
+                                                  .addressModeV = panda::TextureAddressMode::MirroredRepeat};
+        auto created = TextureResource::create(device, *pool, desc);
         ASSERT_TRUE(created);
         EXPECT_EQ((*created)->getExtent(), (vk::Extent2D {.width = 32, .height = 16}));
         EXPECT_EQ((*created)->getFormat(), vk::Format::eR8G8B8A8Unorm);
@@ -656,6 +708,17 @@ TEST_F(TextureResourceTest, OwnsItsViewImageAndAllocationAndTracksBatchReservati
         EXPECT_EQ((*created)->getPublicFormat(), panda::PixelFormat::Rgba8Unorm);
         EXPECT_EQ((*created)->getPublicUsage(),
                   panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled);
+        EXPECT_EQ((*created)->getMipLevels(), 1U);
+        EXPECT_EQ((*created)->getMipPolicy(), panda::TextureMipPolicy::SingleLevel);
+        EXPECT_EQ((*created)->getSpecularEnvironmentSamplesPerTexel(),
+                  panda::detail::defaultSpecularEnvironmentSamplesPerTexel);
+        EXPECT_EQ((*created)->getAddressMode(), panda::TextureAddressMode::Repeat);
+        ASSERT_TRUE((*created)->getSamplerDescription());
+        EXPECT_EQ((*created)->getSamplerDescription()->minFilter, panda::TextureFilterMode::Nearest);
+        EXPECT_EQ((*created)->getSamplerDescription()->magFilter, panda::TextureFilterMode::Linear);
+        EXPECT_EQ((*created)->getSamplerDescription()->mipmapFilter, panda::TextureMipmapFilterMode::Nearest);
+        EXPECT_EQ((*created)->getSamplerDescription()->addressModeU, panda::TextureAddressMode::ClampToEdge);
+        EXPECT_EQ((*created)->getSamplerDescription()->addressModeV, panda::TextureAddressMode::MirroredRepeat);
         EXPECT_EQ((*created)->getNative(), vk::Image {image});
 
         const auto firstBatch = panda::core::vulkan::upload::UploadBatchId {1};
