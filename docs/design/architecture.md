@@ -9,11 +9,12 @@ are implemented.
 
 | Target               | Owns                                                                                       | Must not require                                |
 |----------------------|--------------------------------------------------------------------------------------------|-------------------------------------------------|
-| `Panda::Panda`       | Vulkan context/resources, mesh and shape data, renderer, CPU math, environment-map processing | Scene, CUDA, importers, tools, physics          |
+| `Panda::Panda`       | Vulkan context/resources, mesh and shape data, renderer, CPU math, environment-map processing, opt-in ImGui | Scene, CUDA, importers, Tools, Window, physics |
 | `Panda::Scene`       | Optional prototype scene, identity, transforms and renderer-input preparation              | GUI, CUDA, physics, application ECS             |
 | `Panda::SceneFileIO` | Portable scene files and restoration through Scene and Import                             | Tools, CUDA, physics                            |
 | `Panda::Import`      | File-format adapters and resource creation from imported data                              | Tools, CUDA, physics                            |
-| `Panda::Tools`       | Optional GUI, inspection and transform gizmos                                             | Importers, CUDA, physics                        |
+| `Panda::Tools`       | Scene-independent camera-navigation and spatial-debug utilities                         | Scene, Window, importers, CUDA, physics          |
+| `Panda::Window`      | Optional GLFW window and platform input hooks                                            | Scene, CUDA, physics                             |
 | `Panda::Cuda`        | Optional CUDA device matching, external-buffer import and ordered handoff                  | Application solver code and simulation schedule |
 | `Panda::Physics`     | Restricted CPU physics and scene adapter                                                  | CUDA, importers, tools                          |
 | `Panda::All`         | Interface aggregation of production targets enabled by the configuration                  | Enabling modules or discovering dependencies    |
@@ -29,10 +30,13 @@ concrete ownership or compilation responsibility. The
 [package specification](package-and-toolchain.md) owns public headers,
 dependency selection and build switches.
 
-Scene-editing tools depend on `Panda::Scene`; the existing window wrapper
-remains usable without it. Select target boundaries when implementing the editor
-so this dependency is limited to scene-editing functionality. A scene runs
-without tools.
+`Panda::Panda` owns the optional ImGui context and renderer overlay when the
+application enables the feature. `Panda::Window` supplies platform input through
+`WindowSurface`; Core does not depend on GLFW. `Panda::Tools` utilities accept
+poses and render views directly, without owning Scene or application lifecycle.
+Applications own editor panels and apply their edits at an update boundary. A
+headless Engine can render the same ImGui frame to an offscreen target without
+platform input.
 
 ## Design choices
 

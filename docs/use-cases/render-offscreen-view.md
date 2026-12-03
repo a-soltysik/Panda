@@ -2,10 +2,11 @@
 
 ## Goal and boundary
 
-An application renders a `RenderView` into an Engine-owned `OffscreenTarget` with
-`OffscreenRenderer::render()`, then optionally calls `readPixels()` to obtain RGBA
-bytes. The render call submits GPU work without presenting a window frame. Reading
-pixels is a separate operation that waits for its copy to finish.
+An application renders a `RenderView` into an Engine-owned `OffscreenTarget` by
+calling `OffscreenRenderer::beginFrame(target)` and then
+`RenderFrame::render(view)`. It may call `readPixels()` afterward to obtain RGBA
+bytes. Rendering submits GPU work without presenting a window frame. Reading pixels
+is a separate operation that waits for its copy to finish.
 
 **The application** supplies the view, chooses a target per render, and keeps the
 owning `Engine` alive. **Panda** validates ownership and view resources, retains
@@ -29,9 +30,10 @@ the Engine that created it.
    [UC Upload a complete mesh payload into a batch](upload-mesh-payload.md) and
    [UC Upload texture contents or regions](upload-texture.md).
 3. **Submit the render.** The application calls
-   `Engine::getOffscreenRenderer().render(view, target)`. `OffscreenRenderer`
-   validates the view and target, collects completed uploads, then lazily initializes
-   `OffscreenRenderBackend` before recording the built-in rendering path. It
+   `Engine::getOffscreenRenderer().beginFrame(target)`, draws optional ImGui UI
+   through the returned frame, then calls `RenderFrame::render(view)`.
+   `OffscreenRenderer` validates the view and target, collects completed uploads,
+   then lazily initializes `OffscreenRenderBackend` before recording the built-in rendering path. It
    prepares the shared HDR renderer and SDR output pipeline for mesh or procedural draws or a skybox,
    retains the target and view resources,
    then submits the command buffer on
@@ -48,6 +50,7 @@ sequenceDiagram
     participant A as Application
     participant M as ResourceManager
     participant R as OffscreenRenderer
+    participant F as RenderFrame
     participant U as UploadManager
     participant O as OffscreenRenderBackend
     participant E as FrameExecution
@@ -56,7 +59,13 @@ sequenceDiagram
     A ->> M: Step 1 - createOffscreenTarget(extent)
     M -->> A: OffscreenTarget
     A ->> A: Step 2 - build and upload view
-    A ->> R: Step 3 - render(view, target)
+    A ->> R: Step 3 - beginFrame(target)
+    R -->> A: RenderFrame
+    opt ImGui enabled
+        A ->> A: Draw UI and apply application edits
+    end
+    A ->> F: Step 3 - render(view)
+    F ->> R: Dispatch view and target
     R ->> R: Validate view and target
     R ->> U: Collect completed upload packets
     U -->> R: Collection result
@@ -72,7 +81,8 @@ sequenceDiagram
     O ->> Q: Submit command buffer
     Q -->> O: CompletionPoint
     O -->> R: FrameResult::Rendered
-    R -->> A: FrameResult
+    R -->> F: FrameResult
+    F -->> A: FrameResult
     A ->> R: Step 4 - readPixels(target, completion)
     R ->> R: Validate target ownership and render state
     R ->> O: Copy target to host-visible buffer

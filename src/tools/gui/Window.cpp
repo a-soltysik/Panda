@@ -6,6 +6,8 @@
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
+#include <backends/imgui_impl_glfw.h>
+#include <imgui.h>
 #include <vulkan/vulkan_core.h>
 
 #include <bit>
@@ -97,7 +99,8 @@ Window::Window(GLFWwindow* window, std::shared_ptr<GlfwSession> session) noexcep
 
 Window::Window(Window&& other) noexcept
     : _window {std::exchange(other._window, nullptr)},
-      _session {std::move(other._session)}
+      _session {std::move(other._session)},
+      _imguiPlatformInitialized {std::exchange(other._imguiPlatformInitialized, false)}
 {
     if (_window != nullptr)
     {
@@ -280,6 +283,44 @@ auto Window::getId() const -> Id
 {
     checkUsable();
     return std::bit_cast<Id>(_window);
+}
+
+auto Window::initializeImGuiPlatform(ImGuiContext& context) const -> Result<void>
+{
+    checkUsable();
+    if (_imguiPlatformInitialized)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "ImGui platform backend is already initialized")};
+    }
+    ImGui::SetCurrentContext(&context);
+    if (!ImGui_ImplGlfw_InitForVulkan(_window, true))
+    {
+        return std::unexpected {makeError(ErrorCode::BackendFailure, "Could not initialize the GLFW ImGui backend")};
+    }
+    _imguiPlatformInitialized = true;
+    return {};
+}
+
+auto Window::beginImGuiPlatformFrame(ImGuiContext& context) const -> Result<void>
+{
+    checkUsable();
+    if (!_imguiPlatformInitialized)
+    {
+        return std::unexpected {makeError(ErrorCode::Unsupported, "The GLFW ImGui backend is not initialized")};
+    }
+    ImGui::SetCurrentContext(&context);
+    ImGui_ImplGlfw_NewFrame();
+    return {};
+}
+
+void Window::shutdownImGuiPlatform(ImGuiContext& context) const noexcept
+{
+    if (_imguiPlatformInitialized)
+    {
+        ImGui::SetCurrentContext(&context);
+        ImGui_ImplGlfw_Shutdown();
+        _imguiPlatformInitialized = false;
+    }
 }
 
 }

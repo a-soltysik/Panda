@@ -271,7 +271,9 @@ auto renderEveryFilteringPreset(const panda::Engine& engine,
         {
             return std::unexpected {selected.error()};
         }
-        const auto frame = engine.getOffscreenRenderer().render(view, target);
+        const auto frame = engine.getOffscreenRenderer().beginFrame(target).and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        });
         if (!frame)
         {
             return std::unexpected {frame.error()};
@@ -304,7 +306,9 @@ auto renderOffscreenPixels(const panda::OffscreenRenderer& renderer,
                            const panda::RenderView& view,
                            const panda::OffscreenTarget& target) -> panda::Result<panda::ImageReadback>
 {
-    const auto frame = renderer.render(view, target);
+    const auto frame = renderer.beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     if (!frame)
     {
         return std::unexpected {frame.error()};
@@ -332,7 +336,9 @@ auto renderSpecularEnvironment(const panda::OffscreenRenderer& renderer,
                                    .proceduralDraws = {}};
     view.environment = panda::EnvironmentLighting {.diffuseIrradiance = diffuse, .specularRadiance = specular};
     view.requestedSampleCount = panda::SampleCount::One;
-    const auto frame = renderer.render(view, target);
+    const auto frame = renderer.beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     if (!frame)
     {
         return std::unexpected {frame.error()};
@@ -600,7 +606,9 @@ auto renderApplicationTexture(const panda::Engine& engine,
 {
     view.meshes.front().material.shaderResources = applicationTextureResources(texture);
     const auto& renderer = engine.getOffscreenRenderer();
-    auto frame = renderer.render(view, target);
+    auto frame = renderer.beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     if (!frame)
     {
         return std::unexpected {frame.error()};
@@ -636,11 +644,15 @@ TEST_F(OffscreenRenderBackendSystem, BindsNamedUniformAndStorageBuffersAcrossSet
                                    .proceduralDraws = {}};
     const auto& renderer = engine.getOffscreenRenderer();
     view.meshes.front().shaderResources = panda::ShaderResources {};
-    const auto missing = renderer.render(view, *target);
+    const auto missing = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(missing);
     EXPECT_EQ(missing.error().code, panda::ErrorCode::InvalidArgument);
     view.meshes.front().shaderResources.reset();
-    const auto frame = renderer.render(view, *target);
+    const auto frame = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_TRUE(frame) << frame.error().message;
     view.meshes.clear();
     const auto readback = renderer.readPixels(*target, frame->completion);
@@ -678,7 +690,9 @@ TEST_F(OffscreenRenderBackendSystem, BindsAndRetainsNamedSampledTextures)
     });
     ASSERT_TRUE(missingUpload) << missingUpload.error().message;
     view.meshes.front().material.shaderResources = applicationTextureResources(*missingUpload);
-    const auto rejected = engine.getOffscreenRenderer().render(view, *target);
+    const auto rejected = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -761,7 +775,9 @@ TEST_F(OffscreenRenderBackendSystem, RejectsForeignProgramAndMissingShadowVarian
                                    .skybox = {},
                                    .proceduralDraws = {}};
     view.meshes.front().material.shaderProgram = *foreignProgram;
-    const auto foreignResult = engine.getOffscreenRenderer().render(view, *target);
+    const auto foreignResult = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(foreignResult);
     EXPECT_EQ(foreignResult.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -769,7 +785,9 @@ TEST_F(OffscreenRenderBackendSystem, RejectsForeignProgramAndMissingShadowVarian
     ASSERT_TRUE(localProgram) << localProgram.error().message;
     view.meshes.front().material.shaderProgram = *localProgram;
     view.lights.emplace_back(panda::DirectionalLight {.shadow = panda::ShadowSettings {}});
-    const auto missingShadow = engine.getOffscreenRenderer().render(view, *target);
+    const auto missingShadow = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(missingShadow);
     EXPECT_EQ(missingShadow.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -800,7 +818,9 @@ TEST_F(OffscreenRenderBackendSystem, UsesExplicitShadowVariantWithCameraApplicat
                                    .proceduralDraws = {}};
     view.requestedSampleCount = panda::SampleCount::One;
 
-    const auto frame = engine.getOffscreenRenderer().render(view, *target);
+    const auto frame = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_TRUE(frame) << frame.error().message;
     view.meshes.clear();
     const auto readback = engine.getOffscreenRenderer().readPixels(*target, frame->completion);
@@ -833,7 +853,9 @@ TEST_F(OffscreenRenderBackendSystem, DrawsProceduralInstancesFromNamedStorageBuf
         .proceduralDraws = {
             {.shaderProgram = *program, .shaderResources = *resources, .vertexCount = 3, .instanceCount = 2}}};
     const auto& renderer = engine.getOffscreenRenderer();
-    const auto frame = renderer.render(view, *target);
+    const auto frame = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_TRUE(frame) << frame.error().message;
     view.proceduralDraws.clear();
     const auto readback = renderer.readPixels(*target, frame->completion);
@@ -851,7 +873,9 @@ TEST_F(OffscreenRenderBackendSystem, DrawsProceduralInstancesFromNamedStorageBuf
 
     view.proceduralDraws.push_back(
         {.shaderProgram = *program, .shaderResources = {}, .vertexCount = 3, .instanceCount = 0});
-    const auto emptyFrame = renderer.render(view, *target);
+    const auto emptyFrame = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_TRUE(emptyFrame) << emptyFrame.error().message;
 }
 
@@ -866,7 +890,9 @@ TEST_F(OffscreenRenderBackendSystem, RejectsInvalidSampleCountsAndMeshVertexLayo
     auto view = panda::RenderView {};
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Test invalid render input.
     view.requestedSampleCount = static_cast<panda::SampleCount>(3);
-    const auto invalidSampleCount = engine.getOffscreenRenderer().render(view, *target);
+    const auto invalidSampleCount = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(invalidSampleCount);
     EXPECT_EQ(invalidSampleCount.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -878,7 +904,9 @@ TEST_F(OffscreenRenderBackendSystem, RejectsInvalidSampleCountsAndMeshVertexLayo
                                            .material = panda::Material {},
                                            .instances = {panda::MeshInstance {}},
                                            .shaderResources = std::nullopt});
-    const auto missingPosition = engine.getOffscreenRenderer().render(view, *target);
+    const auto missingPosition = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(missingPosition);
     EXPECT_EQ(missingPosition.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -891,7 +919,9 @@ TEST_F(OffscreenRenderBackendSystem, RejectsInvalidSampleCountsAndMeshVertexLayo
                                                                 .offset = 0}}});
     ASSERT_TRUE(positionOnlyMesh) << positionOnlyMesh.error().message;
     view.meshes.front().mesh = *positionOnlyMesh;
-    const auto missingNormal = engine.getOffscreenRenderer().render(view, *target);
+    const auto missingNormal = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(missingNormal);
     EXPECT_EQ(missingNormal.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -1014,7 +1044,9 @@ TEST_F(OffscreenRenderBackendSystem, ReadsBlendedPixelsIndependentOfInputDrawOrd
     }
     ASSERT_TRUE(skybox) << skybox.error().message;
     firstView->skybox = *skybox;
-    const auto firstFrame = activeEngine().getOffscreenRenderer().render(*firstView, target);
+    const auto firstFrame = activeEngine().getOffscreenRenderer().beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(*firstView);
+    });
     ASSERT_TRUE(firstFrame) << firstFrame.error().message;
     EXPECT_EQ(firstFrame->status, panda::FrameResult::Status::Rendered);
     EXPECT_TRUE(firstFrame->completion.isValid());
@@ -1032,7 +1064,9 @@ TEST_F(OffscreenRenderBackendSystem, ReadsBlendedPixelsIndependentOfInputDrawOrd
     auto secondView = makeBlendView(*mesh, false);
     ASSERT_TRUE(secondView) << secondView.error().message;
     secondView->skybox = *skybox;
-    const auto secondFrame = activeEngine().getOffscreenRenderer().render(*secondView, target);
+    const auto secondFrame = activeEngine().getOffscreenRenderer().beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(*secondView);
+    });
     ASSERT_TRUE(secondFrame) << secondFrame.error().message;
     const auto staleReadback = activeEngine().getOffscreenRenderer().readPixels(target, firstFrame->completion);
     ASSERT_FALSE(staleReadback);
@@ -1046,7 +1080,10 @@ TEST_F(OffscreenRenderBackendSystem, ReadsBlendedPixelsIndependentOfInputDrawOrd
         .extent = {16, 24}
     });
     ASSERT_TRUE(smallerTarget) << smallerTarget.error().message;
-    const auto resizedFrame = activeEngine().getOffscreenRenderer().render(*secondView, *smallerTarget);
+    const auto resizedFrame =
+        activeEngine().getOffscreenRenderer().beginFrame(*smallerTarget).and_then([&](auto&& frameScope) {
+            return frameScope.render(*secondView);
+        });
     ASSERT_TRUE(resizedFrame) << resizedFrame.error().message;
     const auto resizedReadback =
         activeEngine().getOffscreenRenderer().readPixels(*smallerTarget, resizedFrame->completion);
@@ -1117,7 +1154,9 @@ TEST_F(OffscreenRenderBackendSystem, AppliesRepeatMirroredRepeatAndClampToOutOfR
         ASSERT_TRUE(uploaded) << uploaded.error().message;
         const auto view = makeTexturedView(*mesh, *texture);
         ASSERT_TRUE(view) << view.error().message;
-        const auto frame = activeEngine().getOffscreenRenderer().render(*view, *target);
+        const auto frame = activeEngine().getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+            return frameScope.render(*view);
+        });
         ASSERT_TRUE(frame) << frame.error().message;
         const auto readback = activeEngine().getOffscreenRenderer().readPixels(*target, frame->completion);
         ASSERT_TRUE(readback) << readback.error().message;
@@ -1202,7 +1241,10 @@ TEST_F(OffscreenRenderBackendSystem, SelectsSuppliedMipsAndSamplesGeneratedSrgbM
     const auto filteredPresets = renderEveryFilteringPreset(activeEngine(), *generatedView, *generatedTarget);
     ASSERT_TRUE(filteredPresets) << filteredPresets.error().message;
     ASSERT_TRUE(activeEngine().setTextureFilteringPreset(panda::TextureFilteringPreset::Anisotropic8x));
-    const auto generatedFrame = activeEngine().getOffscreenRenderer().render(*generatedView, *generatedTarget);
+    const auto generatedFrame =
+        activeEngine().getOffscreenRenderer().beginFrame(*generatedTarget).and_then([&](auto&& frameScope) {
+            return frameScope.render(*generatedView);
+        });
     ASSERT_TRUE(generatedFrame) << generatedFrame.error().message;
     EXPECT_LE(generatedFrame->effectiveAnisotropy, 8.0F);
     EXPECT_GE(generatedFrame->effectiveAnisotropy, 1.0F);
@@ -1243,7 +1285,10 @@ TEST_F(OffscreenRenderBackendSystem, SelectsSuppliedMipsAndSamplesGeneratedSrgbM
     ASSERT_TRUE(suppliedUploadCompletion) << suppliedUploadCompletion.error().message;
     auto suppliedView = makeTexturedView(*mesh, *supplied);
     ASSERT_TRUE(suppliedView) << suppliedView.error().message;
-    const auto suppliedFrame = activeEngine().getOffscreenRenderer().render(*suppliedView, *suppliedTarget);
+    const auto suppliedFrame =
+        activeEngine().getOffscreenRenderer().beginFrame(*suppliedTarget).and_then([&](auto&& frameScope) {
+            return frameScope.render(*suppliedView);
+        });
     ASSERT_TRUE(suppliedFrame) << suppliedFrame.error().message;
     EXPECT_FLOAT_EQ(suppliedFrame->effectiveAnisotropy, 1.0F);
 
@@ -1331,7 +1376,9 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
         draw.material.metallic = metallic;
         draw.material.roughness = roughness;
         view.meshes = {std::move(draw)};
-        const auto frame = renderer.render(view, *target);
+        const auto frame = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        });
         if (!frame)
         {
             return std::unexpected {frame.error()};
@@ -1371,7 +1418,9 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
                                          .proceduralDraws = {}};
     incomplete.environment = panda::EnvironmentLighting {.diffuseIrradiance = environment->diffuseIrradiance,
                                                          .specularRadiance = environment->diffuseIrradiance};
-    const auto incompatible = renderer.render(incomplete, *target);
+    const auto incompatible = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(incomplete);
+    });
     ASSERT_FALSE(incompatible);
     EXPECT_EQ(incompatible.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -1390,16 +1439,22 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
                                                    .skybox = {},
                                                    .proceduralDraws = {}};
     unuploadedSkyboxView.skybox = *unuploaded;
-    const auto unuploadedSkyboxFrame = renderer.render(unuploadedSkyboxView, *target);
+    const auto unuploadedSkyboxFrame = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(unuploadedSkyboxView);
+    });
     ASSERT_FALSE(unuploadedSkyboxFrame);
     EXPECT_EQ(unuploadedSkyboxFrame.error().code, panda::ErrorCode::InvalidArgument);
     incomplete.environment->specularRadiance = *unuploaded;
-    const auto notUploaded = renderer.render(incomplete, *target);
+    const auto notUploaded = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(incomplete);
+    });
     ASSERT_FALSE(notUploaded);
     EXPECT_EQ(notUploaded.error().code, panda::ErrorCode::InvalidArgument);
 
     view.environment.reset();
-    const auto ambientFrame = renderer.render(view, *target);
+    const auto ambientFrame = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_TRUE(ambientFrame) << ambientFrame.error().message;
     const auto ambientPixels = renderer.readPixels(*target, ambientFrame->completion);
     ASSERT_TRUE(ambientPixels) << ambientPixels.error().message;
@@ -1421,7 +1476,9 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     ASSERT_TRUE(backgroundPixels) << backgroundPixels.error().message;
     EXPECT_NE(centerPixel(*combinedPixels), centerPixel(*backgroundPixels));
     const auto weakSkybox = std::weak_ptr {panda::detail::TextureResource::getResource(*skybox)};
-    const auto retainedFrame = renderer.render(view, *target);
+    const auto retainedFrame = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_TRUE(retainedFrame) << retainedFrame.error().message;
     view.environment.reset();
     view.skybox.reset();
@@ -1460,7 +1517,9 @@ TEST_F(OffscreenRenderBackendSystem, RendersSkyboxAndSolidBackgroundForEmptyView
                                    .proceduralDraws = {}};
     view.skybox = *skybox;
     const auto& renderer = activeEngine().getOffscreenRenderer();
-    const auto frame = renderer.render(view, *target);
+    const auto frame = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_TRUE(frame) << frame.error().message;
     EXPECT_EQ(frame->effectiveSampleCount, panda::SampleCount::One);
     const auto pixels = renderer.readPixels(*target, frame->completion);
@@ -1545,7 +1604,9 @@ TEST_F(OffscreenRenderBackendSystem, RejectsIncompatibleSkyboxTexture)
     ASSERT_TRUE(incompatible) << incompatible.error().message;
     auto view = panda::RenderView {};
     view.skybox = *incompatible;
-    const auto rejected = activeEngine().getOffscreenRenderer().render(view, *target);
+    const auto rejected = activeEngine().getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -1576,13 +1637,18 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
         GTEST_SKIP() << foreignTarget.error().message;
     }
     ASSERT_TRUE(foreignTarget) << foreignTarget.error().message;
-    const auto foreignRender = activeEngine().getOffscreenRenderer().render(panda::RenderView {}, *foreignTarget);
+    const auto foreignRender =
+        activeEngine().getOffscreenRenderer().beginFrame(*foreignTarget).and_then([&](auto&& frameScope) {
+            return frameScope.render(panda::RenderView {});
+        });
     ASSERT_FALSE(foreignRender);
     EXPECT_EQ(foreignRender.error().code, panda::ErrorCode::InvalidArgument);
     const auto foreignReadback = activeEngine().getOffscreenRenderer().readPixels(*foreignTarget, {});
     ASSERT_FALSE(foreignReadback);
     EXPECT_EQ(foreignReadback.error().code, panda::ErrorCode::InvalidArgument);
-    const auto foreignFrame = other->getOffscreenRenderer().render(panda::RenderView {}, *foreignTarget);
+    const auto foreignFrame = other->getOffscreenRenderer().beginFrame(*foreignTarget).and_then([&](auto&& frameScope) {
+        return frameScope.render(panda::RenderView {});
+    });
     ASSERT_TRUE(foreignFrame) << foreignFrame.error().message;
 
     auto target = activeEngine().getResourceManager().createOffscreenTarget({
@@ -1597,7 +1663,10 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
     EXPECT_EQ(unrenderedReadback.error().code, panda::ErrorCode::InvalidArgument);
     auto invalidView = panda::RenderView {};
     invalidView.camera.viewProjection = glm::mat4 {0.0F};
-    const auto invalidFrame = activeEngine().getOffscreenRenderer().render(invalidView, *target);
+    const auto invalidFrame =
+        activeEngine().getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+            return frameScope.render(invalidView);
+        });
     ASSERT_FALSE(invalidFrame);
     EXPECT_EQ(invalidFrame.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -1605,7 +1674,9 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
     auto copiedTarget = *target;
     auto assignedTarget = panda::OffscreenTarget {};
     assignedTarget = copiedTarget;
-    const auto frame = activeEngine().getOffscreenRenderer().render(panda::RenderView {}, *target);
+    const auto frame = activeEngine().getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(panda::RenderView {});
+    });
     ASSERT_TRUE(frame) << frame.error().message;
     const auto foreignCompletionReadback =
         activeEngine().getOffscreenRenderer().readPixels(*target, foreignFrame->completion);

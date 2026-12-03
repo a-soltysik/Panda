@@ -4,25 +4,69 @@ Order, dependencies and status: [plan](../PLAN.md).
 
 ## Scope
 
-Add optional ImGui/ImGuizmo panels, input capture and update-phase intents, including scene-owned material edits and
-application apply/reset hooks. Add a bounded set of transient debug visuals for scene cameras and lights: direction
-arrows, point markers with wire range spheres, spot cones and camera frusta. Show these in the scene tools and `scene_demo`;
-they do not create Scene entities or cast shadows. Scene editing uses `Panda::Scene`; preserve use of the existing
-window wrapper without the scene module.
+Make ImGui an opt-in Core feature controlled by `EngineOptions::enableImGui`.
+Window and offscreen output use one `RenderFrame` interface; an active frame exposes
+the Engine-owned ImGui context and finalizes its draw data when `render(view)` is
+called. Headless output supports the same UI rendering without platform input.
 
-Non-goal: No reflection system, automatic solver save, implicit buffer mutation or general-purpose shape-authoring
-framework.
+Keep camera navigation and spatial debug drawing as small `Panda::Tools` utilities
+that do not depend on Scene. Navigation reads ImGui input capture state and returns
+a new pose. Debug drawing accepts world-space lines, vectors, points, wire spheres
+and labels, with depth testing enabled by default. Lines, vectors and wire spheres
+share a `LineStyle` for color, positive world-space thickness and depth testing.
+Applications own Scene panels, collect edits during UI drawing and apply them
+before building a render view.
 
-Interface: Panda::Tools panels, input-capture result, update-phase intent sink and small debug-visualization helpers.
+The `examples/application` target is the interactive model viewer: browse imported
+objects by their parent links, inspect and edit scene objects, create
+point/spot/directional lights, move the active camera with configurable keyboard
+and mouse bindings, toggle light/active-camera gizmos, and add or clear visible debug
+markers. Light/camera gizmos start disabled; an empty marker list adds no marker
+geometry.
 
-Paths: `../../../include/core/panda`, `src/tools/`, `examples/tools/`, `tests/tools/` and directly affected
-documentation.
-Specifications: [Tools](../../design/contracts/scene.md#optional-tools-and-safe-edits), [physics authority](../../design/contracts/physics.md#scene-integration-and-stepping), [resource replacement](../../design/contracts/resources.md#mutation-and-replacement).
+Non-goal: No ImGuizmo dependency, reflection system, automatic solver save, implicit
+buffer mutation or general-purpose shape-authoring framework.
+
+Interface: opt-in Core ImGui frame access; scene-independent camera and debug
+utilities; application-owned update-phase editing.
+
+Paths: Core and `WindowSurface` ImGui integration, `src/tools/`,
+`examples/application/`, affected tests/mocks and directly affected documentation.
+Specifications: [ImGui and prototype utilities](../../design/contracts/scene.md#imgui-and-prototype-utilities), [physics authority](../../design/contracts/physics.md#scene-integration-and-stepping), [resource replacement](../../design/contracts/resources.md#mutation-and-replacement).
 
 ## Acceptance
 
-Input capture, failed keep-world edit, shared/clone material and reset rollback tests; camera/light visualizations match
-their world transforms and do not change Scene snapshots; optional-off consumer build.
+- The Core ImGui feature is opt-in and windowless Engines can render it to an offscreen target.
+- Frame callers use one `RenderFrame::render(view)` operation for window and offscreen output.
+- Camera and debug utilities build without `Panda::Scene`; camera navigation respects ImGui input capture.
+- Line, vector and wire-sphere styles accept a finite positive world-space thickness and keep the existing default appearance.
+- The application displays imported models as a hierarchy, allows editing mesh materials, and adds all supported light types.
+- Added debug markers are listed in the editor and rendered as world-space geometry after their mesh data is uploaded.
+- The application can independently toggle light gizmos and the active-camera frustum; both are off by default.
+- Spot gizmos use a circular base and two cone edges; point and spot range shapes are schematic and scaled to one quarter.
+- Scene edits remain application-owned and are applied before render-view creation.
+- Window unit mocks resolve the GLFW ImGui backend without linking the real window library.
 
-Learning: Demonstrate an edit that fails without changing the old scene or solver state, and inspect a point/spot light's
-position, range and direction visualization.
+Current verification:
+
+- Toolchains: Windows MSVC 19.51.36260.0; WSL Ubuntu GCC 16.0.1; CMake 4.4.2 and
+  ccache 4.13.6 on both platforms. `ccache` was enabled.
+- Windows: `msvc-quality` and `msvc-fast` configured and built all enabled targets.
+  `all_verify_interface_header_sets` and `panda_format_checks` passed.
+  `ctest --preset msvc-fast --output-on-failure` passed 829/829 tests; 5 skipped:
+  two output-device failure cases and three noncoherent-memory cases.
+- WSL Ubuntu: `gcc-quality` and `gcc-fast` configured and built all enabled targets.
+  `all_verify_interface_header_sets` and `panda_format_checks` passed.
+  `ctest --preset gcc-fast --output-on-failure` passed 829/829 tests; 8 skipped for
+  unavailable CUDA interop/handoff and noncoherent-memory capabilities.
+- `check_docs.py` checked 94 Markdown files and the task queue without structural
+  errors; `docs-checks` accepted 47 Mermaid diagrams in 102 files.
+- `gcc-docs` generated the public API reference without Doxygen errors.
+- The maintainer reviewed the running application through screenshots and feedback
+  on the hierarchy, debug markers and light gizmos, then explicitly accepted the
+  final `LineStyle` and 32-segment spheres. A final automated recapture was
+  unavailable because the Windows Computer Use helper's native pipe could not
+  connect.
+
+Learning: Trace a UI edit from `RenderFrame` through an `EditorActions` value to the
+Scene update, and explain why the same ImGui frame can render headlessly.

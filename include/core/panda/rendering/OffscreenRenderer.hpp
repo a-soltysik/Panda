@@ -8,6 +8,7 @@
 #include <optional>
 #include <panda/base/Error.hpp>             // IWYU pragma: export
 #include <panda/rendering/FrameResult.hpp>  // IWYU pragma: export
+#include <panda/rendering/RenderFrame.hpp>  // IWYU pragma: export
 #include <panda/rendering/RenderView.hpp>   // IWYU pragma: export
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/resources/OffscreenTarget.hpp>   // IWYU pragma: export
@@ -56,12 +57,8 @@ public:
     /// @return Supported counts for the RGBA8 sRGB target format, or an error.
     [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>;
 
-    /// @brief Renders one application-supplied view without presenting a frame.
-    /// @param view Transient render data whose resources are retained through GPU completion.
-    /// @param target Single-sample RGBA8 sRGB target created by this Engine.
-    /// @return A Rendered result with completion for the submitted GPU work, or a validation/backend error.
-    /// The target and view resources are retained through GPU completion.
-    [[nodiscard]] auto render(const RenderView& view, const OffscreenTarget& target) const -> Result<FrameResult>;
+    /// @brief Begins an offscreen output frame and optional ImGui frame for the target extent.
+    [[nodiscard]] auto beginFrame(const OffscreenTarget& target) const -> Result<RenderFrame>;
 
     /// @brief Copies a rendered target into tightly packed top-to-bottom RGBA bytes and waits for the copy.
     /// @param target Target whose latest completed render is copied; it must belong to this Engine.
@@ -73,6 +70,7 @@ public:
 
 private:
     friend class Engine;
+    friend class RenderFrame;
 
     struct Dependencies final
     {
@@ -84,6 +82,11 @@ private:
     };
 
     explicit OffscreenRenderer(Dependencies dependencies) noexcept;
+    [[nodiscard]] auto getImGuiContext() const noexcept -> ImGuiContext*;
+    [[nodiscard]] auto finishImGuiFrame() const -> Result<void>;
+    void discardImGuiFrame() const noexcept;
+    void discardImGuiDrawData() const noexcept;
+    [[nodiscard]] auto renderFrame(const RenderView& view, const OffscreenTarget& target) const -> Result<FrameResult>;
     [[nodiscard]] auto renderWithUploads(const RenderView& view,
                                          const OffscreenTarget& target,
                                          std::optional<std::size_t>& submittedPerformanceSlot) const

@@ -229,6 +229,49 @@ auto SceneState::setSceneMaterial(const Entity& entity, MaterialId materialId) -
     return {};
 }
 
+auto SceneState::findAvailableMaterialId() const -> Result<MaterialId>
+{
+    auto candidate = _nextMaterialId.getValue();
+    while (_materials.contains(candidate))
+    {
+        if (candidate == std::numeric_limits<std::uint64_t>::max())
+        {
+            return std::unexpected {makeError(ErrorCode::ResourceExhausted, "Scene material ID space is exhausted")};
+        }
+        ++candidate;
+    }
+    return MaterialId {candidate};
+}
+
+auto SceneState::cloneMaterialForEntity(const Entity& entity) -> Result<MaterialId>
+{
+    auto index = resolve(entity);
+    if (!index)
+    {
+        return std::unexpected {index.error()};
+    }
+    auto& mesh = slotAt(*index).mesh;
+    if (!mesh)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene object has no mesh material to clone")};
+    }
+    const auto material = _materials.find(mesh->materialId.getValue());
+    if (material == _materials.end())
+    {
+        return std::unexpected {makeError(ErrorCode::BackendFailure, "Scene mesh refers to an unknown material")};
+    }
+    const auto materialId = findAvailableMaterialId();
+    if (!materialId)
+    {
+        return std::unexpected {materialId.error()};
+    }
+    _materials.emplace(materialId->getValue(), material->second);
+    mesh->materialId = *materialId;
+    _nextMaterialId = MaterialId {
+        materialId->getValue() == std::numeric_limits<std::uint64_t>::max() ? 1U : materialId->getValue() + 1U};
+    return *materialId;
+}
+
 auto SceneState::createEntity(const EntityDesc& description) -> Result<Entity>
 {
     auto validated = validateTransform(description.transform);

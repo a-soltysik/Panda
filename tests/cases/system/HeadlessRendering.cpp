@@ -61,12 +61,16 @@ TEST_F(HeadlessRendererSystem, RendersSixtyFiveDirectionalLightsWithinConfigured
     ASSERT_TRUE(view.has_value()) << view.error().message;
     view->lights.resize(65);
 
-    const auto frame = context.getOffscreenRenderer().render(*view, *target);
+    const auto frame = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(*view);
+    });
 
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
     rendering::verifyCompletion(context, frame->completion);
     view->lights.emplace_back();
-    const auto overBudget = context.getOffscreenRenderer().render(*view, *target);
+    const auto overBudget = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(*view);
+    });
     ASSERT_FALSE(overBudget.has_value());
     EXPECT_EQ(overBudget.error().code, panda::ErrorCode::ResourceExhausted);
 }
@@ -89,7 +93,9 @@ TEST_F(HeadlessRendererSystem, RendersValidPointAndSpotLights)
         .range = 8.0F,
         .shadow = panda::ShadowSettings {}
     });
-    auto frame = context.getOffscreenRenderer().render(view, *target);
+    auto frame = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
     rendering::verifyCompletion(context, frame->completion);
 
@@ -101,7 +107,9 @@ TEST_F(HeadlessRendererSystem, RendersValidPointAndSpotLights)
         .outerConeAngleRadians = 0.4F,
         .shadow = panda::ShadowSettings {}
     });
-    frame = context.getOffscreenRenderer().render(view, *target);
+    frame = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
     rendering::verifyCompletion(context, frame->completion);
 }
@@ -153,13 +161,17 @@ TEST_F(HeadlessRendererSystem, RendersUnlitMeshWithZeroLightBudget)
     draw.material.model = panda::MaterialModel::Unlit;
     view.meshes.push_back(draw);
 
-    const auto frame = context.getOffscreenRenderer().render(view, *target);
+    const auto frame = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
 
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
     rendering::verifyCompletion(context, frame->completion);
     view.meshes.front().material.model = panda::MaterialModel::Lit;
     view.lights.emplace_back();
-    const auto overBudget = context.getOffscreenRenderer().render(view, *target);
+    const auto overBudget = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(overBudget.has_value());
     EXPECT_EQ(overBudget.error().code, panda::ErrorCode::ResourceExhausted);
 }
@@ -218,7 +230,9 @@ TEST_F(HeadlessRendererSystem, RetainsTextureAfterApplicationReleasesItUntilFram
         draw.material.normalTexture = *texture;
         view.meshes.push_back(draw);
 
-        const auto frame = context.getOffscreenRenderer().render(view, *target);
+        const auto frame = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        });
         ASSERT_TRUE(frame.has_value()) << frame.error().message;
         texture->reset();
         view.meshes.clear();
@@ -270,7 +284,9 @@ TEST_F(HeadlessRendererSystem, RendersNormalMapsAndFallsBackWithoutUvOrTangents)
     noTangentDraw.material.normalTexture = meshes->normalMap;
     view->meshes.push_back(noTangentDraw);
 
-    const auto frame = context.getOffscreenRenderer().render(*view, *target);
+    const auto frame = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(*view);
+    });
 
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
     EXPECT_EQ(frame->status, panda::FrameResult::Status::Rendered);
@@ -339,7 +355,10 @@ TEST_F(HeadlessRendererSystem, RendersBlendedAndMaskedAlphaFaceModesAndReflected
         missingUvDraw.material.model = panda::MaterialModel::Unlit;
         missingUvDraw.material.baseColorTexture = meshes->baseColorMap;
         missingUvView.meshes.push_back(missingUvDraw);
-        const auto missingUvResult = context.getOffscreenRenderer().render(missingUvView, *target);
+        const auto missingUvResult =
+            context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+                return frameScope.render(missingUvView);
+            });
         ASSERT_FALSE(missingUvResult.has_value());
         EXPECT_EQ(missingUvResult.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -371,7 +390,10 @@ TEST_F(HeadlessRendererSystem, RendersBlendedAndMaskedAlphaFaceModesAndReflected
         missingUvMrDraw.mesh = *uvlessLitMesh;
         missingUvMrDraw.material.metallicRoughnessTexture = meshes->metallicRoughnessMap;
         missingUvMrView.meshes.push_back(missingUvMrDraw);
-        const auto missingUvMrResult = context.getOffscreenRenderer().render(missingUvMrView, *target);
+        const auto missingUvMrResult =
+            context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+                return frameScope.render(missingUvMrView);
+            });
         ASSERT_FALSE(missingUvMrResult.has_value());
         EXPECT_EQ(missingUvMrResult.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -386,7 +408,9 @@ TEST_F(HeadlessRendererSystem, RendersBlendedAndMaskedAlphaFaceModesAndReflected
         unlitMrDraw.material.model = panda::MaterialModel::Unlit;
         unlitMrDraw.material.metallicRoughnessTexture = meshes->metallicRoughnessMap;
         unlitMrView.meshes.push_back(unlitMrDraw);
-        const auto unlitMrResult = context.getOffscreenRenderer().render(unlitMrView, *target);
+        const auto unlitMrResult = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+            return frameScope.render(unlitMrView);
+        });
         ASSERT_FALSE(unlitMrResult.has_value());
         EXPECT_EQ(unlitMrResult.error().code, panda::ErrorCode::InvalidArgument);
         rendering::expectInvalidOcclusionMap(context,
@@ -414,7 +438,10 @@ TEST_F(HeadlessRendererSystem, RendersBlendedAndMaskedAlphaFaceModesAndReflected
         linearBaseColorDraw.mesh = meshes->cube;
         linearBaseColorDraw.material.baseColorTexture = *linearMap;
         linearMapView.meshes.push_back(linearBaseColorDraw);
-        const auto linearMapResult = context.getOffscreenRenderer().render(linearMapView, *target);
+        const auto linearMapResult =
+            context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+                return frameScope.render(linearMapView);
+            });
         ASSERT_FALSE(linearMapResult.has_value());
         EXPECT_EQ(linearMapResult.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -434,7 +461,9 @@ TEST_F(HeadlessRendererSystem, RendersBlendedAndMaskedAlphaFaceModesAndReflected
         srgbMrDraw.mesh = meshes->cube;
         srgbMrDraw.material.metallicRoughnessTexture = *srgbMetallicRoughnessMap;
         srgbMrView.meshes.push_back(srgbMrDraw);
-        const auto srgbMrResult = context.getOffscreenRenderer().render(srgbMrView, *target);
+        const auto srgbMrResult = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+            return frameScope.render(srgbMrView);
+        });
         ASSERT_FALSE(srgbMrResult.has_value());
         EXPECT_EQ(srgbMrResult.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -455,7 +484,10 @@ TEST_F(HeadlessRendererSystem, RendersBlendedAndMaskedAlphaFaceModesAndReflected
         unuploadedBaseColorDraw.mesh = meshes->cube;
         unuploadedBaseColorDraw.material.baseColorTexture = *unuploadedMap;
         unuploadedMapView.meshes.push_back(unuploadedBaseColorDraw);
-        const auto unuploadedMapResult = context.getOffscreenRenderer().render(unuploadedMapView, *target);
+        const auto unuploadedMapResult =
+            context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+                return frameScope.render(unuploadedMapView);
+            });
         ASSERT_FALSE(unuploadedMapResult.has_value());
         EXPECT_EQ(unuploadedMapResult.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -476,7 +508,10 @@ TEST_F(HeadlessRendererSystem, RendersBlendedAndMaskedAlphaFaceModesAndReflected
         unuploadedMrDraw.mesh = meshes->cube;
         unuploadedMrDraw.material.metallicRoughnessTexture = *unuploadedMrMap;
         unuploadedMrView.meshes.push_back(unuploadedMrDraw);
-        const auto unuploadedMrResult = context.getOffscreenRenderer().render(unuploadedMrView, *target);
+        const auto unuploadedMrResult =
+            context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+                return frameScope.render(unuploadedMrView);
+            });
         ASSERT_FALSE(unuploadedMrResult.has_value());
         EXPECT_EQ(unuploadedMrResult.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -489,10 +524,15 @@ TEST_F(HeadlessRendererSystem, RendersBlendedAndMaskedAlphaFaceModesAndReflected
         auto negativeEmissiveDraw = panda::MeshDraw {.mesh = meshes->cube, .shaderResources = {}};
         negativeEmissiveDraw.material.emissive = {-1.0F, 0.0F, 0.0F};
         negativeEmissiveView.meshes.push_back(negativeEmissiveDraw);
-        const auto negativeEmissiveResult = context.getOffscreenRenderer().render(negativeEmissiveView, *target);
+        const auto negativeEmissiveResult =
+            context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+                return frameScope.render(negativeEmissiveView);
+            });
         ASSERT_FALSE(negativeEmissiveResult.has_value());
         EXPECT_EQ(negativeEmissiveResult.error().code, panda::ErrorCode::InvalidArgument);
-        const auto frame = context.getOffscreenRenderer().render(*view, *target);
+        const auto frame = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+            return frameScope.render(*view);
+        });
         ASSERT_TRUE(frame.has_value()) << frame.error().message;
         EXPECT_EQ(frame->status, panda::FrameResult::Status::Rendered);
         EXPECT_TRUE(frame->effectiveSampleCount == panda::SampleCount::One ||

@@ -11,6 +11,7 @@ forwarding and helper calculations.
 | [UC Select a compatible Vulkan device](select-vulkan-device.md)                                | Required capabilities, work and present queues, and window-surface support                                          |
 | [UC Create and release a native window](create-window.md)                                      | Optional Panda::Tools/GLFW wrapper; applications may provide their own `WindowSurface`                              |
 | [UC Run a window event loop](run-window-event-loop.md)                                         | Process input and close requests; poll while active and wait while presentation is suspended                        |
+| [UC Use the interactive model viewer](application-model-viewer.md)                              | Edit a Scene from opt-in ImGui panels, import models, add lights and draw transient debug markers                   |
 | [UC Prepare a render view from scene objects](render-scene-transforms.md)                      | Collect visible meshes, active camera, lights, scene environment and skybox into a renderer snapshot                |
 | [UC Create a buffer](create-buffer.md)                                                         | Worked example: positive sequence, ownership and binding-failure cleanup for an ordinary buffer                     |
 | [UC Save and load a scene document](save-load-scene-document.md)                               | Export editable state and asset references, prepare runtime assets and reconstruct a new Scene                      |

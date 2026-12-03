@@ -185,10 +185,14 @@ void verifyRuntimeMsaa(const panda::Engine& context)
     ASSERT_TRUE(target) << target.error().message;
 
     verifySampleCountSwitches(*windowCounts, *view, [&](const panda::RenderView& input) {
-        return renderer.render(input);
+        return renderer.beginFrame().and_then([&](auto&& frameScope) {
+            return frameScope.render(input);
+        });
     });
     verifySampleCountSwitches(*offscreenCounts, *view, [&](const panda::RenderView& input) {
-        return offscreenRenderer.render(input, *target);
+        return offscreenRenderer.beginFrame(*target).and_then([&](auto&& frameScope) {
+            return frameScope.render(input);
+        });
     });
     verifyCaptureSampleCount(context, *view, *target);
 }
@@ -214,7 +218,9 @@ TEST(WindowRenderingSystem, CreatesValidatedSurfaceAndDevice)
     EXPECT_TRUE(context->getFeatures().windowRenderingEnabled);
     EXPECT_TRUE(context->getFeatures().validationEnabled);
     const auto* const windowRendererBeforeMove = &windowRenderer(*context);
-    const auto beforeMove = windowRenderer(*context).render(panda::RenderView {});
+    const auto beforeMove = windowRenderer(*context).beginFrame().and_then([&](auto&& frameScope) {
+        return frameScope.render(panda::RenderView {});
+    });
     ASSERT_TRUE(beforeMove);
     auto movedEngine = std::move(*context);
     EXPECT_EQ(&windowRenderer(movedEngine), windowRendererBeforeMove);
@@ -224,14 +230,18 @@ TEST(WindowRenderingSystem, CreatesValidatedSurfaceAndDevice)
     for (auto index = 0; index < 3; ++index)
     {
         ASSERT_TRUE(window->processInput().has_value());
-        const auto frame = windowRenderer(movedEngine).render(panda::RenderView {});
+        const auto frame = windowRenderer(movedEngine).beginFrame().and_then([&](auto&& frameScope) {
+            return frameScope.render(panda::RenderView {});
+        });
         ASSERT_TRUE(frame.has_value()) << frame.error().message;
         EXPECT_EQ(frame->status, panda::FrameResult::Status::Rendered);
         rendering::verifyCompletion(movedEngine, frame->completion);
     }
     ASSERT_TRUE(window->setSize({240, 180}).has_value());
     ASSERT_TRUE(window->processInput().has_value());
-    const auto resized = windowRenderer(movedEngine).render(panda::RenderView {});
+    const auto resized = windowRenderer(movedEngine).beginFrame().and_then([&](auto&& frameScope) {
+        return frameScope.render(panda::RenderView {});
+    });
     ASSERT_TRUE(resized.has_value()) << resized.error().message;
     EXPECT_EQ(resized->status, panda::FrameResult::Status::Rendered);
     EXPECT_TRUE(resized->completion.isValid());
@@ -247,14 +257,18 @@ TEST(WindowRenderingSystem, CreatesValidatedSurfaceAndDevice)
     const auto invalidViewCapture = windowRenderer(movedEngine).renderWithCapture(invalidCaptureView, *captureTarget);
     ASSERT_FALSE(invalidViewCapture);
     EXPECT_EQ(invalidViewCapture.error().code, panda::ErrorCode::InvalidArgument);
-    const auto invalidWindowFrame = windowRenderer(movedEngine).render(invalidCaptureView);
+    const auto invalidWindowFrame = windowRenderer(movedEngine).beginFrame().and_then([&](auto&& frameScope) {
+        return frameScope.render(invalidCaptureView);
+    });
     ASSERT_FALSE(invalidWindowFrame);
     EXPECT_EQ(invalidWindowFrame.error().code, panda::ErrorCode::InvalidArgument);
 
     // Native iconification is asynchronous and may be ignored by a window manager.
     // The surface reports the same zero framebuffer state deterministically.
     surface.setSuspended(true);
-    const auto suspended = windowRenderer(movedEngine).render(panda::RenderView {});
+    const auto suspended = windowRenderer(movedEngine).beginFrame().and_then([&](auto&& frameScope) {
+        return frameScope.render(panda::RenderView {});
+    });
     ASSERT_TRUE(suspended.has_value());
     EXPECT_EQ(suspended->status, panda::FrameResult::Status::Suspended);
     EXPECT_FALSE(suspended->completion.isValid());
@@ -264,7 +278,9 @@ TEST(WindowRenderingSystem, CreatesValidatedSurfaceAndDevice)
     EXPECT_FALSE(suspendedCapture->completion.isValid());
 
     surface.setSuspended(false);
-    const auto restored = windowRenderer(movedEngine).render(panda::RenderView {});
+    const auto restored = windowRenderer(movedEngine).beginFrame().and_then([&](auto&& frameScope) {
+        return frameScope.render(panda::RenderView {});
+    });
     ASSERT_TRUE(restored.has_value()) << restored.error().message;
     EXPECT_EQ(restored->status, panda::FrameResult::Status::Rendered);
     EXPECT_TRUE(restored->completion.isValid());
@@ -300,24 +316,32 @@ TEST(WindowRenderingSystem, ChangesPresentationModeWithSubmittedFrames)
         }
 
         const auto view = panda::RenderView {};
-        const auto initial = renderer.render(view);
+        const auto initial = renderer.beginFrame().and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        });
         ASSERT_TRUE(initial) << initial.error().message;
         ASSERT_TRUE(initial->completion.isValid());
         ASSERT_TRUE(renderer.setPresentationMode(*alternate));
         EXPECT_EQ(renderer.getEffectivePresentationMode(), Mode::Fifo);
         const auto target = rendering::createTestTarget(*context);
         ASSERT_TRUE(target) << target.error().message;
-        const auto offscreen = context->getOffscreenRenderer().render(view, *target);
+        const auto offscreen = context->getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        });
         ASSERT_TRUE(offscreen) << offscreen.error().message;
         EXPECT_EQ(offscreen->status, panda::FrameResult::Status::Rendered);
         EXPECT_EQ(renderer.getEffectivePresentationMode(), Mode::Fifo);
 
-        const auto switched = renderer.render(view);
+        const auto switched = renderer.beginFrame().and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        });
         ASSERT_TRUE(switched) << switched.error().message;
         ASSERT_TRUE(switched->completion.isValid());
         EXPECT_EQ(renderer.getEffectivePresentationMode(), *alternate);
         ASSERT_TRUE(renderer.setPresentationMode(Mode::Fifo));
-        const auto restored = renderer.render(view);
+        const auto restored = renderer.beginFrame().and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        });
         ASSERT_TRUE(restored) << restored.error().message;
         EXPECT_EQ(renderer.getEffectivePresentationMode(), Mode::Fifo);
         rendering::verifyCompletion(*context, restored->completion);
@@ -415,7 +439,10 @@ TEST(WindowRenderingSystem, CapturesPresentedViewIntoOffscreenTarget)
     ASSERT_TRUE(pixels.has_value()) << pixels.error().message;
     EXPECT_EQ(pixels->extent, rendering::renderExtent);
     ASSERT_EQ(pixels->rgba.size(), static_cast<std::size_t>(rendering::renderExtent.x) * rendering::renderExtent.y * 4);
-    const auto offscreenFrame = context.getOffscreenRenderer().render(view, *offscreenTarget);
+    const auto offscreenFrame =
+        context.getOffscreenRenderer().beginFrame(*offscreenTarget).and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        });
     ASSERT_TRUE(offscreenFrame.has_value()) << offscreenFrame.error().message;
     const auto offscreenPixels =
         context.getOffscreenRenderer().readPixels(*offscreenTarget, offscreenFrame->completion);

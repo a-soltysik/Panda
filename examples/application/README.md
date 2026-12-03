@@ -41,4 +41,30 @@ beneath the current directory. Keep the model and its companion files beneath
 the scene directory when saving or moving a scene. `--load` restores the saved
 objects and materials; this application reapplies its studio HDRI when rendering.
 
+## In-app viewer
+
+The **Scene** panel shows imported objects as an expandable hierarchy. Select an
+object to edit its transform, visibility, camera or light; mesh objects also show
+their material controls in **Inspector**. Shared materials stay shared until you
+choose **Make unique for this object**. **Application settings** stages the ambient
+fill value and applies or resets it explicitly.
+
+Move the active camera with W/A/S/D, E/Q and hold the right mouse button to look.
+Use **Camera controls** to change speed and sensitivity, invert vertical look or
+bind different keys and a mouse button.
+
+The **Models** panel imports another model from a path relative to the application's
+working directory. **Lights** creates point, spot and directional lights at the
+chosen position. The **Debug visuals** panel adds world-space points, wire spheres,
+vectors and 3D labels, and lists the markers already created. They remain visible
+until **Clear markers** is used or the application closes. The **Show light gizmos**
+and **Show active camera frustum** checkboxes independently toggle those scene
+visuals; both start off.
+Point-light spheres and spot cones use one quarter of their actual range for a
+compact schematic display.
+
+`--save` writes the initial scene before opening the viewer. Edits and debug markers
+created in the UI are not saved automatically; debug markers, camera bindings and
+gizmo toggles are application state rather than Scene data.
+
 See [UC Save and load a scene document](../../docs/use-cases/save-load-scene-document.md).

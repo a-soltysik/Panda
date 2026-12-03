@@ -52,7 +52,9 @@ void expectInvalidLight(const panda::Engine& context, const panda::OffscreenTarg
 {
     auto view = panda::RenderView {};
     view.lights.push_back(light);
-    const auto result = context.getOffscreenRenderer().render(view, target);
+    const auto result = context.getOffscreenRenderer().beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -180,7 +182,9 @@ void expectInvalidEmissiveMap(const panda::Engine& context,
     draw.material.emissiveTexture = texture;
     draw.material.emissive = {1.0F, 1.0F, 1.0F};
     view.meshes.push_back(draw);
-    const auto result = context.getOffscreenRenderer().render(view, target);
+    const auto result = context.getOffscreenRenderer().beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -202,7 +206,9 @@ void expectInvalidNormalMap(const panda::Engine& context,
     draw.material.model = model;
     draw.material.normalTexture = texture;
     view.meshes.push_back(draw);
-    const auto result = context.getOffscreenRenderer().render(view, target);
+    const auto result = context.getOffscreenRenderer().beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -224,7 +230,9 @@ void expectInvalidOcclusionMap(const panda::Engine& context,
     draw.material.model = model;
     draw.material.occlusionTexture = texture;
     view.meshes.push_back(draw);
-    const auto result = context.getOffscreenRenderer().render(view, target);
+    const auto result = context.getOffscreenRenderer().beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
 }

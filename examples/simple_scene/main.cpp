@@ -298,9 +298,23 @@ auto createSceneMeshes(const panda::Engine& context) -> SceneMeshes
     return meshes;
 }
 
-void run(const panda::tools::Window& window, const panda::Engine& context, const SceneMeshes& meshes)
+void updateCamera(panda::RenderView& view, glm::uvec2 extent)
 {
     static constexpr auto cameraPosition = glm::vec3 {3.0F, 2.5F, 4.0F};
+    view.camera = panda::expect(panda::createPerspectiveCamera({
+                                    .position = cameraPosition,
+                                    .target = {},
+                                    .up = {0, 1, 0},
+                                    .verticalFieldOfViewRadians = glm::radians(50.0F),
+                                    .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
+                                    .nearPlane = 0.1F,
+                                    .farPlane = 100.0F
+    }),
+                                "Create the camera");
+}
+
+void run(const panda::tools::Window& window, const panda::Engine& context, const SceneMeshes& meshes)
+{
     const auto& renderer = context.getWindowRenderer();
     auto view = makeRenderView(meshes);
     while (!window.shouldClose())
@@ -311,17 +325,11 @@ void run(const panda::tools::Window& window, const panda::Engine& context, const
             panda::expect(panda::tools::Window::waitForInput(), "Wait while framebuffer is suspended");
             continue;
         }
-        view.camera = panda::expect(panda::createPerspectiveCamera({
-                                        .position = cameraPosition,
-                                        .target = {},
-                                        .up = {0, 1, 0},
-                                        .verticalFieldOfViewRadians = glm::radians(50.0F),
-                                        .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
-                                        .nearPlane = 0.1F,
-                                        .farPlane = 100.0F
+        updateCamera(view, extent);
+        const auto frame = panda::expect(renderer.beginFrame().and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
         }),
-                                    "Create the camera");
-        const auto frame = panda::expect(renderer.render(view), "Render the scene");
+                                         "Render the scene");
         // A resize can suspend rendering after the extent check above.
         panda::expect(frame.status == panda::FrameResult::Status::Suspended ? panda::tools::Window::waitForInput()
                                                                             : window.processInput(),

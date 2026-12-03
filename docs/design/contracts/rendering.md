@@ -16,10 +16,13 @@ shader array. Any practical budget or device limit is explicit and validated.
 The intended path uses HDR intermediate lighting, tone mapping, and SDR output. Depth follows the
 accepted [camera contract](scene.md#transforms-and-camera-conventions). The exact formats, tone-mapping operator and
 presentation/color-space handling are specified in the first-version renderer contract below.
-For v1, built-in Lit materials support opt-in [image-based lighting](../../development/tasks/environment-lighting.md)
-from an application-supplied environment. It replaces the simple ambient term with diffuse environment lighting
-and adds roughness-dependent reflections. Direct lights apply with or without an environment. Dynamic shadow maps
-attenuate direct lights only; environment lighting has no local shadowing, except for a material's occlusion map.
+Built-in Lit materials support opt-in [image-based lighting](../../development/tasks/environment-lighting.md)
+from an application-supplied environment. Its intensity is independent of fallback ambient fill and scales diffuse
+and specular environment lighting without changing direct lights or the separately selected skybox. Direct shadow
+maps attenuate direct lights. Dynamic screen-space ambient occlusion estimates local visibility in indirect
+environment lighting, while roughness-aware specular occlusion reduces reflections in occluded regions. These are
+screen-space approximations, not full visibility for every environment direction; full environment-map shadows are
+outside this renderer contract. See the [environment lighting quality task](../../development/tasks/environment-lighting-quality.md).
 
 A view can independently select a linear HDR cubemap as its skybox. Sample it
 using the camera orientation and ignore camera translation. Draw it behind
@@ -48,13 +51,19 @@ is explicit and follows that completion rather than making ordinary rendering wa
 extent, channel order and color-space contract for image consumers and pixel tests. Image-file encoding and a general
 render graph are outside this capability.
 
-`ResourceManager::createOffscreenTarget()` creates an RGBA8 sRGB target. Applications pass a target to each
-`OffscreenRenderer::render()` call and may read the latest completed output as tightly packed, top-to-bottom RGBA bytes;
-RGB is sRGB encoded and alpha is linear UNORM. `OffscreenTargetDesc::extent` and
+`ResourceManager::createOffscreenTarget()` creates an RGBA8 sRGB target. Applications
+pass a target to `OffscreenRenderer::beginFrame()` and render its view through the
+returned `RenderFrame`; they may read the latest completed output as tightly packed,
+top-to-bottom RGBA bytes. RGB is sRGB encoded and alpha is linear UNORM. `OffscreenTargetDesc::extent` and
 `ImageReadback::extent` are `glm::uvec2` pixel values with x as width and y as
 height. `WindowRenderer::renderWithCapture()` renders the HDR scene once, then
 records format-correct SDR output to both the target and swapchain image before
 presenting.
+
+Window and offscreen rendering share `RenderFrame::render(view)`. `beginFrame()`
+starts the optional Engine-owned ImGui frame, and `render(view)` finalizes its draw
+data before submitting the scene. The application draws and applies UI edits between
+those calls; an unfinished frame discards its pending UI data when destroyed.
 
 ## Built-in materials
 
@@ -68,10 +77,13 @@ Lambert diffuse as `(1-F) * (1-metallic) * baseColor * irradiance / pi`. The
 specular map stores radiance prefiltered for roughness from its sharp mip 0 to
 its rough final mip; the shader samples the reflected view direction at
 `roughness * (mipLevels - 1)`. Panda validates the map types, formats, mip counts,
-ownership and upload state. This v1 specular evaluation uses Schlick Fresnel without
-a preintegrated BRDF lookup. The specular mips must be prefiltered for roughness
+ownership and upload state. Specular IBL combines the prefiltered radiance with a
+preintegrated BRDF lookup. The specular mips must be prefiltered for roughness
 across the environment; ordinary size-reduction mips are not an equivalent reflection
-filter. A cubemap created with `TextureMipPolicy::GenerateSpecularEnvironment`
+filter. Environment strength scales diffuse and specular IBL independently of
+fallback ambient fill. Material and screen-space occlusion attenuate indirect
+environment lighting; specular occlusion also accounts for roughness. A cubemap
+created with `TextureMipPolicy::GenerateSpecularEnvironment`
 accepts six full mip-0 face writes through `UploadBatch::write(texture, bytes, region)`.
 After all faces arrive, Panda uses deterministic CPU GGX importance sampling and
 stages the full RGBA16F chain. `TextureDesc::specularEnvironmentSamplesPerTexel`

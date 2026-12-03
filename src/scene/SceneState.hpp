@@ -36,6 +36,7 @@ public:
     [[nodiscard]] auto getRegisteredMaterial(MaterialId materialId) const -> Result<Material>;
     [[nodiscard]] auto setRegisteredMaterial(MaterialId materialId, Material material) -> Result<void>;
     [[nodiscard]] auto setSceneMaterial(const Entity& entity, MaterialId materialId) -> Result<void>;
+    [[nodiscard]] auto cloneMaterialForEntity(const Entity& entity) -> Result<MaterialId>;
     [[nodiscard]] auto isAlive(const Entity& entity) const noexcept -> bool;
     [[nodiscard]] auto getObjectId(const Entity& entity) const -> Result<ObjectId>;
     [[nodiscard]] auto findEntity(ObjectId objectId) const -> std::optional<Entity>;
@@ -90,6 +91,7 @@ private:
                                     const EntityDesc& description,
                                     const std::pair<Transform, glm::mat4>& validatedTransform) -> Result<Entity>;
     [[nodiscard]] auto allocateSlot() -> std::size_t;
+    [[nodiscard]] auto findAvailableMaterialId() const -> Result<MaterialId>;
     [[nodiscard]] auto resolve(const Entity& entity) const -> Result<std::size_t>;
     [[nodiscard]] auto slotAt(std::size_t index) -> Slot&;
     [[nodiscard]] auto slotAt(std::size_t index) const -> const Slot&;

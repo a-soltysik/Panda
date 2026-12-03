@@ -185,7 +185,8 @@ protected:
         {
             return std::unexpected {initialized.error()};
         }
-        return panda::core::vulkan::WindowPresentation::create({.physicalDevice = vk::PhysicalDevice {},
+        return panda::core::vulkan::WindowPresentation::create({.instance = vk::Instance {},
+                                                                .physicalDevice = vk::PhysicalDevice {},
                                                                 .device = getDevice(),
                                                                 .surface = vk::SurfaceKHR {},
                                                                 .window = window,
@@ -194,6 +195,7 @@ protected:
                                                                 .maintenance = maintenance,
                                                                 .submissions = submissions,
                                                                 .textureFilteringPreset = nullptr,
+                                                                .guiOverlay = nullptr,
                                                                 .maxLights = panda::EngineOptions::defaultMaxLights});
     }
 

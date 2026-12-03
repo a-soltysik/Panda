@@ -415,7 +415,10 @@ void drawLoop(const SceneDemoState& demo)
         animateWave(demo.scene, demo.animatedObjects.objects, elapsed);
         const auto aspect = static_cast<float>(extent.x) / static_cast<float>(extent.y);
         auto view = panda::expect(demo.scene.createRenderView(aspect), "Prepare scene");
-        const auto frame = panda::expect(renderer.render(view), "Render scene");
+        const auto frame = panda::expect(renderer.beginFrame().and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        }),
+                                         "Render scene");
         panda::expect(frame.status == panda::FrameResult::Status::Suspended ? panda::tools::Window::waitForInput()
                                                                             : demo.window.processInput(),
                       "Process input");

@@ -114,7 +114,10 @@ void renderFrame(const panda::OffscreenRenderer& renderer,
                  const panda::RenderView& view,
                  const std::filesystem::path& path)
 {
-    const auto frame = panda::expect(renderer.render(view, target), "Render both cubes");
+    const auto frame = panda::expect(renderer.beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    }),
+                                     "Render both cubes");
     const auto image = panda::expect(renderer.readPixels(target, frame.completion), "Read the rendered image");
     panda::expect(panda::tools::image::writePng(image, path), "Write the rendered frame");
 }

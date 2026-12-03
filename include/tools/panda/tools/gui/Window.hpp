@@ -87,6 +87,10 @@ public:
     /// @brief Non-owning identity valid for this window's lifetime; may be reused later.
     [[nodiscard]] auto getId() const -> Id;
 
+    [[nodiscard]] auto initializeImGuiPlatform(ImGuiContext& context) const -> Result<void> override;
+    [[nodiscard]] auto beginImGuiPlatformFrame(ImGuiContext& context) const -> Result<void> override;
+    void shutdownImGuiPlatform(ImGuiContext& context) const noexcept override;
+
     /// @brief Polls events for every GLFW window; callbacks run before return.
     /// @return Success or a GLFW event-processing error.
     [[nodiscard]] auto processInput() const -> Result<void>;
@@ -102,6 +106,7 @@ private:
 
     GLFWwindow* _window {nullptr};
     std::shared_ptr<GlfwSession> _session;
+    mutable bool _imguiPlatformInitialized {false};
 };
 
 }

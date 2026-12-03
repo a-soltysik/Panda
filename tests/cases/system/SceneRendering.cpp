@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <glm/ext/matrix_float3x3.hpp>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/matrix.hpp>
 #include <limits>
 #include <optional>
@@ -18,6 +20,8 @@
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/Scene.hpp>
 #include <panda/scene/SceneSnapshot.hpp>
+#include <panda/submission/SubmissionManager.hpp>
+#include <panda/tools/debug/Draw.hpp>
 #include <test/application_shader/ShaderResources.hpp>
 #include <utility>
 #include <variant>
@@ -786,6 +790,57 @@ TEST_F(SceneRenderingSystem, StartsEmptyAndRendersExplicitlyCreatedCameraAndLigh
     EXPECT_FLOAT_EQ(std::get<panda::DirectionalLight>(editedLightView->lights.front()).intensity, 1.5F);
 }
 
+TEST_F(SceneRenderingSystem, ClonesAndAssignsMaterialsAtomically)
+{
+    auto mesh = activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    ASSERT_TRUE(mesh);
+    auto scene = panda::scene::Scene {};
+    auto material = panda::Material {};
+    material.roughness = 0.25F;
+    const auto sharedMaterial = scene.registerMaterial(material);
+    ASSERT_TRUE(sharedMaterial);
+    const auto first = scene.createEntity();
+    const auto second = scene.createEntity();
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(second);
+    ASSERT_TRUE(scene.setMesh(*first, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *sharedMaterial}));
+    ASSERT_TRUE(scene.setMesh(*second, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *sharedMaterial}));
+    const auto clone = scene.cloneMaterialForEntity(*first);
+    ASSERT_TRUE(clone);
+    EXPECT_NE(*clone, *sharedMaterial);
+    const auto snapshot = scene.getSnapshot();
+    EXPECT_EQ(snapshot.objects.at(0).mesh->materialId, *clone);
+    EXPECT_EQ(snapshot.objects.at(1).mesh->materialId, *sharedMaterial);
+    EXPECT_FLOAT_EQ(scene.getRegisteredMaterial(*clone)->roughness, material.roughness);
+    const auto objectWithoutMesh = scene.createEntity();
+    ASSERT_TRUE(objectWithoutMesh);
+    const auto materialsBeforeFailure = scene.getSnapshot().materials.size();
+    EXPECT_FALSE(scene.cloneMaterialForEntity(*objectWithoutMesh));
+    EXPECT_EQ(scene.getSnapshot().materials.size(), materialsBeforeFailure);
+}
+
+TEST_F(SceneRenderingSystem, RejectsInvalidLineThicknessForLineBasedDebugShapes)
+{
+    auto view = panda::RenderView {};
+    view.camera.viewProjection = glm::mat4 {1.0F};
+    const auto style = panda::tools::debug::LineStyle {.thicknessMeters = 0.0F};
+    auto line = panda::tools::debug::Draw {};
+    auto vector = panda::tools::debug::Draw {};
+    auto sphere = panda::tools::debug::Draw {};
+    line.line({}, {1.0F, 0.0F, 0.0F}, style);
+    vector.vector({}, {1.0F, 0.0F, 0.0F}, style);
+    sphere.wireSphere({}, 1.0F, style);
+    const auto drawings = std::array {&line, &vector, &sphere};
+    for (const auto* drawing : drawings)
+    {
+        const auto appended =
+            drawing->appendTo(activeEngine().getResourceManager(), activeEngine().getSubmissionManager(), view);
+        ASSERT_FALSE(appended);
+        EXPECT_EQ(appended.error().code, panda::ErrorCode::InvalidArgument);
+        EXPECT_TRUE(view.meshes.empty());
+    }
+}
+
 TEST(ScenePublicApi, ExercisesObjectIdentityAndOrthographicCameraApi)
 {
     auto created = panda::Engine::create({.applicationName = "Panda scene API", .enableValidation = false});
@@ -845,7 +900,10 @@ TEST_F(SceneRenderingSystem, RejectsMeshesFromAnotherEngineBeforeSubmission)
     const auto view = scene.createRenderView(1.0F);
     ASSERT_TRUE(view);
     ASSERT_TRUE(renderTarget.isValid());
-    const auto rendered = activeEngine().getOffscreenRenderer().render(*view, renderTarget);
+    const auto rendered =
+        activeEngine().getOffscreenRenderer().beginFrame(renderTarget).and_then([&](auto&& frameScope) {
+            return frameScope.render(*view);
+        });
     ASSERT_FALSE(rendered);
     EXPECT_EQ(rendered.error().code, panda::ErrorCode::InvalidArgument);
     ASSERT_TRUE(scene.setVisible(*object, false));
@@ -876,7 +934,10 @@ TEST_F(SceneRenderingSystem, RejectsTexturesFromAnotherEngineBeforeSubmission)
     view->meshes.front().material.baseColorTexture = *texture;
 
     ASSERT_TRUE(renderTarget.isValid());
-    const auto rendered = activeEngine().getOffscreenRenderer().render(*view, renderTarget);
+    const auto rendered =
+        activeEngine().getOffscreenRenderer().beginFrame(renderTarget).and_then([&](auto&& frameScope) {
+            return frameScope.render(*view);
+        });
     ASSERT_FALSE(rendered);
     EXPECT_EQ(rendered.error().code, panda::ErrorCode::InvalidArgument);
 }

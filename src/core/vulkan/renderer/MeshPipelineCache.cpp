@@ -57,6 +57,8 @@ constexpr auto depthStencil = vk::PipelineDepthStencilStateCreateInfo {
     .depthTestEnable = vk::True, .depthWriteEnable = vk::True, .depthCompareOp = vk::CompareOp::eLess};
 constexpr auto blendDepthStencil = vk::PipelineDepthStencilStateCreateInfo {
     .depthTestEnable = vk::True, .depthWriteEnable = vk::False, .depthCompareOp = vk::CompareOp::eLess};
+constexpr auto noDepthStencil = vk::PipelineDepthStencilStateCreateInfo {
+    .depthTestEnable = vk::False, .depthWriteEnable = vk::False, .depthCompareOp = vk::CompareOp::eAlways};
 constexpr auto opaqueBlendAttachment = vk::PipelineColorBlendAttachmentState {
     .blendEnable = vk::False,
     .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB |
@@ -78,6 +80,19 @@ constexpr auto alphaBlend =
 constexpr auto noColorBlend = vk::PipelineColorBlendStateCreateInfo {};
 constexpr auto dynamic = vk::PipelineDynamicStateCreateInfo {
     .dynamicStateCount = static_cast<std::uint32_t>(dynamicStates.size()), .pDynamicStates = dynamicStates.data()};
+
+auto meshDepthStencilState(bool depthTest, AlphaMode alphaMode) -> vk::PipelineDepthStencilStateCreateInfo
+{
+    if (!depthTest)
+    {
+        return noDepthStencil;
+    }
+    if (alphaMode == AlphaMode::Blend)
+    {
+        return blendDepthStencil;
+    }
+    return depthStencil;
+}
 
 auto findVertexAttribute(const Mesh& mesh, VertexAttributeSemantic semantic) -> const VertexAttribute*
 {
@@ -782,7 +797,6 @@ auto MeshPipelineCache::makeMeshPipelineKey(const MeshDraw& draw, bool hasEnviro
 {
     const auto program = draw.material.shaderProgram.snapshot();
     const auto lit = draw.material.model == MaterialModel::Lit;
-    const auto* position = findVertexAttribute(draw.mesh, VertexAttributeSemantic::Position);
     const auto* normal = lit || program ? findVertexAttribute(draw.mesh, VertexAttributeSemantic::Normal) : nullptr;
     const auto* color = findVertexAttribute(draw.mesh, VertexAttributeSemantic::Color);
     const auto hasUv = hasVertexAttribute(draw.mesh, VertexAttributeSemantic::TexCoord0);
@@ -798,13 +812,14 @@ auto MeshPipelineCache::makeMeshPipelineKey(const MeshDraw& draw, bool hasEnviro
             .hasNormalMap = hasNormalMap,
             .instanced = !program && !draw.instances.empty(),
             .vertexStride = draw.mesh.getVertexStride(),
-            .positionOffset = vertexAttributeOffset(position),
+            .positionOffset = vertexAttributeOffset(findVertexAttribute(draw.mesh, VertexAttributeSemantic::Position)),
             .normalOffset = vertexAttributeOffset(normal),
             .texCoordOffset = vertexAttributeOffset(texCoord),
             .tangentOffset = vertexAttributeOffset(tangent),
             .colorOffset = vertexAttributeOffset(color),
             .renderFace = draw.material.renderFace,
             .alphaMode = draw.material.alphaMode,
+            .depthTest = draw.depthTest,
             .mirrored = isMeshDrawMirrored(draw),
             .hasEnvironment = !program && lit && hasEnvironment,
             .customProgramRevision = program ? program->revision : 0,
@@ -1196,7 +1211,7 @@ auto MeshPipelineCache::createMeshPipeline(const MeshPipelineKey& key,
                                .rendering = rendering,
                                .multisampling = multisampling,
                                .rasterization = makeRasterizationState(key.renderFace, key.mirrored),
-                               .depthStencil = key.alphaMode == AlphaMode::Blend ? blendDepthStencil : depthStencil,
+                               .depthStencil = meshDepthStencilState(key.depthTest, key.alphaMode),
                                .colorBlend = key.alphaMode == AlphaMode::Blend ? alphaBlend : opaqueBlend,
                                .vertexInput = vertexInput,
                                .layout = key.customProgram && _applicationBindings != nullptr

@@ -448,12 +448,18 @@ pool is reset and makes the results available without an additional GPU wait. Th
 defines the public sample shape and initial measurement boundary.
 
 An explicit `OffscreenTarget` is retained by the execution slot until the render
-completes. `OffscreenRenderer::render()` returns `FrameResult::Status::Rendered`
-without presentation. `readPixels()` accepts only a completion point covering that
+completes. `OffscreenRenderer::beginFrame(target)` creates a `RenderFrame`; its
+`render(view)` returns `FrameResult::Status::Rendered` without presentation.
+`readPixels()` accepts only a completion point covering that
 target's latest render, submits an image-to-buffer copy and waits for the copy before
 returning host pixels. `WindowRenderer::renderWithCapture()` renders the scene once
 into HDR, then writes format-correct SDR results to the target and acquired
 swapchain image before presentation.
+
+When `EngineOptions::enableImGui` is selected, either renderer's `beginFrame()` also
+starts the Engine-owned ImGui frame. `RenderFrame::render(view)` finalizes its draw
+data before scene submission. Destroying the frame without rendering discards the
+pending UI frame and draw data.
 
 For a normal frame: reclaim completed work, wait/poll the selected slot, acquire an
 image, prepare and submit rendering, then present. Do not submit frame work after an

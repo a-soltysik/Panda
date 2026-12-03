@@ -1,5 +1,6 @@
 // clang-format off
 #include "VulkanHpp.hpp" // IWYU pragma: keep
+#include <vulkan/vulkan.hpp>
 // clang-format on
 
 #include <chrono>
@@ -58,7 +59,47 @@ auto OffscreenRenderer::getSupportedSampleCounts() const -> Result<std::vector<S
     return _rendering.getSupportedSampleCounts();
 }
 
-auto OffscreenRenderer::render(const RenderView& view, const OffscreenTarget& target) const -> Result<FrameResult>
+auto OffscreenRenderer::beginFrame(const OffscreenTarget& target) const -> Result<RenderFrame>
+{
+    const auto& targetResource = detail::OffscreenTargetResource::getResource(target);
+    if (!targetResource || !targetResource->belongsTo(_pool))
+    {
+        return std::unexpected {
+            makeError(ErrorCode::InvalidArgument, "Offscreen target does not belong to this Engine")};
+    }
+    auto* const context = getImGuiContext();
+    if (context != nullptr)
+    {
+        const auto extent = target.getExtent();
+        if (const auto begun = _rendering.beginImGuiFrame(vk::Extent2D {.width = extent.x, .height = extent.y}); !begun)
+        {
+            return std::unexpected {begun.error()};
+        }
+    }
+    return RenderFrame {this, target, context, context != nullptr};
+}
+
+auto OffscreenRenderer::getImGuiContext() const noexcept -> ImGuiContext*
+{
+    return _rendering.getImGuiContext();
+}
+
+auto OffscreenRenderer::finishImGuiFrame() const -> Result<void>
+{
+    return _rendering.finishImGuiFrame();
+}
+
+void OffscreenRenderer::discardImGuiFrame() const noexcept
+{
+    _rendering.discardImGuiFrame();
+}
+
+void OffscreenRenderer::discardImGuiDrawData() const noexcept
+{
+    _rendering.discardImGuiDrawData();
+}
+
+auto OffscreenRenderer::renderFrame(const RenderView& view, const OffscreenTarget& target) const -> Result<FrameResult>
 {
     const auto frameStart = startCpuFrameTimer(_performance);
     auto submittedPerformanceSlot = std::optional<std::size_t> {};

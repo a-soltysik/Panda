@@ -5,8 +5,9 @@
 An application opts into frame sampling when it creates a `Engine`, then reads
 paired timings from that Engine's borrowed `PerformanceManager`. This flow starts
 with a live Engine and ends when the application peeks at or removes ready samples.
-The submitted-frame path is either `WindowRenderer::render(view)` or
-`OffscreenRenderer::render(view, target)`. Timing markers cover the background clear
+The submitted-frame path is either `WindowRenderer::beginFrame()` followed by
+`RenderFrame::render(view)`, or `OffscreenRenderer::beginFrame(target)` followed
+by the same `RenderFrame::render(view)`. Timing markers cover the background clear
 and any mesh draws in the submitted view.
 
 **Panda** owns timestamp queries, their association with submitted frames and
@@ -31,8 +32,7 @@ borrowed reference must not outlive Engine.
    true. `hasGpuTimestampQueries` separately reports support on the selected
    graphics queue.
 2. **Submit a marked frame.** The application calls
-   `WindowRenderer::render(view)` or `OffscreenRenderer::render(view, target)`.
-   In the frame command buffer,
+   `beginFrame()` and then calls `RenderFrame::render(view)`. In the frame command buffer,
    `FrameExecution` records two `vkCmdWriteTimestamp2` queries at the
    `eColorAttachmentOutput` stage: the start immediately before view rendering and
    the end immediately after it. For an empty view this brackets the background clear;
@@ -42,7 +42,7 @@ borrowed reference must not outlive Engine.
    `FrameExecution` then associates that slot's query pool with the committed
    `CompletionPoint` through the performance manager, which assigns a frame index.
 3. **Pair the CPU duration.** After the rendering call returns,
-   `WindowRenderer` or `OffscreenRenderer` records the elapsed wall duration for
+   the owning renderer records the elapsed wall duration for
    the submitted slot and returns the frame result.
    The duration covers the whole Panda call, including CPU waits and, for the
    windowed path, presentation. It excludes application work outside the call and
@@ -68,6 +68,7 @@ sequenceDiagram
     participant A as Application
     participant W as WindowRenderer
     participant R as OffscreenRenderer
+    participant RF as RenderFrame
     participant F as OffscreenRenderBackend
     participant P as WindowPresentation
     participant E as FrameExecution
@@ -82,8 +83,10 @@ sequenceDiagram
         M -->> A: Borrowed manager
     end
     alt Windowed Engine
-        A ->> W: Step 2 - render(view)
-        W ->> P: Step 2 - render the view
+        A ->> W: Step 2 - beginFrame()
+        W -->> A: RenderFrame
+        A ->> RF: Step 2 - render(view)
+        RF ->> P: Step 2 - render the view
         P ->> E: Step 2 - record view content
         E ->> M: Step 2 - record start and end GPU timestamp markers
         M ->> V: Record vkCmdWriteTimestamp2 at color-attachment output stage
@@ -92,13 +95,16 @@ sequenceDiagram
         Q -->> P: Committed completion point
         P ->> E: Commit windowed slot after successful submit
         E ->> M: Associate queries with completion point and frame index
-        P -->> W: Frame result or post-submit presentation error
+        P -->> RF: Frame result or post-submit presentation error
         opt Submission was committed
             W ->> M: Step 3 - record CPU frame duration
         end
-        W -->> A: Step 3 - return frame result or error
+        RF -->> A: Step 3 - return frame result or error
     else Headless or windowed offscreen rendering
-        A ->> R: Step 2 - render(view, target)
+        A ->> R: Step 2 - beginFrame(target)
+        R -->> A: RenderFrame
+        A ->> RF: Step 2 - render(view)
+        RF ->> R: Dispatch view and target
         R ->> F: Initialize lazily and render view
         F ->> E: Step 2 - record view content
         E ->> M: Step 2 - record start and end GPU timestamp markers
@@ -108,11 +114,11 @@ sequenceDiagram
         Q -->> F: Committed completion point
         F ->> E: Commit offscreen slot after successful submit
         E ->> M: Associate queries with completion point and frame index
-        F -->> R: Frame result
+        F -->> RF: Frame result
         opt Submission was committed
             R ->> M: Step 3 - record CPU frame duration
         end
-        R -->> A: Step 3 - return frame result or error
+        RF -->> A: Step 3 - return frame result or error
     end
     A ->> M: Step 4 - peek or take ready samples
     M ->> Q: Step 4 - poll each submitted completion point

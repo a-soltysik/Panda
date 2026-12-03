@@ -12,8 +12,8 @@ macro(panda_add_dependency name version)
     set(CMAKE_MESSAGE_LOG_LEVEL "${panda_dependency_log_level}")
 endmacro()
 
-if (PANDA_BUILD_TOOLS)
-    # GLFW 3.4 is only needed by the optional window implementation.
+if (PANDA_BUILD_WINDOW)
+    # GLFW 3.4 implements the optional Panda::Window component; Panda::Tools is platform-neutral.
     panda_add_dependency(glfw 3.4
             GIT_TAG 3.4
             GITHUB_REPOSITORY glfw/glfw
@@ -26,8 +26,43 @@ if (PANDA_BUILD_TOOLS)
             "GLFW_INSTALL OFF"
     )
     panda_enable_sanitizers(glfw)
+endif()
 
-endif ()
+if(PANDA_BUILD_ENGINE)
+    panda_add_dependency(imgui 1.93.1
+            GIT_TAG v1.93.1
+            GITHUB_REPOSITORY ocornut/imgui
+            DOWNLOAD_ONLY YES)
+
+    add_library(panda_imgui_core STATIC
+            "${imgui_SOURCE_DIR}/imgui.cpp"
+            "${imgui_SOURCE_DIR}/imgui_draw.cpp"
+            "${imgui_SOURCE_DIR}/imgui_tables.cpp"
+            "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
+            "${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp")
+    set_target_properties(panda_imgui_core PROPERTIES
+            CXX_STANDARD 17
+            CXX_STANDARD_REQUIRED ON
+            CXX_EXTENSIONS OFF
+            FOLDER "Panda/Dependencies")
+    target_include_directories(panda_imgui_core SYSTEM PUBLIC "${imgui_SOURCE_DIR}")
+    target_link_libraries(panda_imgui_core PUBLIC Vulkan::Vulkan)
+
+endif()
+
+if(PANDA_BUILD_WINDOW)
+    add_library(panda_imgui_glfw STATIC "${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp")
+    set_target_properties(panda_imgui_glfw PROPERTIES
+            CXX_STANDARD 17
+            CXX_STANDARD_REQUIRED ON
+            CXX_EXTENSIONS OFF
+            FOLDER "Panda/Dependencies")
+    target_include_directories(panda_imgui_glfw SYSTEM PUBLIC "${imgui_SOURCE_DIR}")
+    target_compile_definitions(panda_imgui_glfw PRIVATE GLFW_INCLUDE_NONE)
+    target_link_libraries(panda_imgui_glfw PUBLIC panda_imgui_core PRIVATE
+            "$<$<NOT:$<IN_LIST:glfw,$<TARGET_PROPERTY:PANDA_TEST_REPLACEMENTS>>>:glfw>")
+    add_library(Panda::WindowGuiBackend ALIAS panda_imgui_glfw)
+endif()
 
 if (PANDA_BUILD_TOOLS OR PANDA_BUILD_IMPORT)
     # stb 1.18 supplies the private image codec used by Tools and Import.

@@ -1,5 +1,16 @@
 #define GLFW_INCLUDE_NONE
+#ifdef _WIN32
+#    ifndef NOMINMAX
+#        define NOMINMAX
+#    endif
+#    ifndef GLFW_EXPOSE_NATIVE_WIN32
+#        define GLFW_EXPOSE_NATIVE_WIN32
+#    endif
+#endif
 #include <GLFW/glfw3.h>
+#ifdef _WIN32
+#    include <GLFW/glfw3native.h>
+#endif
 #include <vulkan/vulkan_core.h>
 
 #include <cstdint>
@@ -86,6 +97,133 @@ auto glfwGetWindowAttrib(GLFWwindow* window, int attribute) -> int
 {
     return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetWindowAttrib(window, attribute);
 }
+
+void glfwGetMonitorContentScale(GLFWmonitor* monitor, float* xscale, float* yscale)
+{
+    panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetMonitorContentScale(monitor, xscale, yscale);
+}
+
+auto glfwSetMonitorCallback(GLFWmonitorfun callback) -> GLFWmonitorfun
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetMonitorCallback(callback);
+}
+
+void glfwGetWindowContentScale(GLFWwindow* window, float* xscale, float* yscale)
+{
+    panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetWindowContentScale(window, xscale, yscale);
+}
+
+auto glfwSetWindowFocusCallback(GLFWwindow* window, GLFWwindowfocusfun callback) -> GLFWwindowfocusfun
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetWindowFocusCallback(window, callback);
+}
+
+auto glfwGetInputMode(GLFWwindow* window, int mode) -> int
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetInputMode(window, mode);
+}
+
+void glfwSetInputMode(GLFWwindow* window, int mode, int value)
+{
+    panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetInputMode(window, mode, value);
+}
+
+auto glfwGetKeyName(int key, int scancode) -> const char*
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetKeyName(key, scancode);
+}
+
+auto glfwGetKey(GLFWwindow* window, int key) -> int
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetKey(window, key);
+}
+
+void glfwGetCursorPos(GLFWwindow* window, double* xpos, double* ypos)
+{
+    panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetCursorPos(window, xpos, ypos);
+}
+
+void glfwSetCursorPos(GLFWwindow* window, double xpos, double ypos)
+{
+    panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetCursorPos(window, xpos, ypos);
+}
+
+auto glfwCreateStandardCursor(int shape) -> GLFWcursor*
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwCreateStandardCursor(shape);
+}
+
+void glfwDestroyCursor(GLFWcursor* cursor)
+{
+    panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwDestroyCursor(cursor);
+}
+
+void glfwSetCursor(GLFWwindow* window, GLFWcursor* cursor)
+{
+    panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetCursor(window, cursor);
+}
+
+auto glfwSetKeyCallback(GLFWwindow* window, GLFWkeyfun callback) -> GLFWkeyfun
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetKeyCallback(window, callback);
+}
+
+auto glfwSetCharCallback(GLFWwindow* window, GLFWcharfun callback) -> GLFWcharfun
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetCharCallback(window, callback);
+}
+
+auto glfwSetMouseButtonCallback(GLFWwindow* window, GLFWmousebuttonfun callback) -> GLFWmousebuttonfun
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetMouseButtonCallback(window, callback);
+}
+
+auto glfwSetCursorPosCallback(GLFWwindow* window, GLFWcursorposfun callback) -> GLFWcursorposfun
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetCursorPosCallback(window, callback);
+}
+
+auto glfwSetCursorEnterCallback(GLFWwindow* window, GLFWcursorenterfun callback) -> GLFWcursorenterfun
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetCursorEnterCallback(window, callback);
+}
+
+auto glfwSetScrollCallback(GLFWwindow* window, GLFWscrollfun callback) -> GLFWscrollfun
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetScrollCallback(window, callback);
+}
+
+auto glfwGetGamepadState(int jid, GLFWgamepadstate* state) -> int
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetGamepadState(jid, state);
+}
+
+auto glfwGetPlatform() -> int
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetPlatform();
+}
+
+void glfwSetClipboardString(GLFWwindow* window, const char* string)
+{
+    panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwSetClipboardString(window, string);
+}
+
+auto glfwGetClipboardString(GLFWwindow* window) -> const char*
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetClipboardString(window);
+}
+
+auto glfwGetTime() -> double
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetTime();
+}
+
+#ifdef _WIN32
+auto glfwGetWin32Window(GLFWwindow* window) -> decltype(::glfwGetWin32Window(window))
+{
+    return panda::test::ScopedMock<panda::test::GlfwMock>::getActiveMock().glfwGetWin32Window(window);
+}
+#endif
 
 void glfwPollEvents()
 {

@@ -223,6 +223,8 @@ struct MeshDraw
     std::vector<MeshInstance> instances {MeshInstance {}};
     /// Optional replacement for the material's entire application binding snapshot for this draw.
     std::optional<ShaderResources> shaderResources;
+    /// Tests fragments against the scene depth buffer. Disabled draws do not write depth.
+    bool depthTest {true};
 };
 
 /// @brief One custom draw generated from vertex and instance IDs.

@@ -1208,7 +1208,9 @@ TEST_F(EngineLifecycleTest, BorrowedServicesRemainStableAcrossEngineMoves)
     buffer->reset();
     const auto batch = services->submissionManager->createUploadBatch();
     ASSERT_TRUE(batch);
-    EXPECT_FALSE(services->offscreenRenderer->render({}, {}));
+    EXPECT_FALSE(services->offscreenRenderer->beginFrame({}).and_then([](auto&& frameScope) {
+        return frameScope.render(panda::RenderView {});
+    }));
     const auto latest = services->performanceManager->getLatestSample();
     ASSERT_TRUE(latest);
     EXPECT_FALSE(*latest);

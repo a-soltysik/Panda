@@ -28,6 +28,8 @@
 #include "SubmissionQueue.hpp"
 #include "external/ExternalBufferInterop.hpp"
 #include "performance/PerformanceManagerImpl.hpp"
+#include "presentation/FrameExecution.hpp"
+#include "presentation/GuiOverlay.hpp"
 #include "presentation/OffscreenRenderBackend.hpp"
 #include "presentation/WindowPresentation.hpp"
 #include "renderer/FrameBindings.hpp"
@@ -241,6 +243,28 @@ auto initializeDevice(EngineCreateInfo& resources, const WindowSurface* surface,
     return initializeSelectedDevice(resources, surface, *selected, options);
 }
 
+auto initializeGuiOverlay(EngineCreateInfo& resources, const SelectedDevice& selected, const EngineOptions& options)
+    -> Result<void>
+{
+    if (!options.enableImGui)
+    {
+        return {};
+    }
+    auto overlay = presentation::GuiOverlay::create(
+        {.instance = *resources.device->instance.instance,
+         .physicalDevice = *resources.device->physicalDevice,
+         .device = resources.device->device,
+         .queueFamily = selected.queueFamily,
+         .colorFormat = vk::Format::eR8G8B8A8Srgb,
+         .imageCount = static_cast<std::uint32_t>(presentation::FrameExecution::slotCount)});
+    if (!overlay)
+    {
+        return std::unexpected {overlay.error()};
+    }
+    resources.guiOverlay = std::move(*overlay);
+    return {};
+}
+
 auto initializeSelectedDevice(EngineCreateInfo& resources,
                               const WindowSurface* surface,
                               const SelectedDevice& selected,
@@ -248,6 +272,10 @@ auto initializeSelectedDevice(EngineCreateInfo& resources,
 {
     if (const auto initialized = initializePerformance(resources, selected, options.enableFramePerformanceSampling);
         !initialized)
+    {
+        return std::unexpected {initialized.error()};
+    }
+    if (const auto initialized = initializeGuiOverlay(resources, selected, options); !initialized)
     {
         return std::unexpected {initialized.error()};
     }
@@ -259,6 +287,7 @@ auto initializeSelectedDevice(EngineCreateInfo& resources,
                                                         .pool = *resources.memoryPool,
                                                         .performance = resources.performance.get(),
                                                         .textureFilteringPreset = resources.textureFilteringPreset,
+                                                        .guiOverlay = resources.guiOverlay,
                                                         .maxLights = resources.maxLights});
     if (surface != nullptr)
     {
@@ -278,6 +307,7 @@ void populateEngineDiagnostics(EngineCreateInfo& resources,
     resources.device->info = selected.info;
     resources.features = EngineFeatures {
         .windowRenderingEnabled = resources.windowPresentation != nullptr,
+        .imguiEnabled = options.enableImGui,
         .validationEnabled = options.enableValidation,
         .performance = {.hasGpuTimestampQueries = selected.timestampValidBits != 0,
                         .isGpuTimestampSamplingEnabled = resources.performance != nullptr},
@@ -351,7 +381,8 @@ auto initializePresentation(EngineCreateInfo& resources,
 {
     const auto& instanceResources = resources.device->instance;
     const auto contextSurface = instanceResources.surface ? **instanceResources.surface : vk::SurfaceKHR {};
-    auto presentation = WindowPresentation::create({.physicalDevice = selected.physicalDevice,
+    auto presentation = WindowPresentation::create({.instance = *resources.device->instance.instance,
+                                                    .physicalDevice = selected.physicalDevice,
                                                     .device = resources.device->device,
                                                     .surface = contextSurface,
                                                     .window = surface,
@@ -362,6 +393,7 @@ auto initializePresentation(EngineCreateInfo& resources,
                                                     .pool = resources.memoryPool.get(),
                                                     .performance = resources.performance.get(),
                                                     .textureFilteringPreset = resources.textureFilteringPreset,
+                                                    .guiOverlay = resources.guiOverlay,
                                                     .presentationMode = options.presentationMode,
                                                     .maxLights = resources.maxLights});
     if (!presentation)

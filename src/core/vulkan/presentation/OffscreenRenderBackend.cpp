@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "presentation/FrameExecution.hpp"
+#include "presentation/GuiOverlay.hpp"
 #include "renderer/RenderAttachments.hpp"
 #include "resources/BufferResource.hpp"
 #include "resources/OffscreenTargetResource.hpp"
@@ -233,6 +234,7 @@ OffscreenRenderBackend::OffscreenRenderBackend(const OffscreenRenderBackendCreat
       _pool {info.pool},
       _performance {info.performance},
       _textureFilteringPreset {info.textureFilteringPreset},
+      _guiOverlay {info.guiOverlay},
       _maxLights {info.maxLights}
 {
 }
@@ -267,6 +269,60 @@ auto OffscreenRenderBackend::getSupportedSampleCounts() const -> Result<std::vec
     return renderer::RenderAttachments::getSupportedSampleCounts(_physicalDevice, renderer::hdrColorFormat);
 }
 
+auto OffscreenRenderBackend::getImGuiContext() const noexcept -> ImGuiContext*
+{
+    return _guiOverlay ? _guiOverlay->getContext() : nullptr;
+}
+
+auto OffscreenRenderBackend::beginImGuiFrame(vk::Extent2D extent) -> Result<void>
+{
+    if (!_guiOverlay)
+    {
+        return std::unexpected {makeError(ErrorCode::Unsupported, "ImGui was not enabled for this Engine")};
+    }
+    if (_imguiFrameActive)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "An ImGui frame is already active")};
+    }
+    if (const auto begun = _guiOverlay->beginFrame(extent); !begun)
+    {
+        return begun;
+    }
+    _imguiFrameActive = true;
+    return {};
+}
+
+auto OffscreenRenderBackend::finishImGuiFrame() -> Result<void>
+{
+    if (!_guiOverlay || !_imguiFrameActive)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "No ImGui frame is active")};
+    }
+    auto result = _guiOverlay->finishFrame();
+    if (result)
+    {
+        _imguiFrameActive = false;
+    }
+    return result;
+}
+
+void OffscreenRenderBackend::discardImGuiFrame() noexcept
+{
+    if (_guiOverlay)
+    {
+        _guiOverlay->discardFrame();
+    }
+    _imguiFrameActive = false;
+}
+
+void OffscreenRenderBackend::discardImGuiDrawData() noexcept
+{
+    if (_guiOverlay)
+    {
+        _guiOverlay->discardDrawData();
+    }
+}
+
 auto OffscreenRenderBackend::recordFrame(std::size_t slotIndex,
                                          const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
                                          const FrameRequest& request) -> std::expected<void, Error>
@@ -289,13 +345,35 @@ auto OffscreenRenderBackend::recordFrame(std::size_t slotIndex,
                                     .colorFormat = request.windowOutput->format};
     }
     return _execution->recordContent(slotIndex, output, request.view, windowOutput ? &*windowOutput : nullptr)
-        .and_then([&] {
-            if (request.windowOutput != nullptr)
-            {
-                transitionCaptureImageToPresent(command, *request.windowOutput);
-            }
-            return _execution->endCommands(slotIndex);
+        .and_then([&]() {
+            return finishFrameRecording(slotIndex, command, target, request);
         });
+}
+
+auto OffscreenRenderBackend::finishFrameRecording(
+    std::size_t slotIndex,
+    vk::CommandBuffer command,
+    const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
+    const FrameRequest& request) -> Result<void>
+{
+    if (_guiOverlay && request.windowOutput == nullptr)
+    {
+        const auto guiTarget =
+            GuiOverlayRenderTarget {.image = target->getImage(),
+                                    .imageView = target->getImageView(),
+                                    .extent = target->getExtent(),
+                                    .colorFormat = target->getFormat(),
+                                    .imageCount = static_cast<std::uint32_t>(FrameExecution::slotCount)};
+        if (const auto recorded = _guiOverlay->record(command, guiTarget); !recorded)
+        {
+            return recorded;
+        }
+    }
+    if (request.windowOutput != nullptr)
+    {
+        transitionCaptureImageToPresent(command, *request.windowOutput);
+    }
+    return _execution->endCommands(slotIndex);
 }
 
 auto OffscreenRenderBackend::render(const RenderView& view,

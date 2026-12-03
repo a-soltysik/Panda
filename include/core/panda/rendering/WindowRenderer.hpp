@@ -9,6 +9,7 @@
 #include <panda/EngineOptions.hpp>
 #include <panda/base/Error.hpp>             // IWYU pragma: export
 #include <panda/rendering/FrameResult.hpp>  // IWYU pragma: export
+#include <panda/rendering/RenderFrame.hpp>  // IWYU pragma: export
 #include <panda/rendering/RenderView.hpp>   // IWYU pragma: export
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/resources/OffscreenTarget.hpp>  // IWYU pragma: export
@@ -64,6 +65,9 @@ public:
     /// @brief Returns the current swapchain's mode, or no value while there is no swapchain.
     [[nodiscard]] auto getEffectivePresentationMode() const noexcept -> std::optional<EngineOptions::PresentationMode>;
 
+    /// @brief Begins a window output frame and optional ImGui frame.
+    [[nodiscard]] auto beginFrame() const -> Result<RenderFrame>;
+
     /// @brief Requests a mode for the next render call with a nonzero framebuffer.
     /// @param mode Presentation policy to validate against the current surface.
     /// @return Success if queued, Unsupported if unavailable, or a validation/backend error.
@@ -76,13 +80,6 @@ public:
     /// For a capture frame, use the offscreen renderer's query instead.
     [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>;
 
-    /// @brief Renders and presents one application-supplied view.
-    /// @param view Transient render data whose resources are retained through GPU completion.
-    /// @return Rendered when submission and presentation request succeed without
-    /// recreation; otherwise a non-rendered result or a validation/backend/window error.
-    /// A valid completion token means submitted work, not completed presentation.
-    [[nodiscard]] auto render(const RenderView& view) const -> Result<FrameResult>;
-
     /// @brief Renders a view once, presents it, and copies the same color output to a target.
     /// @param view Transient render data used for both presentation and capture.
     /// @param target Single-sample RGBA8 sRGB target created by this Engine; its extent may differ from the window.
@@ -93,6 +90,7 @@ public:
 
 private:
     friend class Engine;
+    friend class RenderFrame;
 
     struct Dependencies final
     {
@@ -105,6 +103,11 @@ private:
     };
 
     explicit WindowRenderer(Dependencies dependencies) noexcept;
+    [[nodiscard]] auto renderFrame(const RenderView& view) const -> Result<FrameResult>;
+    [[nodiscard]] auto getImGuiContext() const noexcept -> ImGuiContext*;
+    [[nodiscard]] auto finishImGuiFrame() const -> Result<void>;
+    void discardImGuiFrame() const noexcept;
+    void discardImGuiDrawData() const noexcept;
     [[nodiscard]] auto renderWithUploads(const RenderView& view,
                                          std::optional<std::size_t>& submittedPerformanceSlot) const
         -> Result<FrameResult>;

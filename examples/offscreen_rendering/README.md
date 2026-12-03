@@ -2,7 +2,8 @@
 
 `offscreen_rendering` creates a headless Engine with `Engine::create()`, uploads a cube,
 and renders four animated frames into one RGBA8 sRGB `OffscreenTarget`. Each frame
-uses `OffscreenRenderer::render()` followed by an explicit `readPixels()` call.
+uses `OffscreenRenderer::beginFrame(target)` and `RenderFrame::render(view)`,
+followed by an explicit `readPixels()` call.
 This demonstrates GPU rendering and readback without a display or window-system
 surface.
 
