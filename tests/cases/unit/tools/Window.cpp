@@ -2,6 +2,7 @@
 #include <GLFW/glfw3.h>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <imgui.h>
 #include <vulkan/vulkan_core.h>
 
 #include <array>
@@ -125,6 +126,25 @@ TEST_F(WindowTest, ValidatesRequestsBeforeCallingGlfw)
     EXPECT_FALSE(Window::create({std::numeric_limits<std::uint32_t>::max(), 80}, "test").has_value());
     EXPECT_FALSE(Window::create({80, std::numeric_limits<std::uint32_t>::max()}, "test").has_value());
     EXPECT_FALSE(Window::create(size, nullptr).has_value());
+}
+
+TEST_F(WindowTest, RejectsImGuiFramesBeforePlatformInitialization)
+{
+    expectInitialization();
+    expectCreation(getFirst());
+    expectDestruction(getFirst());
+    expectSessionRelease();
+    auto window = Window::create(size, "test");
+    ASSERT_TRUE(window);
+    auto* const context = ImGui::CreateContext();
+    ASSERT_NE(context, nullptr);
+
+    const auto frame = window->beginImGuiPlatformFrame(*context);
+    ASSERT_FALSE(frame);
+    EXPECT_EQ(frame.error().code, panda::ErrorCode::Unsupported);
+    window->shutdownImGuiPlatform(*context);
+
+    ImGui::DestroyContext(context);
 }
 
 TEST_F(WindowTest, InitializationFailureOwnsDiagnosticAndRestoresCallback)

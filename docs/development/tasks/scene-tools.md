@@ -51,14 +51,23 @@ Current verification:
 
 - Toolchains: Windows MSVC 19.51.36260.0; WSL Ubuntu GCC 16.0.1; CMake 4.4.2 and
   ccache 4.13.6 on both platforms. `ccache` was enabled.
-- Windows: `msvc-quality` and `msvc-fast` configured and built all enabled targets.
-  `all_verify_interface_header_sets` and `panda_format_checks` passed.
-  `ctest --preset msvc-fast --output-on-failure` passed 829/829 tests; 5 skipped:
-  two output-device failure cases and three noncoherent-memory cases.
-- WSL Ubuntu: `gcc-quality` and `gcc-fast` configured and built all enabled targets.
-  `all_verify_interface_header_sets` and `panda_format_checks` passed.
-  `ctest --preset gcc-fast --output-on-failure` passed 829/829 tests; 8 skipped for
-  unavailable CUDA interop/handoff and noncoherent-memory capabilities.
+- Windows: `msvc-quality`, header isolation, formatting, and
+  `clang-cuda-analysis-windows` passed. `msvc-fast` built all targets and full CTest
+  passed 837/837 tests; 5 skipped for output-device failure cases and noncoherent
+  memory.
+- WSL Ubuntu: `gcc-quality`, header isolation, formatting, and
+  `clang-cuda-analysis` passed. `gcc-fast` built all targets and full CTest passed
+  837/837 tests; 8 skipped for unavailable CUDA/interoperability capabilities and
+  noncoherent memory. The instrumented `gcc-coverage` build and `gcc-coverage-all`
+  passed 818/818 tests; 4 skipped for unavailable external-buffer handoff and
+  noncoherent memory.
+- The local `panda_coverage_report` target failed while gcovr 7.2 scanned the
+  `panda_window` object with GCC 16's gcov: gcov could not open generated report files
+  and gcovr could not resolve its working directory. A per-object fallback report,
+  including a separate trace for that Window object, measured 91.14% line coverage
+  across 824 changed production lines (73 uncovered and 152 with partial branches).
+  This local estimate is not the refreshed Codecov patch result; CI must report on
+  the updated commit.
 - `check_docs.py` checked 94 Markdown files and the task queue without structural
   errors; `docs-checks` accepted 47 Mermaid diagrams in 102 files.
 - `gcc-docs` generated the public API reference without Doxygen errors.

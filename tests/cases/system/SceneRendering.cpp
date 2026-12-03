@@ -812,6 +812,7 @@ TEST_F(SceneRenderingSystem, ClonesAndAssignsMaterialsAtomically)
     EXPECT_EQ(snapshot.objects.at(0).mesh->materialId, *clone);
     EXPECT_EQ(snapshot.objects.at(1).mesh->materialId, *sharedMaterial);
     EXPECT_FLOAT_EQ(scene.getRegisteredMaterial(*clone)->roughness, material.roughness);
+    EXPECT_FALSE(scene.cloneMaterialForEntity(panda::scene::Entity {}));
     const auto objectWithoutMesh = scene.createEntity();
     ASSERT_TRUE(objectWithoutMesh);
     const auto materialsBeforeFailure = scene.getSnapshot().materials.size();
@@ -839,6 +840,74 @@ TEST_F(SceneRenderingSystem, RejectsInvalidLineThicknessForLineBasedDebugShapes)
         EXPECT_EQ(appended.error().code, panda::ErrorCode::InvalidArgument);
         EXPECT_TRUE(view.meshes.empty());
     }
+}
+
+TEST_F(SceneRenderingSystem, RendersAllSpatialDebugShapesWithTheirDepthModes)
+{
+    auto view = panda::RenderView {};
+    view.camera.viewProjection = glm::mat4 {1.0F};
+    auto draw = panda::tools::debug::Draw {};
+    const auto visible = panda::tools::debug::LineStyle {
+        .color = {1.0F, 0.2F, 0.1F, 1.0F},
+        .thicknessMeters = 0.02F
+    };
+    const auto overlay = panda::tools::debug::LineStyle {
+        .color = {0.1F, 0.8F, 1.0F, 1.0F},
+        .thicknessMeters = 0.01F,
+        .depthTest = panda::tools::debug::DepthTest::Disabled
+    };
+    draw.line({-0.8F, 0.0F, 0.5F}, {0.8F, 0.0F, 0.5F}, visible);
+    draw.line({-0.8F, 0.6F, 0.5F}, {0.8F, 0.6F, 0.5F}, overlay);
+    draw.line({0.0F, -0.5F, 0.0F}, {0.0F, 0.5F, 0.0F}, visible);
+    draw.line({}, {}, visible);
+    draw.vector({-0.5F, -0.5F, 0.5F}, {0.4F, 0.2F, 0.0F}, visible);
+    draw.vector({}, {1.0F, 0.0F, 0.0F}, visible);
+    draw.point({0.0F, 0.0F, 0.5F}, glm::vec4 {1.0F}, 0.1F);
+    draw.wireSphere({0.4F, 0.3F, 0.5F}, 0.15F, visible);
+    draw.label({-0.5F, 0.6F, 0.5F}, "Debug", {.depthTest = panda::tools::debug::DepthTest::Disabled});
+    draw.label({}, "", {.depthTest = panda::tools::debug::DepthTest::Disabled});
+
+    const auto appended =
+        draw.appendTo(activeEngine().getResourceManager(), activeEngine().getSubmissionManager(), view);
+
+    ASSERT_TRUE(appended) << appended.error().message;
+    ASSERT_EQ(view.meshes.size(), 2U);
+    EXPECT_TRUE(view.meshes[0].depthTest);
+    EXPECT_FALSE(view.meshes[1].depthTest);
+    const auto rendered = activeEngine().getOffscreenRenderer().beginFrame(renderTarget).and_then([&](auto&& frame) {
+        return frame.render(view);
+    });
+    ASSERT_TRUE(rendered) << rendered.error().message;
+    EXPECT_EQ(rendered->status, panda::FrameResult::Status::Rendered);
+
+    auto emptyGeometry = panda::tools::debug::Draw {};
+    emptyGeometry.vector({}, {});
+    auto emptyView = panda::RenderView {};
+    emptyView.camera.viewProjection = glm::mat4 {1.0F};
+    ASSERT_TRUE(
+        emptyGeometry.appendTo(activeEngine().getResourceManager(), activeEngine().getSubmissionManager(), emptyView));
+    EXPECT_TRUE(emptyView.meshes.empty());
+}
+
+TEST_F(SceneRenderingSystem, RejectsInvalidSpatialDebugLabelsAndCameraMatrices)
+{
+    auto nonAsciiLabel = panda::tools::debug::Draw {};
+    const auto invalidText = std::string {1U, static_cast<char>(0xff)};
+    nonAsciiLabel.label({}, invalidText);
+    auto view = panda::RenderView {};
+    view.camera.viewProjection = glm::mat4 {1.0F};
+    const auto invalidLabel =
+        nonAsciiLabel.appendTo(activeEngine().getResourceManager(), activeEngine().getSubmissionManager(), view);
+    ASSERT_FALSE(invalidLabel);
+    EXPECT_EQ(invalidLabel.error().code, panda::ErrorCode::InvalidArgument);
+
+    auto draw = panda::tools::debug::Draw {};
+    draw.line({}, {1.0F, 0.0F, 0.0F});
+    view.camera.viewProjection = glm::mat4 {0.0F};
+    const auto singularCamera =
+        draw.appendTo(activeEngine().getResourceManager(), activeEngine().getSubmissionManager(), view);
+    ASSERT_FALSE(singularCamera);
+    EXPECT_EQ(singularCamera.error().code, panda::ErrorCode::InvalidArgument);
 }
 
 TEST(ScenePublicApi, ExercisesObjectIdentityAndOrthographicCameraApi)

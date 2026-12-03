@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <imgui.h>
 
 #include <algorithm>
 #include <array>
@@ -426,7 +427,10 @@ protected:
     panda::test::ProcessSinkRegistration capture {records};
     std::optional<panda::Engine> context;
 };
+}
 
+namespace
+{
 auto resourceProgram(const panda::Engine& engine) -> panda::Result<panda::ShaderProgram>
 {
     const auto vertex =
@@ -619,6 +623,64 @@ auto renderApplicationTexture(const panda::Engine& engine,
         return centerPixel(pixels);
     });
 }
+}
+
+TEST_F(OffscreenRenderBackendSystem, RendersImGuiWithoutAWindow)
+{
+    context.reset();
+    auto created = panda::Engine::create(
+        {.applicationName = "Panda headless ImGui", .enableValidation = true, .enableImGui = true});
+    if (!created && created.error().code == panda::ErrorCode::Unsupported)
+    {
+        GTEST_SKIP() << created.error().message;
+    }
+    ASSERT_TRUE(created) << created.error().message;
+    context.emplace(std::move(*created));
+    auto& engine = activeEngine();
+    ASSERT_TRUE(engine.getFeatures().imguiEnabled);
+    auto target = engine.getResourceManager().createOffscreenTarget({
+        .extent = {96, 64}
+    });
+    ASSERT_TRUE(target) << target.error().message;
+    const auto& renderer = engine.getOffscreenRenderer();
+
+    {
+        auto abandoned = renderer.beginFrame(*target);
+        ASSERT_TRUE(abandoned) << abandoned.error().message;
+        const auto nested = renderer.beginFrame(*target);
+        ASSERT_FALSE(nested);
+        EXPECT_EQ(nested.error().code, panda::ErrorCode::InvalidArgument);
+        auto frame = std::move(*abandoned);
+        ASSERT_NE(frame.getImGuiContext(), nullptr);
+        ImGui::SetCurrentContext(frame.getImGuiContext());
+        ImGui::Begin("discarded headless UI");
+        ImGui::End();
+    }
+
+    auto started = renderer.beginFrame(*target);
+    ASSERT_TRUE(started) << started.error().message;
+    ASSERT_NE(started->getImGuiContext(), nullptr);
+    auto frame = std::move(*started);
+    EXPECT_EQ(started->getImGuiContext(), nullptr);
+    ImGui::SetCurrentContext(frame.getImGuiContext());
+    ImGui::Begin("headless UI");
+    ImGui::TextUnformatted("Rendered without platform input");
+    ImGui::End();
+    ImGui::GetForegroundDrawList()->AddLine({2.0F, 2.0F}, {48.0F, 32.0F}, IM_COL32(255, 64, 32, 255), 2.0F);
+
+    const auto rendered = frame.render(panda::RenderView {});
+    ASSERT_TRUE(rendered) << rendered.error().message;
+    EXPECT_EQ(rendered->status, panda::FrameResult::Status::Rendered);
+    ASSERT_NE(ImGui::GetDrawData(), nullptr);
+    EXPECT_GT(ImGui::GetDrawData()->CmdListsCount, 0);
+    const auto repeated = frame.render(panda::RenderView {});
+    ASSERT_FALSE(repeated);
+    EXPECT_EQ(repeated.error().code, panda::ErrorCode::InvalidArgument);
+
+    auto emptyUi = renderer.beginFrame(*target);
+    ASSERT_TRUE(emptyUi) << emptyUi.error().message;
+    const auto emptyRendered = emptyUi->render(panda::RenderView {});
+    ASSERT_TRUE(emptyRendered) << emptyRendered.error().message;
 }
 
 TEST_F(OffscreenRenderBackendSystem, BindsNamedUniformAndStorageBuffersAcrossSets)

@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <imgui.h>
 
 #include <algorithm>
 #include <chrono>
@@ -284,6 +285,55 @@ TEST(WindowRenderingSystem, CreatesValidatedSurfaceAndDevice)
     ASSERT_TRUE(restored.has_value()) << restored.error().message;
     EXPECT_EQ(restored->status, panda::FrameResult::Status::Rendered);
     EXPECT_TRUE(restored->completion.isValid());
+}
+
+TEST(WindowRenderingSystem, RendersImGuiThroughTheWindowPlatform)
+{
+    auto records = panda::test::LogRecords {};
+    auto capture = panda::test::ProcessSinkRegistration {records};
+    {
+        auto window = panda::tools::Window::create(rendering::renderExtent, "Panda ImGui window smoke");
+        if (!window && panda::test::isGlfwPlatformUnavailable(window.error()))
+        {
+            GTEST_SKIP() << window.error().message;
+        }
+        ASSERT_TRUE(window) << window.error().message;
+        auto created = panda::Engine::createWithSurface(
+            *window,
+            {.applicationName = "Panda window ImGui", .enableValidation = true, .enableImGui = true});
+        if (!created && created.error().code == panda::ErrorCode::Unsupported)
+        {
+            GTEST_SKIP() << created.error().message;
+        }
+        ASSERT_TRUE(created) << created.error().message;
+        auto engine = std::move(*created);
+        ASSERT_TRUE(engine.getFeatures().imguiEnabled);
+        auto captureTarget = rendering::createTestTarget(engine);
+        ASSERT_TRUE(captureTarget) << captureTarget.error().message;
+
+        auto started = engine.getWindowRenderer().beginFrame();
+        ASSERT_TRUE(started) << started.error().message;
+        const auto nested = engine.getWindowRenderer().beginFrame();
+        ASSERT_FALSE(nested);
+        EXPECT_EQ(nested.error().code, panda::ErrorCode::InvalidArgument);
+        const auto captureDuringUi = engine.getWindowRenderer().renderWithCapture(panda::RenderView {}, *captureTarget);
+        ASSERT_FALSE(captureDuringUi);
+        EXPECT_EQ(captureDuringUi.error().code, panda::ErrorCode::InvalidArgument);
+        ASSERT_NE(started->getImGuiContext(), nullptr);
+        auto frame = std::move(*started);
+        ImGui::SetCurrentContext(frame.getImGuiContext());
+        ImGui::Begin("window UI");
+        ImGui::TextUnformatted("Rendered with platform input");
+        ImGui::End();
+        ImGui::GetForegroundDrawList()->AddLine({2.0F, 2.0F}, {48.0F, 32.0F}, IM_COL32(64, 255, 32, 255), 2.0F);
+
+        const auto rendered = frame.render(panda::RenderView {});
+        ASSERT_TRUE(rendered) << rendered.error().message;
+        EXPECT_EQ(rendered->status, panda::FrameResult::Status::Rendered);
+        ASSERT_NE(ImGui::GetDrawData(), nullptr);
+        EXPECT_GT(ImGui::GetDrawData()->CmdListsCount, 0);
+    }
+    panda::test::expectNoLogErrors(records);
 }
 
 TEST(WindowRenderingSystem, ChangesPresentationModeWithSubmittedFrames)
