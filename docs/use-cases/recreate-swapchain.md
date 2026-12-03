@@ -2,8 +2,8 @@
 
 ## Goal and boundary
 
-An application with a windowed `Engine` calls `WindowRenderer::render(view)` as
-it processes window changes. On each call, **Panda** checks the window's
+An application with a windowed `Engine` calls `RenderFrame::render(view)` as it
+processes window changes. On each render call, **Panda** checks the window's
 framebuffer extent and either suspends frame work or ensures a matching
 swapchain generation exists. The flow ends with a suspended result, a usable
 generation that continues into the [UC Render and present an application view](render-view.md),
@@ -27,9 +27,9 @@ generation.
 
 ## Main flow
 
-1. **Request presentation.** The application calls
-   `WindowRenderer::render(view)`; `WindowPresentation` prepares the current window
-   generation before acquiring an image.
+1. **Render the frame.** After `WindowRenderer::beginFrame()` returns a frame
+   scope, the application calls `RenderFrame::render(view)`; `WindowPresentation`
+   prepares the current window generation before acquiring an image.
 2. **Read the framebuffer extent.** `WindowPresentation::prepareWindowFrame()` asks the
    borrowed `WindowSurface` for the current pixel extent.
 3. **Check the generation.** For a nonzero extent,
@@ -46,7 +46,7 @@ generation.
 6. **Publish the complete generation.** Only after all generation resources are
    created does `WindowPresentation` replace its current owner and clear the pending
    flag.
-7. **Continue the frame.** The same `render(view)` call proceeds to the
+7. **Continue the frame.** The same `RenderFrame::render(view)` call proceeds to the
    acquire, clear, submit and present sequence in
    [UC Render and present an application view](render-view.md).
 
@@ -54,16 +54,19 @@ generation.
 sequenceDiagram
     participant A as Application
     participant C as Engine
+    participant F as RenderFrame
     participant P as WindowPresentation
     participant S as WindowSurface
     participant V as Vulkan
-    A->>C: Step 1 - render(view)
-    C->>P: Step 1 - prepare the window generation
+    A->>C: Step 1 - beginFrame()
+    C-->>A: RenderFrame
+    A->>F: Step 1 - render(view)
+    F->>P: Step 1 - prepare the window generation
     P->>S: Step 2 - getFramebufferExtent()
     S-->>P: Framebuffer pixel extent
     alt Zero width or height
-        P-->>C: Step 2 - Suspended, no image acquired
-        C-->>A: Step 2 - Suspended result
+        P-->>F: Step 2 - Suspended, no image acquired
+        F-->>A: Step 2 - Suspended result
     else Nonzero extent
         P->>P: Step 3 - compare extent, requested mode and recreation state
         opt No generation, changed extent or mode, or recreation pending
@@ -75,9 +78,9 @@ sequenceDiagram
             V-->>P: Complete generation
             P->>P: Step 6 - publish generation and clear pending flag
         end
-        P->>C: Step 7 - continue normal frame work
+        P->>F: Step 7 - continue normal frame work
         Note over P,C: Step 7 - UC Render and present an application view
-        C-->>A: Step 7 - FrameResult or Error
+        F-->>A: Step 7 - FrameResult or Error
     end
 ```
 
@@ -92,7 +95,7 @@ call creates one.
 
 **A frame can request recreation without a size change.** An out-of-date acquire,
 or an out-of-date/suboptimal present, can return `RecreatePending`. The next
-`render(view)` retries generation preparation even if the sampled extent
+`RenderFrame::render(view)` retries generation preparation even if the sampled extent
 matches; [UC Render and present an application view](render-view.md#variants-and-errors) explains
 which outcomes already submitted GPU work.
 
@@ -133,7 +136,7 @@ sequenceDiagram
     else Vulkan retired the old swapchain
         P->>P: Release partial replacement and old generation
         P-->>A: Return the creation error
-        A->>P: Later nonzero render(view)
+        A->>P: Later nonzero frame render(view)
         P->>V: Retry generation creation without an old swapchain
         V-->>P: Complete generation
         P-->>A: Continue the normal frame path

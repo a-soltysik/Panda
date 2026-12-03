@@ -25,7 +25,7 @@ can start with an empty scene and complete the workflow through the GUI.
 
 Specifications: [Import](../../design/contracts/scene.md#import-adapter),
 [scene persistence](../../design/contracts/scene.md#persistence-import-and-tools),
-[scene tools](../../design/contracts/scene.md#optional-tools-and-safe-edits).
+[scene tools](../../design/contracts/scene.md#imgui-and-prototype-utilities).
 
 ## Acceptance
 

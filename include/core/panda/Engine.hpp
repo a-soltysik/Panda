@@ -29,6 +29,8 @@ struct EngineFeatures
 {
     /// Whether this Engine owns a window renderer.
     bool windowRenderingEnabled {false};
+    /// Whether this Engine created an ImGui context and Vulkan overlay renderer.
+    bool imguiEnabled {false};
     /// Whether Vulkan validation was enabled for this Engine.
     bool validationEnabled {false};
     /// GPU timestamp support and whether frame sampling is active.

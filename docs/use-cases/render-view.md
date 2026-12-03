@@ -3,8 +3,9 @@
 ## Goal and boundary
 
 An application passes camera, lighting, an optional skybox, mesh draws and
-procedural draws to `WindowRenderer::render(view)`. Panda renders and presents
-that view without requiring a scene or entity system. When the view contains no
+procedural draws to a `RenderFrame` obtained from
+`WindowRenderer::beginFrame()`. Panda renders and presents that view without
+requiring a scene or entity system. When the view contains no
 draws, Panda draws the skybox when present, otherwise it presents the solid
 background. This flow ends with a `FrameResult` or an `Error`.
 
@@ -77,12 +78,15 @@ swapchain synchronization. A returned
    may read the same named application resources.
    For position, rotation and scale, `panda::createModelMatrix()` builds the full
    object-to-world matrix; applications may also supply a matrix directly.
-2. **Request the window render.** After checking
+2. **Begin the window frame.** After checking
    `Engine::getFeatures().windowRenderingEnabled`, the application calls
-   `Engine::getWindowRenderer()` and passes the view to
-   `WindowRenderer::render(view)`. A headless Engine has no window renderer and
-   the getter fails through `expect`.
-3. **Validate and collect uploads.** `WindowRenderer` checks matrices, all
+   `Engine::getWindowRenderer().beginFrame()`. If ImGui is enabled, it draws UI
+   through the returned frame's context and applies any resulting application
+   edits before rendering. A headless Engine has no window renderer and the getter
+   fails through `expect`.
+3. **Render the view.** The application calls `RenderFrame::render(view)`. This
+   finalizes any ImGui draw data and dispatches the view to the selected renderer.
+4. **Validate and collect uploads.** The window renderer checks matrices, all
    light variants, optional shadow settings, atlas resolutions/capacity, and the
    configured light budget, each instance's transform and tint, same-draw winding,
    the custom-program single-instance limit, material alpha mode, cutoff, and finite normal-map scale and occlusion
@@ -98,7 +102,7 @@ swapchain synchronization. A returned
    upload was never submitted. A skybox must be a sampled same-Engine `Rgba16Float`
    cubemap. Rendering remains queued
    after any in-flight upload on the Engine submission queue.
-4. **Prepare the window frame.** `WindowPresentation::prepareWindowFrame()` checks the
+5. **Prepare the window frame.** `WindowPresentation::prepareWindowFrame()` checks the
    framebuffer extent and swapchain generation. A zero extent returns `Suspended`
    without acquiring an image. See [UC Suspend presentation and recreate the
    swapchain](recreate-swapchain.md).
@@ -107,13 +111,13 @@ swapchain synchronization. A returned
    the output pipeline for the swapchain format. It waits for both slots before
    replacing attachments. See
    [UC Render a view through the shared HDR path](render-hdr-output.md).
-5. **Retain resources and acquire.** `WindowPresentation` asks `FrameExecution::prepareSlot()`
+6. **Retain resources and acquire.** `WindowPresentation` asks `FrameExecution::prepareSlot()`
    to wait for the selected slot's prior GPU completion, then retain the view's mesh,
    material texture, environment, skybox and procedural shader resource handles in that slot. It checks submission
    capacity,
    acquires an image with its slot-owned semaphore and waits for that image's pending
    presentation fence before reuse.
-6. **Record the view.** `WindowPresentation` begins the command buffer, transitions the
+7. **Record the view.** `WindowPresentation` begins the command buffer, transitions the
    acquired image to color-attachment layout, and passes `FrameExecution` a borrowed
    `FrameOutput` with the image view, extent and swapchain format. A view with no
    mesh, procedural draw or skybox clears the SDR output to the configured background. Otherwise,
@@ -136,7 +140,7 @@ swapchain synchronization. A returned
    and timing markers but does not transition or present the output image.
    `WindowPresentation` records the final transition to present layout and ends the
    command buffer.
-7. **Submit GPU work.** `SubmissionQueue` submits the command buffer, waiting on the
+8. **Submit GPU work.** `SubmissionQueue` submits the command buffer, waiting on the
    acquire semaphore and signaling the image's render-finished semaphore plus the
    Engine timeline. Only after submission succeeds does `FrameExecution` store the
    completion value and commit renderer and performance state. `WindowPresentation` then
@@ -144,7 +148,7 @@ swapchain synchronization. A returned
    shader resource handles remain retained in the execution slot until reuse after
    completion. See
    [UC Commit work to the Engine submission timeline](commit-context-submission.md).
-8. **Queue presentation.** `WindowPresentation::presentFrame()` queues the image with its
+9. **Queue presentation.** `WindowPresentation::presentFrame()` queues the image with its
    per-image presentation fence. Accepted presentation without recreation returns
    `Rendered`; a suboptimal/out-of-date result returns `RecreatePending` and may carry
    the accepted submission's completion point. Other failures follow [UC Recover from a presentation failure
@@ -159,14 +163,21 @@ it does not mean GPU work completed or the image reached the display. Check
 sequenceDiagram
     participant A as Application
     participant W as WindowRenderer
+    participant F as RenderFrame
     participant U as UploadManager
     participant P as WindowPresentation
     participant E as FrameExecution
     participant Q as SubmissionQueue
     participant V as Vulkan
     A ->> A: Step 1 - build the view
-    A ->> W: Step 2 - render(view)
-    Note over W, V: Steps 3 to 8 realize validation through presentation
+    A ->> W: Step 2 - beginFrame()
+    W -->> A: RenderFrame
+    opt ImGui enabled
+        A ->> A: Draw UI and apply application edits
+    end
+    A ->> F: Step 3 - render(view)
+    Note over F, V: Steps 4 to 9 realize validation through presentation
+    F ->> W: Dispatch validated view
     W ->> W: Validate camera, light, mesh layouts and texture requirements
     W ->> U: Collect completed upload packets
     U -->> W: Collection result
@@ -174,7 +185,7 @@ sequenceDiagram
     W ->> P: Render validated view
     P ->> V: Check framebuffer and swapchain generation
     opt View contains mesh draws, procedural draws or a skybox
-        P ->> E: Step 4 - prepare HDR attachments and SDR output pipeline
+        P ->> E: Step 5 - prepare HDR attachments and SDR output pipeline
     end
     P ->> E: Wait for frame slot and retain view resource handles
     P ->> V: Acquire image and wait for presentation reuse
@@ -183,7 +194,7 @@ sequenceDiagram
     alt View has no mesh draws, procedural draws or skybox
         E ->> V: Clear FrameOutput to transformed background color
     else View contains a skybox, mesh or procedural draws
-        Note over E, V: Step 6 - UC Render a view through the shared HDR path
+        Note over E, V: Step 7 - UC Render a view through the shared HDR path
     end
     P ->> V: Transition output image to present layout
     P ->> E: End command buffer
@@ -194,7 +205,8 @@ sequenceDiagram
     P ->> V: Present image and signal its present fence
     V -->> P: Present outcome
     P -->> W: FrameResult or Error
-    W -->> A: Result<FrameResult>
+    W -->> F: Result<FrameResult>
+    F -->> A: Result<FrameResult>
 ```
 
 ## Notes

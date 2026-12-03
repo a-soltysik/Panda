@@ -20,8 +20,9 @@ also creates and uploads the cube, ground, configurable sphere and triangle mesh
 then associates them with scene objects. The sphere uses 48 longitude segments and 24
 latitude rings. Each frame supplies the current framebuffer aspect ratio to
 `Scene::createRenderView()` and passes the returned snapshot to
-`WindowRenderer::render()`. The application owns the loop and uploads; scene objects and
-snapshots retain mesh and environment handles, so their Engine stays alive until those
+`WindowRenderer::beginFrame()` and `RenderFrame::render()`. The application owns
+the loop and uploads; scene objects and snapshots retain mesh and environment
+handles, so their Engine stays alive until those
 handles are released.
 The demo builds a small procedural linear-HDR source cubemap, creates diffuse irradiance data,
 and writes its six base faces through `UploadBatch::write()` with `TextureUploadRegion` for a cubemap

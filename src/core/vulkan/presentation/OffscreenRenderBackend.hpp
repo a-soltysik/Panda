@@ -12,6 +12,7 @@
 #include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/rendering/FrameResult.hpp>
+#include <panda/rendering/RenderFrame.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
@@ -32,6 +33,8 @@ class BufferResource;
 
 namespace panda::core::vulkan::presentation
 {
+class GuiOverlay;
+
 struct OffscreenRenderBackendCreateInfo
 {
     vk::PhysicalDevice physicalDevice;
@@ -41,6 +44,7 @@ struct OffscreenRenderBackendCreateInfo
     resources::MemoryPool& pool;
     ::panda::detail::PerformanceManagerImpl* performance {nullptr};
     std::shared_ptr<TextureFilteringPreset> textureFilteringPreset;
+    std::shared_ptr<GuiOverlay> guiOverlay;
     std::uint32_t maxLights;
 };
 
@@ -76,6 +80,11 @@ public:
 
     [[nodiscard]] auto initialize() -> std::expected<void, Error>;
     [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>;
+    [[nodiscard]] auto getImGuiContext() const noexcept -> ImGuiContext*;
+    [[nodiscard]] auto beginImGuiFrame(vk::Extent2D extent) -> Result<void>;
+    [[nodiscard]] auto finishImGuiFrame() -> Result<void>;
+    void discardImGuiFrame() noexcept;
+    void discardImGuiDrawData() noexcept;
     [[nodiscard]] auto render(const RenderView& view,
                               const OffscreenTarget& target,
                               std::optional<std::size_t>& submittedPerformanceSlot)
@@ -110,6 +119,10 @@ private:
     [[nodiscard]] auto recordFrame(std::size_t slotIndex,
                                    const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
                                    const FrameRequest& request) -> std::expected<void, Error>;
+    [[nodiscard]] auto finishFrameRecording(std::size_t slotIndex,
+                                            vk::CommandBuffer command,
+                                            const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
+                                            const FrameRequest& request) -> Result<void>;
     [[nodiscard]] auto renderInternal(const FrameRequest& request) -> std::expected<FrameResult, Error>;
     [[nodiscard]] auto submitFrame(std::size_t slotIndex,
                                    const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
@@ -131,9 +144,11 @@ private:
     resources::MemoryPool& _pool;
     ::panda::detail::PerformanceManagerImpl* _performance;
     std::shared_ptr<TextureFilteringPreset> _textureFilteringPreset;
+    std::shared_ptr<GuiOverlay> _guiOverlay;
     std::uint32_t _maxLights;
     std::unique_ptr<FrameExecution> _execution;
     std::optional<PendingReadback> _pendingReadback;
     std::size_t _nextSlot {0};
+    bool _imguiFrameActive {false};
 };
 }

@@ -90,10 +90,8 @@ void writeFrame(std::size_t frameIndex, const panda::ImageReadback& pixels)
     panda::log::info("Wrote {}x{} image files for frame {}", pixels.extent.x, pixels.extent.y, frameIndex);
 }
 
-void renderSequence(const panda::Engine& context, const panda::Mesh& cube)
+auto makeOffscreenView(const panda::Mesh& cube) -> panda::RenderView
 {
-    const auto target = panda::expect(context.getResourceManager().createOffscreenTarget({.extent = targetExtent}),
-                                      "Create the offscreen target");
     const auto camera =
         panda::expect(panda::createPerspectiveCamera({
                           .position = {2.5F, 1.8F, 2.5F},
@@ -111,13 +109,24 @@ void renderSequence(const panda::Engine& context, const panda::Mesh& cube)
                                    .environment = {},
                                    .skybox = {},
                                    .proceduralDraws = {}};
+    return view;
+}
+
+void renderSequence(const panda::Engine& context, const panda::Mesh& cube)
+{
+    const auto target = panda::expect(context.getResourceManager().createOffscreenTarget({.extent = targetExtent}),
+                                      "Create the offscreen target");
+    auto view = makeOffscreenView(cube);
     const auto& renderer = context.getOffscreenRenderer();
     for (auto frameIndex = std::size_t {}; frameIndex < frameCount; ++frameIndex)
     {
         const auto angle = glm::radians(20.0F * static_cast<float>(frameIndex));
         view.meshes.front().instances.front().modelMatrix =
             glm::rotate(glm::mat4 {1.0F}, angle, glm::vec3 {0.0F, 1.0F, 0.0F});
-        const auto frame = panda::expect(renderer.render(view, target), "Render the offscreen frame");
+        const auto frame = panda::expect(renderer.beginFrame(target).and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        }),
+                                         "Render the offscreen frame");
         const auto pixels = panda::expect(renderer.readPixels(target, frame.completion), "Read the rendered pixels");
         writeFrame(frameIndex, pixels);
     }
@@ -205,8 +214,10 @@ auto renderFilteringPanel(const panda::Engine& context,
                           const TextureFilteringChoice& choice) -> FilteringPanel
 {
     panda::expect(context.setTextureFilteringPreset(choice.preset), "Set the comparison filtering preset");
-    const auto frame =
-        panda::expect(context.getOffscreenRenderer().render(view, target), "Render the texture filtering comparison");
+    const auto frame = panda::expect(context.getOffscreenRenderer().beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    }),
+                                     "Render the texture filtering comparison");
     panda::log::info("{}: effective anisotropy cap {}x", choice.name, frame.effectiveAnisotropy);
     return {.image = panda::expect(context.getOffscreenRenderer().readPixels(target, frame.completion),
                                    "Read the texture filtering comparison panel"),

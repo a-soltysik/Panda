@@ -24,6 +24,7 @@ struct EngineCreateInfo
     std::unique_ptr<upload::UploadManager> uploads;
     std::unique_ptr<detail::ExternalBufferInterop> externalInterop;
     std::unique_ptr<detail::PerformanceManagerImpl> performance;
+    std::shared_ptr<presentation::GuiOverlay> guiOverlay;
     std::unique_ptr<presentation::OffscreenRenderBackend> offscreenRenderBackend;
     std::unique_ptr<WindowPresentation> windowPresentation;
     std::shared_ptr<TextureFilteringPreset> textureFilteringPreset {

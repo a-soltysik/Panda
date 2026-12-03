@@ -368,7 +368,9 @@ auto VulkanSmokeRunBackend::effectiveAnisotropy() const noexcept -> float
 auto VulkanSmokeRunBackend::submitFrame() -> std::expected<FrameStatus, Failure>
 {
     const auto& renderer = checkedEngine().getWindowRenderer();
-    const auto frame = renderer.render(_view);
+    const auto frame = renderer.beginFrame().and_then([&](auto&& frameScope) {
+        return frameScope.render(_view);
+    });
     if (!frame)
     {
         return std::unexpected {failFromPanda(frame.error())};

@@ -52,6 +52,7 @@ public:
         std::uint32_t colorOffset {0};
         RenderFace renderFace {RenderFace::Front};
         AlphaMode alphaMode {AlphaMode::Opaque};
+        bool depthTest {true};
         bool mirrored {false};
         bool hasEnvironment {false};
         bool procedural {false};
@@ -73,6 +74,7 @@ public:
                             colorOffset,
                             renderFace,
                             alphaMode,
+                            depthTest,
                             mirrored,
                             hasEnvironment,
                             procedural,

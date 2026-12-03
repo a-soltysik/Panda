@@ -1731,7 +1731,9 @@ TEST_F(ContextResourcesIntegration, MovedSuspendedEngineRetainsItsDeviceUntilAll
     const auto* windowRenderer = &context->getWindowRenderer();
     auto moved = std::move(*context);
     EXPECT_EQ(&moved.getWindowRenderer(), windowRenderer);
-    const auto frame = moved.getWindowRenderer().render(panda::RenderView {});
+    const auto frame = moved.getWindowRenderer().beginFrame().and_then([&](auto&& frameScope) {
+        return frameScope.render(panda::RenderView {});
+    });
     ASSERT_TRUE(frame.has_value());
     EXPECT_EQ(frame->status, panda::FrameResult::Status::Suspended);
 }
@@ -1966,7 +1968,9 @@ TEST_F(ContextResourcesIntegration, HeadlessOffscreenSubmissionProducesPairedTim
         .extent = {16, 16}
     });
     ASSERT_TRUE(target) << target.error().message;
-    const auto frame = engine->getOffscreenRenderer().render(panda::RenderView {}, *target);
+    const auto frame = engine->getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(panda::RenderView {});
+    });
     ASSERT_TRUE(frame) << frame.error().message;
     EXPECT_EQ(frame->status, panda::FrameResult::Status::Rendered);
     const auto samples = engine->getPerformanceManager().takeAvailableSamples();

@@ -1,5 +1,6 @@
 #include "presentation/WindowPresentation.hpp"
 
+#include <imgui.h>
 #include <vulkan/vulkan_core.h>
 
 #include <cstddef>
@@ -28,6 +29,7 @@
 #include "VulkanError.hpp"
 #include "VulkanHpp.hpp"  // IWYU pragma: keep
 #include "presentation/FrameExecution.hpp"
+#include "presentation/GuiOverlay.hpp"
 #include "presentation/OffscreenRenderBackend.hpp"
 #include "presentation/SwapchainGeneration.hpp"
 #include "renderer/RenderAttachments.hpp"
@@ -115,6 +117,7 @@ void transitionToPresent(vk::CommandBuffer command, const SwapchainImage& image)
 
 WindowPresentation::WindowPresentation(const WindowPresentationCreateInfo& info)
     : _physicalDevice {info.physicalDevice},
+      _instance {info.instance},
       _device {info.device},
       _presentQueue {info.device.getQueue(info.presentQueueFamily, 0)},
       _surface {info.surface},
@@ -125,11 +128,94 @@ WindowPresentation::WindowPresentation(const WindowPresentationCreateInfo& info)
       _requestedPresentationMode {info.presentationMode},
       _lastPresentationMode {info.presentationMode},
       _submissions {info.submissions},
-      _textureFilteringPreset {info.textureFilteringPreset}
+      _textureFilteringPreset {info.textureFilteringPreset},
+      _guiOverlay {info.guiOverlay}
 {
 }
 
-WindowPresentation::~WindowPresentation() = default;
+WindowPresentation::~WindowPresentation()
+{
+    if (_imguiPlatformInitialized && _guiOverlay)
+    {
+        ImGui::SetCurrentContext(_guiOverlay->getContext());
+        _window.shutdownImGuiPlatform(*_guiOverlay->getContext());
+    }
+}
+
+auto WindowPresentation::getImGuiContext() const noexcept -> ImGuiContext*
+{
+    return _guiOverlay ? _guiOverlay->getContext() : nullptr;
+}
+
+auto WindowPresentation::beginImGuiFrame() -> Result<void>
+{
+    if (!_guiOverlay)
+    {
+        return std::unexpected {makeError(ErrorCode::Unsupported, "ImGui was not enabled for this Engine")};
+    }
+    if (_imguiFrameActive)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "An ImGui frame is already active")};
+    }
+    if (const auto begun = beginWindowImGuiFrame(); !begun)
+    {
+        return begun;
+    }
+    _imguiFrameActive = true;
+    return {};
+}
+
+auto WindowPresentation::beginWindowImGuiFrame() -> Result<void>
+{
+    auto* const context = _guiOverlay->getContext();
+    ImGui::SetCurrentContext(context);
+    if (const auto platform = _window.beginImGuiPlatformFrame(*context); !platform)
+    {
+        return std::unexpected {platform.error()};
+    }
+    const auto extent = _window.getFramebufferExtent();
+    if (!extent)
+    {
+        return std::unexpected {extent.error()};
+    }
+    return _guiOverlay->beginFrame(vk::Extent2D {.width = extent->x, .height = extent->y});
+}
+
+auto WindowPresentation::finishImGuiFrame() -> Result<void>
+{
+    if (!_guiOverlay || !_imguiFrameActive)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "No ImGui frame is active")};
+    }
+    auto result = _guiOverlay->finishFrame();
+    if (result)
+    {
+        _imguiFrameActive = false;
+    }
+    return result;
+}
+
+void WindowPresentation::discardImGuiFrame() noexcept
+{
+    if (_guiOverlay)
+    {
+        _guiOverlay->discardFrame();
+    }
+    _imguiFrameActive = false;
+}
+
+void WindowPresentation::discardImGuiDrawData() noexcept
+{
+    if (_guiOverlay)
+    {
+        _guiOverlay->discardDrawData();
+    }
+}
+
+auto WindowPresentation::isImGuiFrameActive() const noexcept -> bool
+{
+    return _imguiFrameActive;
+}
 
 auto WindowPresentation::create(const WindowPresentationCreateInfo& info)
     -> std::expected<std::unique_ptr<WindowPresentation>, Error>
@@ -231,7 +317,17 @@ auto WindowPresentation::recreate(glm::uvec2 requested) -> std::expected<void, E
     _generation = std::move(*generation);
     _lastPresentationMode = _requestedPresentationMode;
     _recreatePending = false;
-    return {};
+    return updateGuiOverlaySwapchain();
+}
+
+auto WindowPresentation::updateGuiOverlaySwapchain() -> std::expected<void, Error>
+{
+    if (!_guiOverlay || !_generation)
+    {
+        return {};
+    }
+    const auto imageCount = static_cast<std::uint32_t>(_generation->images.size());
+    return _guiOverlay->setSwapchain(_generation->format, imageCount);
 }
 
 void WindowPresentation::handleGenerationFailure(const SwapchainGenerationError& failure)
@@ -419,8 +515,29 @@ auto WindowPresentation::recordFrame(std::size_t slotIndex, const SwapchainImage
     {
         return std::unexpected {content.error()};
     }
+    if (const auto recorded = recordGuiOverlay(commandBuffer, image, generation); !recorded)
+    {
+        return std::unexpected {recorded.error()};
+    }
     transitionToPresent(commandBuffer, image);
     return _execution->endCommands(slotIndex);
+}
+
+auto WindowPresentation::recordGuiOverlay(vk::CommandBuffer command,
+                                          const SwapchainImage& image,
+                                          const SwapchainGeneration& generation) -> Result<void>
+{
+    if (!_guiOverlay)
+    {
+        return {};
+    }
+    const auto guiTarget =
+        presentation::GuiOverlayRenderTarget {.image = image.image,
+                                              .imageView = *image.view,
+                                              .extent = generation.extent,
+                                              .colorFormat = generation.format,
+                                              .imageCount = static_cast<std::uint32_t>(generation.images.size())};
+    return _guiOverlay->record(command, guiTarget);
 }
 
 auto WindowPresentation::releaseImage(std::uint32_t index) const -> std::expected<void, Error>
@@ -733,7 +850,33 @@ auto WindowPresentation::initialize(const WindowPresentationCreateInfo& info) ->
     {
         return std::unexpected {initialized.error()};
     }
-    return initializeWindowPresentation();
+    if (const auto initialized = initializeWindowPresentation(); !initialized)
+    {
+        return std::unexpected {initialized.error()};
+    }
+    return initializeImGui();
+}
+
+auto WindowPresentation::initializeImGui() -> std::expected<void, Error>
+{
+    if (!_guiOverlay)
+    {
+        return {};
+    }
+    if (_generation)
+    {
+        if (const auto renderer = updateGuiOverlaySwapchain(); !renderer)
+        {
+            return std::unexpected {renderer.error()};
+        }
+    }
+    ImGui::SetCurrentContext(_guiOverlay->getContext());
+    if (const auto platform = _window.initializeImGuiPlatform(*_guiOverlay->getContext()); !platform)
+    {
+        return std::unexpected {platform.error()};
+    }
+    _imguiPlatformInitialized = true;
+    return {};
 }
 
 auto WindowPresentation::initializeFrameResources(const WindowPresentationCreateInfo& info)

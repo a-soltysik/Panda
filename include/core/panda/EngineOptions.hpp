@@ -40,6 +40,9 @@ struct EngineOptions
     /// Enable the installed Khronos validation layer and route its debug-utils diagnostics
     /// to the Panda logger; failure is reported if the layer or debug-utils extension is absent.
     bool enableValidation {false};
+    /// Create an ImGui context and Vulkan renderer for window or offscreen frames. Disabled by default.
+    /// A WindowSurface supplies platform input; headless frames have no input events.
+    bool enableImGui {false};
     /// Create timestamp query pools and collect paired CPU and GPU frame timings when the selected queue supports them.
     /// Disabled by default to avoid measurement work in contexts that do not need it.
     bool enableFramePerformanceSampling {false};

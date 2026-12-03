@@ -322,34 +322,34 @@ warnings. `strict=true` turns lossy/unsupported warnings into an import error.
 Do not advertise an entire Assimp extension list as tested support. Actual import
 tests must include representative files and round-trip material/culling captures.
 
-### Optional tools and safe edits
+### ImGui and prototype utilities
 
-`Panda::Tools` owns an optional Dear ImGui/ImGuizmo overlay and explicit panels for
-selection, transform, camera, light and material editing. A narrow callback registers
-an application panel and receives an ImGui frame plus an intent sink; it can display
-application parameters without reflection or automatic serialization. It does not
-own the application's config object. The host chooses its input/camera controls;
-Tools reports keyboard/mouse capture intent so a gizmo drag does not move the camera.
+Dear ImGui is an opt-in Core feature selected with
+`EngineOptions::enableImGui`. The Engine owns one context and renderer overlay;
+`WindowRenderer::beginFrame()` and `OffscreenRenderer::beginFrame(target)` start the
+same ImGui frame surface, and the returned `RenderFrame::render(view)` finalizes it
+before rendering. Destroying an unfinished frame discards its draw data. Window
+input is supplied through `WindowSurface` platform hooks, so Core has no GLFW
+dependency. A headless Engine can render the same UI to an offscreen target; it has
+no platform input unless its application supplies one.
 
-The editor/debug overlay also provides transient visualizations for scene cameras and
-built-in lights: light-direction arrows, point markers and range spheres, spot cones
-and camera frusta. They are generated as overlay geometry, never inserted into `Scene`,
-and do not cast shadows. This remains a small diagnostic set, not a general-purpose
-shape or drawing framework; consumers can build other visualizations in their own
-application panels.
+`Panda::Tools` provides small camera-navigation and spatial-debug-drawing utilities.
+They do not depend on `Scene` or own an application loop. Camera navigation reads
+the active ImGui input state, respects `WantCaptureKeyboard`, `WantTextInput` and
+`WantCaptureMouse`, and returns a new pose for the application to apply. Debug
+commands cover world-space lines, vectors, points, wire spheres and labels. Line,
+vector and wire-sphere commands share a `LineStyle` with RGBA color, finite positive
+world-space thickness and depth testing; the existing thickness is the default.
+Depth testing is enabled by default. These draws are transient, do not become Scene
+entities and do not cast shadows.
 
-The frame order is poll input, draw UI and collect intents, validate/apply Scene
-changes in the main-thread update phase, run application simulation/reset work,
-then render. No Scene structural mutation or GPU buffer replacement occurs inside
-an ImGui draw callback. A scene gizmo edits a copied Transform, requests local or
-world mode explicitly and calls the checked Scene setter at the update boundary;
-shear/invalid-parent errors keep the prior pose and appear in the panel. Undo/redo
-is deferred. A simulation parameter edit has distinct `Apply` and `Reset` actions:
-the application validates/builds replacement buffers and solver state, publishes
-them at the resource update boundary, and retains old state on prepublication failure.
-Panda does not infer which solver settings require a reset. Static/kinematic/physics
-edits follow the [physics authority rules](physics.md#scene-integration-and-stepping).
-Tools can be absent from a consumer build entirely.
+Scene editors belong to applications. An ImGui panel collects explicit edits while
+the frame is active; the application validates and applies them in its update phase
+before preparing the render view. The UI does not mutate Scene or replace GPU
+resources from inside a draw callback. Shared material edits affect all users until
+the application explicitly clones a material. Physics-sensitive edits follow the
+body authority rules in the [physics contract](physics.md). No reflection system,
+general editor framework or automatic serialization is implied.
 
 References: [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html),
 [Assimp](https://github.com/assimp/assimp).

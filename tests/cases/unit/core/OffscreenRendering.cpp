@@ -61,6 +61,7 @@ protected:
                 .pool = *_pool,
                 .performance = nullptr,
                 .textureFilteringPreset = nullptr,
+                .guiOverlay = nullptr,
                 .maxLights = 0});
     }
 

@@ -145,7 +145,10 @@ auto createView(const panda::ShaderProgram& program, panda::ShaderResources reso
 void renderExample(const panda::Engine& engine, const panda::RenderView& view, const panda::OffscreenTarget& target)
 {
     const auto& renderer = engine.getOffscreenRenderer();
-    const auto frame = panda::expect(renderer.render(view, target), "Render particles");
+    const auto frame = panda::expect(renderer.beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    }),
+                                     "Render particles");
     const auto image = panda::expect(renderer.readPixels(target, frame.completion), "Read the rendered image");
     panda::expect(panda::tools::image::writePng(image, "gpu_particles.png"), "Write the particle image");
 }

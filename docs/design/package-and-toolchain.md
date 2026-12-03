@@ -11,15 +11,16 @@ install/export package. Source consumption satisfies the initial integration goa
 without adding a second distribution workflow. Static Panda libraries do not imply
 static linking of every OS/driver/dependency library.
 
-| Target            | Public entry point                                   | Build selection                         |
-|-------------------|------------------------------------------------------|-----------------------------------------|
-| `Panda::Panda`    | `panda/Panda.hpp`, engine, geometry and math headers | `PANDA_BUILD_ENGINE`                    |
-| `Panda::Scene`    | `panda/scene/Scene.hpp`                              | `PANDA_BUILD_SCENE`                     |
-| `Panda::Import`  | `panda/import/Importer.hpp`                            | `PANDA_BUILD_IMPORT`, requires Scene    |
-| `Panda::SceneFileIO` | `panda/scene/SceneFile.hpp`                          | `PANDA_BUILD_SCENE_FILE_IO`, requires Import |
-| `Panda::Tools`    | `panda/tools/gui/Window.hpp`                         | `PANDA_BUILD_TOOLS`                     |
-| `Panda::Cuda`     | `panda/cuda/Cuda.hpp`                                | `PANDA_BUILD_CUDA`                      |
-| `Panda::All`      | Configured production targets; no umbrella header    | Always available as an interface target |
+| Target                 | Public entry point                                         | Build selection                         |
+|------------------------|------------------------------------------------------------|-----------------------------------------|
+| `Panda::Panda`         | `panda/Panda.hpp`, engine, geometry and math headers       | `PANDA_BUILD_ENGINE`                    |
+| `Panda::Scene`         | `panda/scene/Scene.hpp`                                    | `PANDA_BUILD_SCENE`                     |
+| `Panda::Import`        | `panda/import/Importer.hpp`                                | `PANDA_BUILD_IMPORT`, requires Scene    |
+| `Panda::SceneFileIO`   | `panda/scene/SceneFile.hpp`                                | `PANDA_BUILD_SCENE_FILE_IO`, requires Import |
+| `Panda::Tools`         | `panda/tools/camera/Navigation.hpp`, `panda/tools/debug/Draw.hpp` | `PANDA_BUILD_TOOLS`                     |
+| `Panda::Window`        | `panda/tools/gui/Window.hpp`                               | `PANDA_BUILD_WINDOW`                    |
+| `Panda::Cuda`          | `panda/cuda/Cuda.hpp`                                      | `PANDA_BUILD_CUDA`                      |
+| `Panda::All`           | Configured production targets; no umbrella header          | Always available as an interface target |
 
 Core, Tools, the CUDA availability facade and the first CPU identity/transform
 slice of Scene are implemented. Scene starts
@@ -38,13 +39,13 @@ Core; consumers do not select or link Base separately. With `PANDA_BUILD_ENGINE=
 the Core APIs and GLM are omitted, along with Vulkan, GLFW, shader tools and CUDA
 discovery unless another selected module needs them. Disabled add-ons expose no
 usable public target and trigger no discovery of their exclusive dependencies.
-Scene, Tools and CUDA publicly depend on Core.
-`Panda::Scene` is optional and works without tools or a GUI. Future scene-editing
-tools depend on it, but the existing `Panda::Tools` window wrapper must remain
-usable without the scene module. Choose the editor's target boundary when it is
-implemented; do not introduce a switch or target before its implementation.
+Scene, Tools, Window and CUDA publicly depend on Core. Dear ImGui is a Core
+dependency; `EngineOptions::enableImGui` opts into its context and rendering
+overlay. Window input stays behind the `WindowSurface` hooks, and Core does not
+depend on GLFW. `Panda::Tools` provides scene-independent camera and debug-draw
+utilities. `Panda::Window` is the optional static GLFW window wrapper and remains
+usable without Scene or the ImGui feature.
 
-`Panda::Tools` is a static module library containing Window and its GLFW session.
 `Panda::Cuda` is an optional static module with a C++23 availability query and a
 private C++20 Runtime adapter for device matching and importing one Panda-owned
 dedicated external buffer. Cross-API synchronization remains planned.
@@ -277,7 +278,7 @@ destruction. This wrapper does not create Vulkan surfaces or implement rendering
 | Scene parser    | nlohmann/json           | Private to SceneFileIO; see the [scene specification](contracts/scene.md#persistence-import-and-tools) |
 | Image codec     | `stb_image` / `stb_image_write` | Private to Import image decoding and Tools image writing, with a restricted feature set          |
 | Model import    | Assimp                  | Private to `Panda::Import`; default Assimp importers                                                                   |
-| GUI/gizmos      | Dear ImGui and ImGuizmo | Only `Panda::Tools`; direct application ImGui panels remain possible                                              |
+| GUI             | Dear ImGui               | Core context and Vulkan overlay; opt-in per Engine, with platform input behind `WindowSurface`                 |
 | Physics         | Panda code              | No external physics engine                                                                                        |
 | GPU allocation  | Panda code              | No VMA; limited allocation design in the resource contract                                                        |
 
@@ -287,8 +288,7 @@ Do not carry Boost or other legacy dependencies forward automatically; prefer th
 standard library for ordinary utilities without inventing replacement frameworks.
 
 Dependency origins: [nlohmann/json](https://github.com/nlohmann/json), [stb](https://github.com/nothings/stb),
-[Assimp](https://github.com/assimp/assimp), [Dear ImGui](https://github.com/ocornut/imgui),
-[ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo).
+[Assimp](https://github.com/assimp/assimp), [Dear ImGui](https://github.com/ocornut/imgui).
 
 ### Native graphics API without macro leakage
 

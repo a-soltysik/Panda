@@ -101,7 +101,10 @@ auto createView(const panda::Engine& engine, const panda::Mesh& floor, const pan
 void renderExample(const panda::Engine& engine, const panda::RenderView& view, const panda::OffscreenTarget& target)
 {
     const auto& renderer = engine.getOffscreenRenderer();
-    const auto frame = panda::expect(renderer.render(view, target), "Render shadow example");
+    const auto frame = panda::expect(renderer.beginFrame(target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    }),
+                                     "Render shadow example");
     const auto image = panda::expect(renderer.readPixels(target, frame.completion), "Read the rendered image");
     panda::expect(panda::tools::image::writePng(image, "custom_shader_shadows.png"), "Write the shadow image");
 }

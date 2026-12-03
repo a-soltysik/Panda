@@ -4,7 +4,7 @@ add_library(PandaTest::MockHeaders ALIAS panda_test_mock_headers)
 target_link_libraries(panda_test_mock_headers INTERFACE PandaTest::Support)
 target_include_directories(panda_test_mock_headers INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 
-if(TARGET Panda::Tools)
+if(TARGET Panda::Window)
     panda_add_mock(panda_test_glfw_mock
         REPLACES glfw
         SOURCES external/glfw/GlfwStub.cpp

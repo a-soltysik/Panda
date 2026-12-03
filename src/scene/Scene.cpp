@@ -83,6 +83,11 @@ auto Scene::setSceneMaterial(const Entity& entity, MaterialId materialId) -> Res
     return expect(_state, "Cannot use a moved-from Scene").setSceneMaterial(entity, materialId);
 }
 
+auto Scene::cloneMaterialForEntity(const Entity& entity) -> Result<MaterialId>
+{
+    return expect(_state, "Cannot use a moved-from Scene").cloneMaterialForEntity(entity);
+}
+
 auto Scene::isAlive(const Entity& entity) const noexcept -> bool
 {
     return expect(_state, "Cannot use a moved-from Scene").isAlive(entity);

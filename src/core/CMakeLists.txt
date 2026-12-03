@@ -1,7 +1,7 @@
 panda_add_component(panda_core
-    ALIAS Panda::Panda
-    INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/core"
-    SOURCES
+        ALIAS Panda::Panda
+        INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/core"
+        SOURCES
         Panda.cpp
         Camera.cpp
         Material.cpp
@@ -23,6 +23,7 @@ panda_add_component(panda_core
         ShaderProgram.cpp
         ShaderResources.cpp
         OffscreenRenderer.cpp
+        RenderFrame.cpp
         SubmissionManager.cpp
         WindowRenderer.cpp
         vulkan/external/ExternalBuffer.cpp
@@ -45,6 +46,7 @@ panda_add_component(panda_core
         vulkan/presentation/OffscreenRenderBackend.cpp
         vulkan/presentation/ToneMappingPass.cpp
         vulkan/presentation/WindowPresentation.cpp
+        vulkan/presentation/GuiOverlay.cpp
         vulkan/renderer/FrameBindings.cpp
         vulkan/renderer/DescriptorSets.cpp
         vulkan/renderer/FrameBuffers.cpp
@@ -74,7 +76,7 @@ panda_add_component(panda_core
         vulkan/resources/MeshResource.cpp
         vulkan/resources/TextureResource.cpp
         vulkan/resources/OffscreenTargetResource.cpp
-    PUBLIC_HEADERS
+        PUBLIC_HEADERS
         panda/resources/Buffer.hpp
         panda/rendering/Camera.hpp
         panda/submission/CompletionPoint.hpp
@@ -110,10 +112,11 @@ panda_add_component(panda_core
         panda/vulkan/Error.hpp
         panda/rendering/WindowRenderer.hpp
         panda/rendering/RenderView.hpp
+        panda/rendering/RenderFrame.hpp
         panda/rendering/SampleCount.hpp
         panda/rendering/ShaderProgram.hpp
         panda/rendering/ShaderResources.hpp
-    PRIVATE_HEADERS
+        PRIVATE_HEADERS
         EnvironmentMap.hpp
         Math.hpp
         ResourceId.hpp
@@ -132,6 +135,7 @@ panda_add_component(panda_core
         vulkan/external/ScopedExternalHandle.hpp
         vulkan/performance/PerformanceManagerImpl.hpp
         vulkan/presentation/WindowPresentation.hpp
+        vulkan/presentation/GuiOverlay.hpp
         vulkan/presentation/FrameExecution.hpp
         vulkan/presentation/OffscreenRenderBackend.hpp
         vulkan/presentation/ToneMappingPass.hpp
@@ -171,11 +175,11 @@ panda_add_component(panda_core
         vulkan/renderer/ShaderData.hpp
         vulkan/renderer/RenderViewValidation.hpp
         vulkan/renderer/ShadowView.hpp
-    LIBRARIES PUBLIC panda_base Vulkan::Headers glm::glm)
+        LIBRARIES PUBLIC panda_base Vulkan::Headers glm::glm)
 # Let the linker reject missing symbols in tests that replace either dependency.
 target_link_libraries(panda_core PRIVATE
-    "$<$<NOT:$<IN_LIST:Vulkan::Vulkan,$<TARGET_PROPERTY:PANDA_TEST_REPLACEMENTS>>>:Vulkan::Vulkan>"
-    "$<$<NOT:$<IN_LIST:spirv-reflect-static,$<TARGET_PROPERTY:PANDA_TEST_REPLACEMENTS>>>:spirv-reflect-static>")
+        "$<$<NOT:$<IN_LIST:Vulkan::Vulkan,$<TARGET_PROPERTY:PANDA_TEST_REPLACEMENTS>>>:Vulkan::Vulkan>"
+        "$<$<NOT:$<IN_LIST:spirv-reflect-static,$<TARGET_PROPERTY:PANDA_TEST_REPLACEMENTS>>>:spirv-reflect-static>")
 target_include_directories(panda_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_library(panda_core_internal INTERFACE)
 set_target_properties(panda_core_internal PROPERTIES FOLDER "Panda/Internal")
@@ -183,13 +187,16 @@ target_include_directories(panda_core_internal INTERFACE "${CMAKE_CURRENT_SOURCE
 target_link_libraries(panda_core PRIVATE panda_base_internal)
 panda_add_builtin_shaders(panda_core)
 
-if(PANDA_BUILD_CUDA)
+target_link_libraries(panda_core PUBLIC panda_imgui_core)
+target_compile_definitions(panda_core PRIVATE PANDA_HAS_IMGUI=1)
+
+if (PANDA_BUILD_CUDA)
     # Supply DeviceUuid headers without Core's C++23 requirement to the CUDA 20 adapter.
     add_library(panda_core_cuda_adapter_api INTERFACE)
     set_target_properties(panda_core_cuda_adapter_api PROPERTIES FOLDER "Panda/Internal")
     target_include_directories(panda_core_cuda_adapter_api INTERFACE "${PROJECT_SOURCE_DIR}/include/core")
     target_link_libraries(panda_core_cuda_adapter_api INTERFACE Vulkan::Headers)
-endif()
+endif ()
 
 set_target_properties(panda_core PROPERTIES OUTPUT_NAME panda)
 target_compile_definitions(panda_core PRIVATE PANDA_VERSION_TEXT="${PROJECT_VERSION}")

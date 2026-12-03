@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+struct ImGuiContext;
+
 namespace panda
 {
 
@@ -39,6 +41,27 @@ public:
     /// @brief Queries the actual framebuffer size, including zero while minimized.
     /// @return Pixel extent with x as width and y as height, or a window-system failure.
     [[nodiscard]] virtual auto getFramebufferExtent() const -> Result<glm::uvec2> = 0;
+
+    /// @brief Initializes this surface's optional ImGui platform backend.
+    /// The default accepts Engine-owned ImGui with application-managed input.
+    [[nodiscard]] virtual auto initializeImGuiPlatform(ImGuiContext& context) const -> Result<void>
+    {
+        static_cast<void>(context);
+        return {};
+    }
+
+    /// @brief Updates platform input and display metrics before ImGui::NewFrame().
+    [[nodiscard]] virtual auto beginImGuiPlatformFrame(ImGuiContext& context) const -> Result<void>
+    {
+        static_cast<void>(context);
+        return {};
+    }
+
+    /// @brief Releases the optional platform backend before Engine destroys its ImGui context.
+    virtual void shutdownImGuiPlatform(ImGuiContext& context) const noexcept
+    {
+        static_cast<void>(context);
+    }
 };
 
 }

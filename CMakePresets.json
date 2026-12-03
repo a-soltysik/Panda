@@ -250,7 +250,8 @@
         "PANDA_ENABLE_CLANG_TIDY": "OFF",
         "PANDA_ENABLE_CPPCHECK": "OFF",
         "PANDA_ENABLE_CLANG_FORMAT": "OFF",
-        "PANDA_BUILD_TOOLS": "ON"
+        "PANDA_BUILD_TOOLS": "ON",
+        "PANDA_BUILD_WINDOW": "ON"
       }
     },
     {

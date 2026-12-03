@@ -83,6 +83,39 @@ auto WindowRenderer::getEffectivePresentationMode() const noexcept -> std::optio
     return _presentation.getEffectivePresentationMode();
 }
 
+auto WindowRenderer::getImGuiContext() const noexcept -> ImGuiContext*
+{
+    return _presentation.getImGuiContext();
+}
+
+auto WindowRenderer::beginFrame() const -> Result<RenderFrame>
+{
+    auto* const context = getImGuiContext();
+    if (context != nullptr)
+    {
+        if (const auto begun = _presentation.beginImGuiFrame(); !begun)
+        {
+            return std::unexpected {begun.error()};
+        }
+    }
+    return RenderFrame {this, context, context != nullptr};
+}
+
+auto WindowRenderer::finishImGuiFrame() const -> Result<void>
+{
+    return _presentation.finishImGuiFrame();
+}
+
+void WindowRenderer::discardImGuiFrame() const noexcept
+{
+    _presentation.discardImGuiFrame();
+}
+
+void WindowRenderer::discardImGuiDrawData() const noexcept
+{
+    _presentation.discardImGuiDrawData();
+}
+
 auto WindowRenderer::setPresentationMode(EngineOptions::PresentationMode mode) const -> Result<void>
 {
     return _presentation.setPresentationMode(mode);
@@ -93,8 +126,12 @@ auto WindowRenderer::getSupportedSampleCounts() const -> Result<std::vector<Samp
     return _presentation.getSupportedSampleCounts();
 }
 
-auto WindowRenderer::render(const RenderView& view) const -> Result<FrameResult>
+auto WindowRenderer::renderFrame(const RenderView& view) const -> Result<FrameResult>
 {
+    if (_presentation.isImGuiFrameActive())
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Finish the ImGui phase before rendering")};
+    }
     const auto frameStart = startWindowCpuFrameTimer(_performance);
     auto submittedPerformanceSlot = std::optional<std::size_t> {};
     if (const auto valid = core::vulkan::renderer::validateRenderView(view, _maxLights, _pool); !valid)
@@ -122,6 +159,10 @@ auto WindowRenderer::renderWithUploads(const RenderView& view,
 auto WindowRenderer::renderWithCapture(const RenderView& view, const OffscreenTarget& target) const
     -> Result<FrameResult>
 {
+    if (_presentation.isImGuiFrameActive())
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Finish the ImGui phase before rendering")};
+    }
     const auto frameStart = startWindowCpuFrameTimer(_performance);
     auto submittedPerformanceSlot = std::optional<std::size_t> {};
     if (const auto valid = validateCaptureTarget(target, _pool); !valid)

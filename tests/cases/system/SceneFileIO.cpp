@@ -142,7 +142,9 @@ TEST_F(SceneFileIOSystem, ImportedGltfDoubleSidedMaterialRendersFromBothSides)
     view.backgroundColor = {};
 
     const auto renderCenter = [&]() -> panda::Result<std::array<std::uint8_t, 4>> {
-        const auto frame = engine().getOffscreenRenderer().render(view, *target);
+        const auto frame = engine().getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        });
         if (!frame)
         {
             return std::unexpected {frame.error()};
@@ -322,9 +324,14 @@ TEST_F(SceneFileIOSystem, ImportsDistinctGltfSamplersForOneImage)
         .extent = {32, 32}
     });
     ASSERT_TRUE(target) << target.error().message;
-    const auto firstFrame = engine().getOffscreenRenderer().render(view, *target);
+    const auto firstFrame = engine().getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+        return frameScope.render(view);
+    });
     ASSERT_TRUE(firstFrame) << firstFrame.error().message;
-    const auto cachedSamplerFrame = engine().getOffscreenRenderer().render(view, *target);
+    const auto cachedSamplerFrame =
+        engine().getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
+            return frameScope.render(view);
+        });
     ASSERT_TRUE(cachedSamplerFrame) << cachedSamplerFrame.error().message;
 }
 

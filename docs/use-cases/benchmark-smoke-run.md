@@ -7,7 +7,7 @@ of Panda's public frame timings and save the run details. The flow starts with
 command-line arguments and ends with a JSON report and process outcome. Only the
 `smoke` profile is implemented; it uploads a floor, cube and sphere meshes before
 warmup and measurement, then submits a fixed ten-draw colored scene and light list
-through `WindowRenderer::render(view)`. It exercises the live mesh, lighting and
+through `WindowRenderer::beginFrame()` and `RenderFrame::render(view)`. It exercises the live mesh, lighting and
 shadow paths, but is not a representative scene benchmark or performance baseline.
 
 **The benchmark** validates settings, drives the timed phases and checks that the
@@ -80,6 +80,7 @@ sequenceDiagram
     participant C as Engine
     participant E as EngineFeatures
     participant R as WindowRenderer
+    participant RF as RenderFrame
     participant U as UploadBatch
     participant P as PerformanceManager
     participant F as Output files
@@ -119,15 +120,19 @@ sequenceDiagram
         B -->> S: Step 3 - environment and prepared workload
         loop Until warmup duration ends
             S ->> B: Step 4 - verify window and submit frame
-            B ->> C: render(fixed colored scene and light list)
-            C -->> B: Presented frame and completion point
+            B ->> R: beginFrame()
+            R -->> B: RenderFrame
+            B ->> RF: render(fixed colored scene and light list)
+            RF -->> B: Presented frame and completion point
             S ->> P: Step 4 - drain and discard warmup samples
             S ->> W: Process events and recheck extent
         end
         loop Until measurement duration ends
             S ->> B: Step 5 - verify window and submit frame
-            B ->> C: render(fixed colored scene and light list)
-            C -->> B: Presented frame and completion point
+            B ->> R: beginFrame()
+            R -->> B: RenderFrame
+            B ->> RF: render(fixed colored scene and light list)
+            RF -->> B: Presented frame and completion point
             S ->> P: Step 5 - drain and retain measurement-range samples
             S ->> W: Process events and recheck extent
         end

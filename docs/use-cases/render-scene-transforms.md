@@ -49,9 +49,10 @@ renderer use without Scene. For persistence, see
    spot lights. Visibility applies to each object independently.
 5. **Publish the snapshot.** Scene returns a value independent of subsequent scene
    edits, including copies of its environment and skybox handles. The application
-   may override those fields for this view, then passes it to
-   `WindowRenderer::render()` in its frame loop. Engine performs renderer data and
-   resource-ownership validation before submission.
+   may override those fields for this view, then obtains a frame from
+   `WindowRenderer::beginFrame()` and passes the snapshot to
+   `RenderFrame::render()`. The frame validates renderer data and resource
+   ownership before submission.
 
 ```mermaid
 sequenceDiagram
@@ -61,6 +62,7 @@ sequenceDiagram
     participant B as SceneRenderViewBuilder
     participant M as SceneTransformMath
     participant C as Engine
+    participant F as RenderFrame
     A ->> S: Step 1 - setEnvironment(optional) and setSkybox(optional)
     S ->> D: Retain or clear scene environment handles
     A ->> S: Step 2 - createRenderView(aspectRatio)
@@ -88,8 +90,10 @@ sequenceDiagram
     opt Per-view override
         A ->> A: Replace or clear snapshot environment fields
     end
-    A ->> C: render(snapshot)
-    C ->> C: Validate renderer data and resource ownership
+    A ->> C: beginFrame()
+    C -->> A: RenderFrame
+    A ->> F: render(snapshot)
+    F ->> C: Validate renderer data and resource ownership
 ```
 
 ## Notes
@@ -130,7 +134,7 @@ Deleting the active camera clears selection instead of choosing another object.
 
 **Success.** The application receives prepared renderer input, with no GPU work yet
 submitted. Scene edits affect the next snapshot. Renderer-specific validation, such
-as rejecting a mesh from another Engine, occurs in `WindowRenderer::render()`.
+as rejecting a mesh from another Engine, occurs in `RenderFrame::render()`.
 
 **Failure.** No partial snapshot escapes. Updating derived caches does not change
 the authoritative transforms or component values.

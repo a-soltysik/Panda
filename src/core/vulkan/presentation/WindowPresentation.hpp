@@ -27,6 +27,8 @@
 #include "presentation/SwapchainGeneration.hpp"
 #include "resources/memory/MemoryPool.hpp"
 
+struct ImGuiContext;
+
 namespace panda::core::vulkan
 {
 namespace api_detail = ::panda::detail;
@@ -36,10 +38,12 @@ enum class SwapchainMaintenance : std::uint8_t;
 namespace presentation
 {
 class OffscreenRenderBackend;
+class GuiOverlay;
 }
 
 struct WindowPresentationCreateInfo
 {
+    vk::Instance instance;
     vk::PhysicalDevice physicalDevice;
     const vk::raii::Device& device;
     vk::SurfaceKHR surface;
@@ -51,6 +55,7 @@ struct WindowPresentationCreateInfo
     resources::MemoryPool* pool {nullptr};
     api_detail::PerformanceManagerImpl* performance {nullptr};
     std::shared_ptr<TextureFilteringPreset> textureFilteringPreset;
+    std::shared_ptr<presentation::GuiOverlay> guiOverlay;
     EngineOptions::PresentationMode presentationMode {EngineOptions::PresentationMode::Fifo};
     std::uint32_t maxLights;
 };
@@ -87,6 +92,13 @@ public:
     [[nodiscard]] auto renderWithCapture(const CaptureFrameRequest& request) -> std::expected<FrameResult, Error>;
     [[nodiscard]] auto drain() -> std::expected<void, Error>;
 
+    [[nodiscard]] auto getImGuiContext() const noexcept -> ImGuiContext*;
+    [[nodiscard]] auto beginImGuiFrame() -> Result<void>;
+    [[nodiscard]] auto finishImGuiFrame() -> Result<void>;
+    void discardImGuiFrame() noexcept;
+    void discardImGuiDrawData() noexcept;
+    [[nodiscard]] auto isImGuiFrameActive() const noexcept -> bool;
+
 private:
     struct AcquiredImage
     {
@@ -118,15 +130,21 @@ private:
     explicit WindowPresentation(const WindowPresentationCreateInfo& info);
 
     [[nodiscard]] auto initialize(const WindowPresentationCreateInfo& info) -> std::expected<void, Error>;
+    [[nodiscard]] auto initializeImGui() -> std::expected<void, Error>;
     [[nodiscard]] auto initializeFrameResources(const WindowPresentationCreateInfo& info) -> std::expected<void, Error>;
     [[nodiscard]] auto initializeAcquireSemaphores() -> std::expected<void, Error>;
     [[nodiscard]] auto initializeWindowPresentation() -> std::expected<void, Error>;
     [[nodiscard]] auto verifyReleaseFunction() const -> std::expected<void, Error>;
     [[nodiscard]] auto initializeAcquireSemaphore(vk::raii::Semaphore& semaphore) const -> std::expected<void, Error>;
     [[nodiscard]] auto recreate(glm::uvec2 requested) -> std::expected<void, Error>;
+    [[nodiscard]] auto updateGuiOverlaySwapchain() -> std::expected<void, Error>;
+    [[nodiscard]] auto beginWindowImGuiFrame() -> Result<void>;
     void handleGenerationFailure(const SwapchainGenerationError& failure);
     [[nodiscard]] auto recordFrame(std::size_t slotIndex, const SwapchainImage& image, const RenderView& view)
         -> std::expected<void, Error>;
+    [[nodiscard]] auto recordGuiOverlay(vk::CommandBuffer command,
+                                        const SwapchainImage& image,
+                                        const SwapchainGeneration& generation) -> Result<void>;
     [[nodiscard]] auto waitCompletion(std::uint64_t value) const -> std::expected<void, Error>;
     [[nodiscard]] auto waitPresentation() -> std::expected<void, Error>;
     [[nodiscard]] auto activeGeneration() -> SwapchainGeneration&;
@@ -176,6 +194,7 @@ private:
     [[nodiscard]] auto abortAcquire(FrameSelection selection) -> std::expected<void, Error>;
 
     vk::PhysicalDevice _physicalDevice;
+    vk::Instance _instance;
     const vk::raii::Device& _device;
     vk::raii::Queue _presentQueue;
     vk::SurfaceKHR _surface {};
@@ -196,6 +215,9 @@ private:
     bool _faulted {false};
     bool _acquireRetirementFailed {false};
     std::optional<PendingImageRecovery> _pendingImageRecovery;
+    std::shared_ptr<presentation::GuiOverlay> _guiOverlay;
+    bool _imguiPlatformInitialized {false};
+    bool _imguiFrameActive {false};
 };
 
 }

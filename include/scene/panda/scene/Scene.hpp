@@ -261,6 +261,11 @@ public:
     /// @brief Selects a registered scene material for an object's mesh.
     [[nodiscard]] auto setSceneMaterial(const Entity& entity, MaterialId materialId) -> Result<void>;
 
+    /// @brief Copies an object's current material and assigns the copy to that object's mesh.
+    /// @return The new document-local ID, or InvalidArgument when the object has no mesh.
+    /// Failure leaves both the object assignment and registered materials unchanged.
+    [[nodiscard]] auto cloneMaterialForEntity(const Entity& entity) -> Result<MaterialId>;
+
     /// @brief Attaches or removes a validated perspective lens; removing it clears active selection.
     [[nodiscard]] auto setCamera(const Entity& entity, std::optional<PerspectiveCamera> camera) -> Result<void>;
 
@@ -293,8 +298,7 @@ public:
     /// @return A snapshot retaining its meshes, environment and skybox, or InvalidArgument for a missing camera or invalid pose.
     /// Visible lights retain their optional shadow settings in the returned render snapshot.
     /// Compatible built-in opaque and masked mesh objects share one draw with per-object instances; blended and custom-program objects remain separate.
-    /// WindowRenderer::render() and OffscreenRenderer::render() validate renderer input
-    /// and the configured light budget.
+    /// RenderFrame::render() validates renderer input and the configured light budget.
     /// Camera/light poses require positive uniform world scale without shear.
     /// Calls are serialized with Scene mutation; no GPU work is submitted.
     [[nodiscard]] auto createRenderView(float aspectRatio) -> Result<RenderView>;

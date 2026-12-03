@@ -33,9 +33,10 @@ provider is borrowed.
 2. **Check the render extent.** Before projection or frame work, an application
    with an `Engine` reads `Window::getFramebufferExtent()`, a `glm::uvec2` whose
    x component is width and y is height in pixels. If either
-   dimension is zero, it skips `WindowRenderer::render(view)`. Otherwise it renders;
-   `WindowRenderer::render(view)` still returns `FrameResult::Status::Suspended` if the
-   extent becomes zero between the query and image acquisition. [UC Render and
+   dimension is zero, it skips frame creation. Otherwise it calls
+   `WindowRenderer::beginFrame()` and then `RenderFrame::render(view)`;
+   `render(view)` still returns `FrameResult::Status::Suspended` if the extent
+   becomes zero between the query and image acquisition. [UC Render and
    present an application view](render-view.md) describes other outcomes; [UC
    Suspend presentation and recreate the swapchain](recreate-swapchain.md)
    explains the extent and generation path.
@@ -51,6 +52,7 @@ sequenceDiagram
     participant A as Application
     participant W as Window
     participant C as Engine
+    participant F as RenderFrame
     participant G as GLFW
     loop Application event loop
         A->>W: Step 1 - shouldClose()
@@ -71,10 +73,12 @@ sequenceDiagram
                     G-->>W: Events processed
                     W-->>A: Result<void>
                 else Extent is nonzero
-                    A->>C: Step 2 - render(view)
+                    A->>C: Step 2 - beginFrame()
+                    C-->>A: RenderFrame
+                    A->>F: render(view)
                     Note over A,C: Step 2 - UC Render and present an application view
                     Note over A,C: Step 2 - UC Suspend presentation and recreate the swapchain
-                    C-->>A: FrameResult
+                    F-->>A: FrameResult
                     alt Frame became Suspended
                         A->>W: Step 3 - waitForInput()
                         W->>G: Wait for and process events
@@ -122,8 +126,8 @@ swapchain if required; see [UC Suspend presentation and recreate the swapchain](
 |                    | Point and condition                                                                                                                        | Response                                                                                                            | Resulting state and next action                                                                                                                                                                 |
 |--------------------|--------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Variant&nbsp;1** | Step 1: `shouldClose()` returns `true` after an event was processed                                                                        | The application leaves the loop                                                                                     | The `Window` remains alive until its owner releases it; a close request alone does not destroy it                                                                                               |
-| **Variant&nbsp;2** | Step 2: the queried extent is zero, or `WindowRenderer::render(view)` returns `Suspended` after a concurrent resize                               | Skip frame work and use `waitForInput()` in Step 3                                                                  | After an event wakes the wait, the next iteration checks close state and rechecks the extent before frame work; see [UC Suspend presentation and recreate the swapchain](recreate-swapchain.md) |
-| **Error&nbsp;1**   | Step 2: `WindowRenderer::render(view)` returns an error                                                                                           | Propagate or handle the frame error as described by the [UC Render and present an application view](render-view.md) | No `FrameResult` is available for this iteration; the error's recovery rules determine whether the loop can continue                                                                            |
+| **Variant&nbsp;2** | Step 2: the queried extent is zero, or `RenderFrame::render(view)` returns `Suspended` after a concurrent resize | Skip frame work and use `waitForInput()` in Step 3 | After an event wakes the wait, the next iteration checks close state and rechecks the extent before frame work; see [UC Suspend presentation and recreate the swapchain](recreate-swapchain.md) |
+| **Error&nbsp;1**   | Step 2: `beginFrame()` or `RenderFrame::render(view)` returns an error | Propagate or handle the frame error as described by the [UC Render and present an application view](render-view.md) | No `FrameResult` is available for this iteration; the error's recovery rules determine whether the loop can continue |
 | **Error&nbsp;2**   | Step 3: `processInput()` or `waitForInput()` reports a GLFW event error                                                                    | Return or handle the `Error`; these operations report failures through `Result<void>`                               | Do not infer that a requested window change has taken effect; query current state before continuing                                                                                             |
 | **Error&nbsp;3**   | A size/minimized query or request reports an error; `setSize()` also rejects zero or dimensions above `INT_MAX`                            | Handle the returned error; invalid size returns `InvalidArgument` before a GLFW call                                | A failed query is distinct from a minimized result; resolve the cause before relying on observed state                                                                                          |
 | **Error&nbsp;4**   | A window operation uses a moved-from `Window`, runs on the wrong thread or inside a callback, or `waitForInput()` has no live Panda window | Panda treats this as a fatal lifetime-contract violation, not a recoverable `Result`                                | Keep operations on the owning thread, outside callbacks, with a live window; the process cannot recover in place                                                                                |
