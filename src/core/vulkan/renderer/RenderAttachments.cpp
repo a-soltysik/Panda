@@ -730,7 +730,7 @@ void RenderAttachments::transitionDepth(vk::CommandBuffer command, std::size_t f
         .image = frame.depthAttachment->getNative(),
         .subresourceRange = vk::ImageSubresourceRange {.aspectMask = vk::ImageAspectFlagBits::eDepth,
                                                                                                            .levelCount = 1,
-                                                                                                           .layerCount = frame.shadowMap->getArrayLayers()}
+                                                                                                           .layerCount = 1}
     };
     command.pipelineBarrier2(vk::DependencyInfo {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
 }
@@ -799,7 +799,7 @@ void RenderAttachments::transitionShadowForAttachment(vk::CommandBuffer command,
         .image = frame.shadowMap->getNative(),
         .subresourceRange = vk::ImageSubresourceRange {.aspectMask = vk::ImageAspectFlagBits::eDepth,
                                                                                                                .levelCount = 1,
-                                                                                                               .layerCount = 1}
+                                                                                                               .layerCount = frame.shadowMap->getArrayLayers()}
     };
     command.pipelineBarrier2(vk::DependencyInfo {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
 }

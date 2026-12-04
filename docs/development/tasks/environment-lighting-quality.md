@@ -62,6 +62,8 @@ and [GPU Gems: Ambient Occlusion](https://developer.nvidia.com/gpugems/gpugems/p
 - Linux `gcc-quality` build, interface-header checks and format checks passed.
 - Linux CUDA analysis passed.
 - Linux `gcc-fast` build and CTest passed: 840/840 tests; 8 skipped.
+- The Linux `gcc-coverage` lavapipe benchmark smoke passed under Xvfb; repeating it with the Khronos validation layer
+  produced no Vulkan validation errors.
 - `python .agents/skills/panda-project-maintenance/scripts/check_docs.py`: 94 Markdown files and the task queue checked;
   no structural errors.
 - Windows and Linux `docs-checks`: 47 diagrams in 102 Markdown files passed. Linux public API docs generated.
@@ -69,6 +71,5 @@ and [GPU Gems: Ambient Occlusion](https://developer.nvidia.com/gpugems/gpugems/p
   AO was disabled, identifying it as direct-light shadowing. The right-side panel width and collapse behavior were
   visually checked. A later viewer capture showed the FPS overlay at 641.9 FPS; this is one reading, not a benchmark.
 
-Visually inspect the calibration scene at several environment intensities and roughness values, and recheck the ImGui
-ID warning after the scope fix. Keep this task In progress until those visual checks and the learning handoff are
-complete.
+The maintainer accepted this task. The calibration scene at several environment intensities and roughness values and
+the ImGui ID warning after the scope fix were not visually rechecked. The learning handoff remains unconfirmed.

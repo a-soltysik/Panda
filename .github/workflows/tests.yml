@@ -44,6 +44,7 @@ jobs:
       - name: Run all registered tests on lavapipe
         run: >-
           xvfb-run -a env
+          XDG_SESSION_TYPE=x11
           VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
           ctest --preset gcc-coverage-all
       - name: Generate coverage report

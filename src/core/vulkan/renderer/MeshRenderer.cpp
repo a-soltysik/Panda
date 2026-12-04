@@ -226,25 +226,45 @@ auto MeshRenderer::resize(vk::Extent2D extent, vk::Format colorFormat, SampleCou
 
 auto MeshRenderer::updateFrame(std::size_t frameIndex, const RenderView& view) -> std::expected<void, Error>
 {
-    const auto frameViews = FrameViews {.shadowArray = _attachments->getShadowView(frameIndex),
-                                        .textureFallback = _attachments->getShadowLayerView(frameIndex, 0),
-                                        .environmentDepth = _attachments->getEnvironmentDepthView(frameIndex)};
+    if (const auto updated = updateFrameBindings(frameIndex, view); !updated)
+    {
+        return updated;
+    }
+    if (const auto prepared =
+            panda::expect(_applicationBindings, "Custom shader bindings are unavailable").prepare(frameIndex, view);
+        !prepared)
+    {
+        return prepared;
+    }
+    return pipelineCache().prepare(view);
+}
+
+auto MeshRenderer::updateFrameBindings(std::size_t frameIndex, const RenderView& view) -> std::expected<void, Error>
+{
+    auto frameViews = FrameViews {.shadowArray = _attachments->getShadowView(frameIndex),
+                                  .textureFallback = _attachments->getShadowLayerView(frameIndex, 0),
+                                  .environmentDepth = _attachments->getEnvironmentDepthView(frameIndex)};
     if (const auto updated = _bindings->updateFrameWithViews(frameIndex, view, frameViews); !updated)
     {
         return updated;
     }
     const auto shadowLayerCount = _bindings->getShadowAtlasPlan(frameIndex).atlasLayerCount;
-    return _attachments->ensureShadowAtlasLayers(frameIndex, shadowLayerCount)
-        .and_then([&](bool atlasGrown) {
-            return atlasGrown ? _bindings->updateFrameWithViews(frameIndex, view, frameViews)
-                              : std::expected<void, Error> {};
-        })
-        .and_then([&] {
-            return _applicationBindings->prepare(frameIndex, view);
-        })
-        .and_then([&] {
-            return pipelineCache().prepare(view);
-        });
+    auto atlasGrown = _attachments->ensureShadowAtlasLayers(frameIndex, shadowLayerCount);
+    if (!atlasGrown)
+    {
+        return std::unexpected {std::move(atlasGrown.error())};
+    }
+    if (*atlasGrown)
+    {
+        frameViews = FrameViews {.shadowArray = _attachments->getShadowView(frameIndex),
+                                 .textureFallback = _attachments->getShadowLayerView(frameIndex, 0),
+                                 .environmentDepth = _attachments->getEnvironmentDepthView(frameIndex)};
+        if (const auto updated = _bindings->updateFrameWithViews(frameIndex, view, frameViews); !updated)
+        {
+            return updated;
+        }
+    }
+    return {};
 }
 
 auto MeshRenderer::getSampleCount() const noexcept -> vk::SampleCountFlagBits

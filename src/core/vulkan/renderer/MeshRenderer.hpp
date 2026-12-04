@@ -100,6 +100,8 @@ private:
     [[nodiscard]] auto initialize(const MeshRendererCreateInfo& info) -> std::expected<void, Error>;
     [[nodiscard]] auto initializeAttachments(const MeshRendererCreateInfo& info) -> std::expected<void, Error>;
     [[nodiscard]] auto initializeBindingsAndPipeline() -> std::expected<void, Error>;
+    [[nodiscard]] auto updateFrameBindings(std::size_t frameIndex, const RenderView& view)
+        -> std::expected<void, Error>;
     void recordShadowPass(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
     void recordShadowLayer(vk::CommandBuffer command,
                            std::size_t frameIndex,
