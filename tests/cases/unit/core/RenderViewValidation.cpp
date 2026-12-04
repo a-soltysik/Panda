@@ -62,6 +62,14 @@ TEST(RenderViewValidation, RejectsInvalidAmbientAndBackgroundSettings)
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 
     view = RenderView {};
+    view.environmentIntensity = -1.0F;
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+
+    view = RenderView {};
+    view.environmentIntensity = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+
+    view = RenderView {};
     view.backgroundColor.z = -1.0F;
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 

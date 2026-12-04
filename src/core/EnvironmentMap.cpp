@@ -20,6 +20,8 @@
 #include <utility>
 #include <vector>
 
+#include "Math.hpp"
+
 namespace panda::detail
 {
 namespace
@@ -55,8 +57,7 @@ auto makeHammersleyPoints(std::uint32_t count) -> std::vector<HammersleyPoint>
     auto points = std::vector<HammersleyPoint>(count);
     for (auto index = std::uint32_t {}; index < count; ++index)
     {
-        points.at(index) = {.x = static_cast<float>(index) / static_cast<float>(count),
-                            .y = environmentMapRadicalInverse(index)};
+        points.at(index) = {.x = static_cast<float>(index) / static_cast<float>(count), .y = radicalInverse(index)};
     }
     return points;
 }
@@ -343,17 +344,6 @@ auto environmentMapDirectionForFace(std::uint32_t face, glm::vec2 uv) -> glm::ve
     default:
         return glm::normalize(glm::vec3 {-faceS, -faceT, -1.0F});
     }
-}
-
-auto environmentMapRadicalInverse(std::uint32_t index) -> float
-{
-    auto bits = index;
-    bits = (bits << 16U) | (bits >> 16U);
-    bits = ((bits & 0x55555555U) << 1U) | ((bits & 0xAAAAAAAAU) >> 1U);
-    bits = ((bits & 0x33333333U) << 2U) | ((bits & 0xCCCCCCCCU) >> 2U);
-    bits = ((bits & 0x0F0F0F0FU) << 4U) | ((bits & 0xF0F0F0F0U) >> 4U);
-    bits = ((bits & 0x00FF00FFU) << 8U) | ((bits & 0xFF00FF00U) >> 8U);
-    return static_cast<float>(bits) * 2.3283064365386963e-10F;
 }
 
 void storeEnvironmentRadiance(std::vector<std::uint16_t>& pixels, std::size_t pixel, glm::vec3 color)

@@ -63,7 +63,7 @@ struct SceneObjectDocument
 /// @brief Versioned, handle-free value description of the Panda scene state.
 struct SceneDocument
 {
-    std::uint32_t version {1};                            ///< Scene document schema version.
+    std::uint32_t version {2};                            ///< Scene document schema version.
     DocumentId documentId {0};                            ///< Stable identity of the document.
     SceneSettings settings {};                            ///< Renderer and background settings.
     std::optional<ObjectId> activeCameraId;               ///< ID of the object selected as the active camera.

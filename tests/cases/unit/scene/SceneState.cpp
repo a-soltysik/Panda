@@ -750,12 +750,16 @@ TEST(SceneState, ValidatesSettingsAndManagesRegisteredMaterials)
     const auto settings = panda::scene::SceneSettings {
         .ambientColor = {0.2F, 0.3F, 0.4F},
         .ambientIntensity = 0.5F,
+        .environmentIntensity = 1.75F,
+        .screenSpaceOcclusionEnabled = false,
         .requestedSampleCount = panda::SampleCount::Two,
         .backgroundColor = {0.6F, 0.7F, 0.8F}
     };
     ASSERT_TRUE(scene.setSettings(settings));
     EXPECT_EQ(scene.getSettings().ambientColor, settings.ambientColor);
     EXPECT_EQ(scene.getSettings().ambientIntensity, settings.ambientIntensity);
+    EXPECT_EQ(scene.getSettings().environmentIntensity, settings.environmentIntensity);
+    EXPECT_EQ(scene.getSettings().screenSpaceOcclusionEnabled, settings.screenSpaceOcclusionEnabled);
     EXPECT_EQ(scene.getSettings().requestedSampleCount, settings.requestedSampleCount);
     EXPECT_EQ(scene.getSettings().backgroundColor, settings.backgroundColor);
 
@@ -764,6 +768,12 @@ TEST(SceneState, ValidatesSettingsAndManagesRegisteredMaterials)
     EXPECT_FALSE(scene.setSettings(invalidSettings));
     invalidSettings = settings;
     invalidSettings.ambientIntensity = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_FALSE(scene.setSettings(invalidSettings));
+    invalidSettings = settings;
+    invalidSettings.environmentIntensity = -1.0F;
+    EXPECT_FALSE(scene.setSettings(invalidSettings));
+    invalidSettings = settings;
+    invalidSettings.environmentIntensity = std::numeric_limits<float>::infinity();
     EXPECT_FALSE(scene.setSettings(invalidSettings));
     invalidSettings = settings;
     invalidSettings.backgroundColor.x = std::numeric_limits<float>::infinity();

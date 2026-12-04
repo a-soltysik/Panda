@@ -15,6 +15,13 @@ namespace panda::core::vulkan::renderer
 {
 struct FrameBufferDescriptors;
 
+struct FrameViews
+{
+    vk::ImageView shadowArray;
+    vk::ImageView textureFallback;
+    vk::ImageView environmentDepth;
+};
+
 [[nodiscard]] auto validateCustomShaderLayouts(const ShaderProgramLayout& camera, const ShaderProgramLayout* shadow)
     -> Result<void>;
 
@@ -46,10 +53,7 @@ public:
     [[nodiscard]] auto textureLayout() const noexcept -> vk::DescriptorSetLayout;
 
     [[nodiscard]] auto materialTextureBindings() const -> std::vector<vk::DescriptorSetLayoutBinding>;
-    void write(std::size_t index,
-               const FrameBufferDescriptors& buffers,
-               vk::ImageView shadowView,
-               const RenderView& view);
+    void write(std::size_t index, const FrameBufferDescriptors& buffers, FrameViews views, const RenderView& view);
 
 private:
     void writeEnvironment(vk::DescriptorSet descriptorSet, const RenderView& view);
@@ -58,6 +62,10 @@ private:
     [[nodiscard]] auto descriptorSetLayouts() -> Result<std::vector<vk::DescriptorSetLayout>>;
     [[nodiscard]] auto initializePipelineLayout() -> Result<void>;
     [[nodiscard]] auto shaderBinding(std::string_view name) const -> const ReflectedDescriptorBinding&;
+    [[nodiscard]] auto frameDescriptorWrites(std::size_t index,
+                                             const FrameBufferDescriptors& buffers,
+                                             const vk::DescriptorImageInfo& shadowImageInfo) const
+        -> std::vector<vk::WriteDescriptorSet>;
 
     const vk::raii::Device& _device;
     vk::raii::DescriptorSetLayout _descriptorSetLayout {nullptr};

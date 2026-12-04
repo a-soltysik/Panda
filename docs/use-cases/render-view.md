@@ -63,9 +63,12 @@ swapchain synchronization. A returned
    with no lights.
    `RenderView::environment` optionally supplies preprocessed diffuse and specular
    cubemaps for Lit materials; `RenderView::skybox` independently selects the
-   visible background. A view built from `Scene` copies its scene-wide settings
-   and groups compatible built-in opaque and masked mesh objects; scene objects
-   remain separate. The application may still override view settings before rendering.
+   visible background. `RenderView::environmentIntensity` controls only diffuse
+   and specular IBL, and `RenderView::screenSpaceOcclusionEnabled` toggles its
+   dynamic local visibility estimate; material occlusion maps remain active either
+   way. A view built from `Scene` copies its scene-wide settings and groups
+   compatible built-in opaque and masked mesh objects; scene objects remain
+   separate. The application may still override view settings before rendering.
    Mesh handles are ordinary values; Panda does not create entities or own application
    transforms.
    A mesh material may select a same-Engine `ShaderProgram` with standard mesh
@@ -124,7 +127,11 @@ swapchain synchronization. A returned
    `FrameExecution` records the shared HDR scene and SDR output pass described by
    [UC Render a view through the shared HDR path](render-hdr-output.md). It updates
    material, light, shadow and built-in instance records through `FrameBindings`;
-   `MeshRenderer` renders configured shadow maps before the camera view. Each
+   `MeshRenderer` renders configured shadow maps before the camera view. If an
+   environment is active and screen-space AO is enabled, it also renders an
+   opaque/masked, depth-tested camera-depth prepass for draws with a compatible
+   built-in or explicit shadow pipeline; it is used only for indirect environment
+   visibility. Each
    nonempty built-in mesh draw uses one instanced draw in the camera pass and each
    applicable shadow view, even when the list has one item. `MeshPipelineCache`
    prepares the selected camera program against the mesh's reflected inputs and
@@ -245,10 +252,13 @@ other objects or create a bloom halo. Base-color, metallic-roughness and emissiv
 require TexCoord0. A Lit normal map uses TexCoord0 and Tangent; without either attribute
 it is ignored with a warning, leaving the interpolated mesh normal in use. Normal-map
 scale defaults to 1, multiplies tangent-space X and Y, and accepts any finite value.
-Lit materials can use a linear UNORM occlusion map whose red channel scales only the
-constant ambient contribution; `occlusionStrength` blends from no effect (0) to the
-full map (1). It does not dim direct light or shadows. Lit materials evaluate the
-directional, point and spot lights with a Cook-Torrance microfacet specular
+Lit materials can use a linear UNORM occlusion map whose red channel scales indirect
+lighting: fallback ambient without an environment, or diffuse and roughness-aware
+specular IBL when an environment is selected. `occlusionStrength` blends from no
+effect (0) to the full map (1). It does not dim direct light, direct shadows or
+emission. Dynamic screen-space AO can further reduce environment lighting and can
+be disabled independently. Lit materials evaluate the directional, point and spot
+lights with a Cook-Torrance microfacet specular
 term: GGX normal distribution,
 Schlick-GGX geometry and Schlick Fresnel with dielectric F0 0.04. Lambert diffuse is
 combined with that specular term. Each Lit material supplies metallic and roughness,

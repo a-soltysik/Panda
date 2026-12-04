@@ -1554,6 +1554,126 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     EXPECT_EQ(*retainedStatus, panda::WaitStatus::Completed);
 }
 
+TEST_F(OffscreenRenderBackendSystem, ScalesEnvironmentLightingAndOccludesNearbySurfaces)
+{
+    auto& engine = activeEngine();
+    const auto target = engine.getResourceManager().createOffscreenTarget({
+        .extent = {128, 128}
+    });
+    if (hasUnsupportedError(target))
+    {
+        GTEST_SKIP() << target.error().message;
+    }
+    ASSERT_TRUE(target) << target.error().message;
+    auto environment = panda::test::createEnvironmentLightingFixture(engine);
+    if (hasUnsupportedError(environment))
+    {
+        GTEST_SKIP() << environment.error().message;
+    }
+    ASSERT_TRUE(environment) << environment.error().message;
+    auto skybox = panda::test::createSkyboxFixture(engine);
+    if (hasUnsupportedError(skybox))
+    {
+        GTEST_SKIP() << skybox.error().message;
+    }
+    ASSERT_TRUE(skybox) << skybox.error().message;
+    const auto quad = createTexturedQuad(engine);
+    if (hasUnsupportedError(quad))
+    {
+        GTEST_SKIP() << quad.error().message;
+    }
+    ASSERT_TRUE(quad) << quad.error().message;
+    const auto camera = makeSkyboxCamera({0.0F, 0.0F, 3.0F}, {});
+    ASSERT_TRUE(camera) << camera.error().message;
+
+    auto surface = panda::MeshDraw {.mesh = *quad, .shaderResources = {}};
+    surface.material.renderFace = panda::RenderFace::Both;
+    surface.material.roughness = 1.0F;
+    auto view = panda::RenderView {.camera = *camera,
+                                   .lights = {},
+                                   .meshes = {surface},
+                                   .environment = *environment,
+                                   .skybox = {},
+                                   .proceduralDraws = {}};
+    view.requestedSampleCount = panda::SampleCount::One;
+    const auto& renderer = engine.getOffscreenRenderer();
+    const auto fullIntensity = renderOffscreenPixels(renderer, view, *target);
+    ASSERT_TRUE(fullIntensity) << fullIntensity.error().message;
+
+    view.environmentIntensity = 0.0F;
+    const auto disabledEnvironment = renderOffscreenPixels(renderer, view, *target);
+    ASSERT_TRUE(disabledEnvironment) << disabledEnvironment.error().message;
+    EXPECT_LE(centerPixel(*disabledEnvironment).at(1), 5U);
+
+    view.lights = {
+        panda::DirectionalLight {.direction = {0.0F, 0.0F, -1.0F}, .intensity = 2.0F, .shadow = {}}
+    };
+    const auto directOnly = renderOffscreenPixels(renderer, view, *target);
+    ASSERT_TRUE(directOnly) << directOnly.error().message;
+    EXPECT_GT(centerPixel(*directOnly).at(1), centerPixel(*disabledEnvironment).at(1) + 30U);
+
+    view.meshes.clear();
+    view.lights.clear();
+    view.skybox = *skybox;
+    const auto skyboxWithoutEnvironment = renderOffscreenPixels(renderer, view, *target);
+    ASSERT_TRUE(skyboxWithoutEnvironment) << skyboxWithoutEnvironment.error().message;
+    view.environmentIntensity = 3.0F;
+    const auto skyboxWithEnvironment = renderOffscreenPixels(renderer, view, *target);
+    ASSERT_TRUE(skyboxWithEnvironment) << skyboxWithEnvironment.error().message;
+    EXPECT_EQ(centerPixel(*skyboxWithoutEnvironment), centerPixel(*skyboxWithEnvironment));
+
+    view.meshes = {surface};
+    view.skybox.reset();
+    view.environmentIntensity = 1.0F;
+    const auto alone = renderOffscreenPixels(renderer, view, *target);
+    ASSERT_TRUE(alone) << alone.error().message;
+
+    auto occluder = surface;
+    occluder.instances.front().modelMatrix = glm::translate(glm::mat4 {1.0F}, glm::vec3 {0.34F, 0.0F, 0.15F}) *
+                                             glm::scale(glm::mat4 {1.0F}, glm::vec3 {0.3F, 0.3F, 1.0F});
+    view.meshes.push_back(occluder);
+    const auto inContact = renderOffscreenPixels(renderer, view, *target);
+    ASSERT_TRUE(inContact) << inContact.error().message;
+    EXPECT_GT(pixelAt(*alone, 65, 64).at(1), pixelAt(*inContact, 65, 64).at(1) + 5U);
+    EXPECT_NEAR(pixelAt(*alone, 38, 64).at(1), pixelAt(*inContact, 38, 64).at(1), 3);
+
+    view.screenSpaceOcclusionEnabled = false;
+    const auto withoutScreenSpaceOcclusion = renderOffscreenPixels(renderer, view, *target);
+    ASSERT_TRUE(withoutScreenSpaceOcclusion) << withoutScreenSpaceOcclusion.error().message;
+    EXPECT_GT(pixelAt(*withoutScreenSpaceOcclusion, 65, 64).at(1), pixelAt(*inContact, 65, 64).at(1) + 5U);
+    view.screenSpaceOcclusionEnabled = true;
+
+    auto occlusionTexture = engine.getResourceManager().createTexture({
+        .extent = {1, 1},
+        .format = panda::PixelFormat::Rgba8Unorm,
+        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
+        .mipPolicy = panda::TextureMipPolicy::SingleLevel
+    });
+    ASSERT_TRUE(occlusionTexture) << occlusionTexture.error().message;
+    constexpr auto occlusionPixel = std::array<std::uint8_t, 4> {128U, 255U, 255U, 255U};
+    auto textureUpload = engine.getSubmissionManager().createUploadBatch();
+    ASSERT_TRUE(textureUpload) << textureUpload.error().message;
+    ASSERT_TRUE(textureUpload->write(*occlusionTexture, std::as_bytes(std::span {occlusionPixel})));
+    const auto textureCompletion = textureUpload->submit();
+    ASSERT_TRUE(textureCompletion) << textureCompletion.error().message;
+    const auto textureStatus = engine.getSubmissionManager().wait(*textureCompletion, std::chrono::seconds {10});
+    ASSERT_TRUE(textureStatus) << textureStatus.error().message;
+    ASSERT_EQ(*textureStatus, panda::WaitStatus::Completed);
+
+    auto mappedSurface = surface;
+    mappedSurface.material.occlusionTexture = *occlusionTexture;
+    mappedSurface.material.occlusionStrength = 0.5F;
+    view.meshes = {std::move(mappedSurface), occluder};
+    const auto materialAndScreenOcclusion = renderOffscreenPixels(renderer, view, *target);
+    ASSERT_TRUE(materialAndScreenOcclusion) << materialAndScreenOcclusion.error().message;
+    EXPECT_GT(pixelAt(*inContact, 65, 64).at(1), pixelAt(*materialAndScreenOcclusion, 65, 64).at(1) + 5U);
+    view.screenSpaceOcclusionEnabled = false;
+    const auto materialOcclusionWithoutScreenSpace = renderOffscreenPixels(renderer, view, *target);
+    ASSERT_TRUE(materialOcclusionWithoutScreenSpace) << materialOcclusionWithoutScreenSpace.error().message;
+    EXPECT_GT(pixelAt(*withoutScreenSpaceOcclusion, 65, 64).at(1),
+              pixelAt(*materialOcclusionWithoutScreenSpace, 65, 64).at(1) + 5U);
+}
+
 TEST_F(OffscreenRenderBackendSystem, RendersSkyboxAndSolidBackgroundForEmptyViews)
 {
     constexpr auto extent = glm::uvec2 {64, 64};

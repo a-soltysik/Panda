@@ -43,23 +43,30 @@ objects and materials; this application reapplies its studio HDRI when rendering
 
 ## In-app viewer
 
-The **Scene** panel shows imported objects as an expandable hierarchy. Select an
+The right-side **Editor** panel groups the Scene hierarchy, Inspector, camera
+controls, model import, light creation, debug visuals and application settings into
+collapsible sections. Its width adjusts to the window. Use the arrow in its title
+bar to collapse it to the **Editor** header or expand it again; the header stays
+anchored to the right side of the window. A small FPS overlay remains visible when
+the editor is collapsed.
+
+The **Scene** section shows imported objects as an expandable hierarchy. Select an
 object to edit its transform, visibility, camera or light; mesh objects also show
 their material controls in **Inspector**. Shared materials stay shared until you
-choose **Make unique for this object**. **Application settings** stages the ambient
-fill value and applies or resets it explicitly.
+choose **Make unique for this object**. **Application settings** stages ambient
+fill, environment-lighting intensity and the screen-space AO toggle; use **Apply**
+or **Reset** to commit or discard the staged values.
 
 Move the active camera with W/A/S/D, E/Q and hold the right mouse button to look.
 Use **Camera controls** to change speed and sensitivity, invert vertical look or
 bind different keys and a mouse button.
 
-The **Models** panel imports another model from a path relative to the application's
-working directory. **Lights** creates point, spot and directional lights at the
-chosen position. The **Debug visuals** panel adds world-space points, wire spheres,
-vectors and 3D labels, and lists the markers already created. They remain visible
-until **Clear markers** is used or the application closes. The **Show light gizmos**
-and **Show active camera frustum** checkboxes independently toggle those scene
-visuals; both start off.
+**Models** imports another model from a path relative to the application's working
+directory. **Lights** creates point, spot and directional lights at the chosen position.
+**Debug visuals** adds world-space points, wire spheres, vectors and 3D labels, and
+lists the markers already created. They remain visible until **Clear markers** is
+used or the application closes. The **Show light gizmos** and **Show active camera
+frustum** checkboxes independently toggle those scene visuals; both start off.
 Point-light spheres and spot cones use one quarter of their actual range for a
 compact schematic display.
 

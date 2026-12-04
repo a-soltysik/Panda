@@ -9,9 +9,18 @@
 #include <glm/ext/vector_float4.hpp>
 #include <limits>
 
+TEST(Math, RadicalInverseReturnsBaseTwoVanDerCorputSamples)
+{
+    static_assert(panda::detail::radicalInverse(1U) == 0.5F);
+    EXPECT_FLOAT_EQ(panda::detail::radicalInverse(0U), 0.0F);
+    EXPECT_FLOAT_EQ(panda::detail::radicalInverse(1U), 0.5F);
+    EXPECT_FLOAT_EQ(panda::detail::radicalInverse(2U), 0.25F);
+    EXPECT_FLOAT_EQ(panda::detail::radicalInverse(3U), 0.75F);
+}
+
 TEST(Math, IsFiniteChecksGlmVectorsQuaternionsAndMatrices)
 {
-    const auto infinity = std::numeric_limits<float>::infinity();
+    static constexpr auto infinity = std::numeric_limits<float>::infinity();
     EXPECT_TRUE(panda::detail::isFinite(glm::vec3 {1.0F}));
     EXPECT_FALSE(panda::detail::isFinite(glm::vec3 {infinity}));
     EXPECT_FALSE(panda::detail::isFinite(glm::vec3 {1.0F, infinity, 1.0F}));
@@ -53,8 +62,8 @@ TEST(Math, IsFiniteChecksGlmVectorsQuaternionsAndMatrices)
 
 TEST(Math, IsRepresentableAsNonzeroFloatChecksFloatRange)
 {
-    const auto minimum = static_cast<double>(std::numeric_limits<float>::denorm_min());
-    const auto maximum = static_cast<double>(std::numeric_limits<float>::max());
+    static constexpr auto minimum = static_cast<double>(std::numeric_limits<float>::denorm_min());
+    static constexpr auto maximum = static_cast<double>(std::numeric_limits<float>::max());
     EXPECT_TRUE(panda::detail::isRepresentableAsNonzeroFloat(minimum));
     EXPECT_TRUE(panda::detail::isRepresentableAsNonzeroFloat(-minimum));
     EXPECT_TRUE(panda::detail::isRepresentableAsNonzeroFloat(maximum));

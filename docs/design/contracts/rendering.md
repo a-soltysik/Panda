@@ -22,7 +22,9 @@ and specular environment lighting without changing direct lights or the separate
 maps attenuate direct lights. Dynamic screen-space ambient occlusion estimates local visibility in indirect
 environment lighting, while roughness-aware specular occlusion reduces reflections in occluded regions. These are
 screen-space approximations, not full visibility for every environment direction; full environment-map shadows are
-outside this renderer contract. See the [environment lighting quality task](../../development/tasks/environment-lighting-quality.md).
+outside this renderer contract. `RenderView::environmentIntensity` is finite, nonnegative and defaults to 1.0.
+`RenderView::screenSpaceOcclusionEnabled` defaults to true and disables only dynamic screen-space AO when false;
+material occlusion maps remain active. See the [environment lighting quality task](../../development/tasks/environment-lighting-quality.md).
 
 A view can independently select a linear HDR cubemap as its skybox. Sample it
 using the camera orientation and ignore camera translation. Draw it behind
@@ -82,7 +84,10 @@ preintegrated BRDF lookup. The specular mips must be prefiltered for roughness
 across the environment; ordinary size-reduction mips are not an equivalent reflection
 filter. Environment strength scales diffuse and specular IBL independently of
 fallback ambient fill. Material and screen-space occlusion attenuate indirect
-environment lighting; specular occlusion also accounts for roughness. A cubemap
+environment lighting; specular occlusion also accounts for roughness. Screen-space
+occlusion uses the camera depth of opaque and masked, depth-tested draws that have a
+compatible built-in or explicit shadow pipeline. Transparent and depth-disabled
+draws do not contribute. AO does not attenuate direct light, emission or the skybox. A cubemap
 created with `TextureMipPolicy::GenerateSpecularEnvironment`
 accepts six full mip-0 face writes through `UploadBatch::write(texture, bytes, region)`.
 After all faces arrive, Panda uses deterministic CPU GGX importance sampling and
@@ -137,10 +142,12 @@ or the shadow silhouette.
 
 The optional Lit occlusion map must be an uploaded, sampled `R8G8B8A8Unorm` or `B8G8R8A8Unorm` texture from the same
 Engine, and its mesh must declare `TexCoord0`. Its red channel stores ambient occlusion: white leaves ambient
-illumination unchanged, while darker values reduce it. `occlusionStrength` defaults to 1, must be finite, and is
-clamped to [0,1] when uploaded. The shader multiplies the ambient term by
-`mix(1, occlusionTexture.r, occlusionStrength)`; direct lighting and dynamic shadows are unchanged. A missing map is
-equivalent to white.
+illumination unchanged, while darker values reduce indirect illumination. Without an environment this scales the
+fallback ambient term; with an environment it scales diffuse and roughness-aware specular IBL. `occlusionStrength`
+defaults to 1, must be finite, and is clamped to [0,1] when uploaded. The shader multiplies indirect illumination by
+`mix(1, occlusionTexture.r, occlusionStrength)`; direct lighting, direct shadows and emission are unchanged. Dynamic
+screen-space AO can further reduce environment lighting and can be disabled independently. A missing map is equivalent
+to white.
 
 Shader program, material parameters, and pipeline/render state are separate concepts. Editing a color is not a reason to
 compile a pipeline. Sharing a material shares its parameters; cloning is explicit.

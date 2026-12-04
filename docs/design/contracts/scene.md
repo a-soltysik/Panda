@@ -277,6 +277,10 @@ active camera, shared material edits and references to imported resources.
 A resource without a portable origin or a material with application shader
 bindings prevents saving.
 
+Scene document version 2 stores `environmentIntensity` and
+`screenSpaceOcclusionEnabled`. Version 1 documents remain loadable and use the
+default intensity (1.0) with screen-space AO enabled.
+
 Each imported resource carries a model path and a selector. The model path in
 the file is relative to its directory. Keep the model and its sidecar files
 beneath that directory when moving the scene. `loadScene` imports each model

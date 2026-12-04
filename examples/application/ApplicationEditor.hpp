@@ -97,7 +97,7 @@ struct EditorState
     std::string error;
 };
 
-/// @brief Draws the application's Scene, Inspector, camera, model, debug and settings panels.
+/// @brief Draws the application's right-side, collapsible editor panel.
 [[nodiscard]] auto drawApplicationEditor(const scene::SceneSnapshot& snapshot, EditorState& state) -> EditorActions;
 
 /// @brief Applies UI intents during the update phase; each Scene setter validates and commits one edit atomically.

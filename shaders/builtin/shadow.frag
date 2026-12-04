@@ -14,7 +14,8 @@ struct MaterialRecord
     vec4 emissiveAndNormalScale;
     uint hasOcclusionTexture;
     float occlusionStrength;
-    vec2 padding;
+    uint depthTest;
+    uint padding;
 };
 
 layout(set = 0, binding = 2, std430) readonly buffer MaterialData

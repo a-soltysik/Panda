@@ -716,26 +716,28 @@ TEST_F(FrameBindingsTest, PacksMaterialValuesAndWritesFallbackTextureDescriptors
             return panda::Result<void> {};
         });
     const auto shadowView = vk::ImageView {fakeHandle<VkImageView>(90)};
-    EXPECT_CALL(vulkan, vkUpdateDescriptorSets(deviceHandle, 6, NotNull(), 0, nullptr))
+    EXPECT_CALL(vulkan, vkUpdateDescriptorSets(deviceHandle, 7, NotNull(), 0, nullptr))
         .WillOnce([shadowView](VkDevice,
                                std::uint32_t writeCount,
                                const VkWriteDescriptorSet* descriptorWrites,
                                std::uint32_t,
                                const VkCopyDescriptorSet*) {
             const auto descriptorWriteSpan = std::span {descriptorWrites, writeCount};
-            ASSERT_EQ(descriptorWriteSpan.size(), 6U);
+            ASSERT_EQ(descriptorWriteSpan.size(), 7U);
             auto* const frameSet = descriptorWriteSpan.front().dstSet;
             constexpr auto expectedTypes = std::array {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
                                                        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                                                        VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                                                        VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                                                        VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                                                       VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC};
+                                                       VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
+                                                       VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
+            constexpr auto expectedBindings = std::array {0U, 1U, 2U, 3U, 4U, 5U, 9U};
             auto index = std::size_t {};
             for (const auto& write : descriptorWriteSpan)
             {
                 EXPECT_EQ(write.dstSet, frameSet);
-                EXPECT_EQ(write.dstBinding, index);
+                EXPECT_EQ(write.dstBinding, expectedBindings.at(index));
                 EXPECT_EQ(write.descriptorCount, 1U);
                 EXPECT_EQ(write.descriptorType, expectedTypes.at(index));
                 ++index;
@@ -798,6 +800,7 @@ TEST_F(FrameBindingsTest, PacksMaterialValuesAndWritesFallbackTextureDescriptors
     EXPECT_EQ(record.hasEmissiveTexture, 0U);
     EXPECT_EQ(record.hasOcclusionTexture, 0U);
     EXPECT_FLOAT_EQ(record.occlusionStrength, 1.0F);
+    EXPECT_EQ(record.depthTest, 1U);
     EXPECT_FLOAT_EQ(record.emissiveAndNormalScale.x, 0.2F);
     EXPECT_FLOAT_EQ(record.emissiveAndNormalScale.y, 0.4F);
     EXPECT_FLOAT_EQ(record.emissiveAndNormalScale.z, 0.8F);

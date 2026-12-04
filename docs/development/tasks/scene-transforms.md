@@ -41,7 +41,8 @@ Visibility does not hide children. Visible lights are copied in scene
 order to `RenderView::lights`. Each light may opt into shadows through
 `ShadowSettings`; without it the light contributes direct lighting only. Directional
 coverage is explicit, and local views follow light range and spot cone. With no
-visible lights, Lit materials retain only their ambient contribution.
+visible lights, Lit materials retain fallback ambient fill or selected environment
+lighting.
 Renderer-specific data and mesh ownership are checked once by `RenderFrame::render()`.
 Core provides configurable CPU sphere geometry. The `scene_demo` example renders an
 animated hierarchy through Scene; `simple_scene` remains a direct-renderer example.

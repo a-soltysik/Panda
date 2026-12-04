@@ -61,6 +61,7 @@ void drawDebugButtons(const EditorState& state, EditorActions& actions);
 auto makeMarker(const EditorState& state, DebugMarker::Kind kind) -> DebugMarker;
 void drawDebugMarkerList(const EditorState& state);
 auto getDebugMarkerName(DebugMarker::Kind kind) -> const char*;
+void drawWrappedText(const char* text);
 auto hasDuplicateBindings(const tools::camera::NavigationBindings& bindings) -> bool;
 auto unproject(const glm::mat4& inverse, float x, float y, float z) -> glm::vec3;
 auto poseChanged(const Transform& before, const Transform& after) -> bool;
@@ -411,11 +412,10 @@ void drawScenePanel(const scene::SceneSnapshot& snapshot, EditorState& state)
     {
         state.selectedObject.reset();
     }
-    if (ImGui::Begin("Scene"))
+    if (ImGui::CollapsingHeader("Scene", ImGuiTreeNodeFlags_DefaultOpen))
     {
         drawObjectList(snapshot, state);
     }
-    ImGui::End();
 }
 
 void drawSelectedObjectDetails(const scene::SceneSnapshot& snapshot, const Object& object, SceneEdits& edits)
@@ -431,9 +431,8 @@ void drawSelectedObjectDetails(const scene::SceneSnapshot& snapshot, const Objec
 
 void drawInspector(const scene::SceneSnapshot& snapshot, const EditorState& state, SceneEdits& edits)
 {
-    if (!ImGui::Begin("Inspector"))
+    if (!ImGui::CollapsingHeader("Inspector", ImGuiTreeNodeFlags_DefaultOpen))
     {
-        ImGui::End();
         return;
     }
     if (!state.error.empty())
@@ -451,7 +450,6 @@ void drawInspector(const scene::SceneSnapshot& snapshot, const EditorState& stat
     {
         drawSelectedObjectDetails(snapshot, *object, edits);
     }
-    ImGui::End();
 }
 
 template <typename Iterator>
@@ -513,9 +511,8 @@ auto getBindingName(BindingAction action) -> std::string_view
 
 void drawCameraControls(EditorState& state)
 {
-    if (!ImGui::Begin("Camera controls"))
+    if (!ImGui::CollapsingHeader("Camera controls"))
     {
-        ImGui::End();
         return;
     }
     auto bindingStarted = false;
@@ -528,7 +525,6 @@ void drawCameraControls(EditorState& state)
     drawMouseBinding(state, bindingStarted);
     drawNavigationTuning(state);
     captureBinding(state, bindingStarted);
-    ImGui::End();
 }
 
 void drawBindingRow(ImGuiKey key, BindingAction action, EditorState& state, bool& bindingStarted)
@@ -613,11 +609,17 @@ void captureKeyBinding(EditorState& state)
     }
 }
 
+void drawWrappedText(const char* text)
+{
+    ImGui::PushTextWrapPos(0.0F);
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+}
+
 void drawModelsPanel(EditorState& state, EditorActions& actions)
 {
-    if (!ImGui::Begin("Models"))
+    if (!ImGui::CollapsingHeader("Models"))
     {
-        ImGui::End();
         return;
     }
     ImGui::InputText("Relative model path", state.modelPath.data(), state.modelPath.size());
@@ -625,15 +627,13 @@ void drawModelsPanel(EditorState& state, EditorActions& actions)
     {
         actions.importPath = std::string {state.modelPath.data()};
     }
-    ImGui::TextUnformatted("Path is relative to the application working directory.");
-    ImGui::End();
+    drawWrappedText("Path is relative to the application working directory.");
 }
 
 void drawLightsPanel(EditorState& state, EditorActions& actions)
 {
-    if (!ImGui::Begin("Lights"))
+    if (!ImGui::CollapsingHeader("Lights"))
     {
-        ImGui::End();
         return;
     }
     ImGui::DragFloat3("Position", glm::value_ptr(state.lightPosition), 0.05F);
@@ -659,14 +659,12 @@ void drawLightsPanel(EditorState& state, EditorActions& actions)
     {
         actions.lights.push_back(LightCreation {.light = scene::DirectionalLight {}, .position = state.lightPosition});
     }
-    ImGui::End();
 }
 
 void drawDebugPanel(EditorState& state, EditorActions& actions)
 {
-    if (!ImGui::Begin("Debug visuals"))
+    if (!ImGui::CollapsingHeader("Debug visuals"))
     {
-        ImGui::End();
         return;
     }
     ImGui::Checkbox("Show light gizmos", &state.showLightGizmos);
@@ -680,7 +678,6 @@ void drawDebugPanel(EditorState& state, EditorActions& actions)
     ImGui::TextUnformatted(markerCount.c_str());
     drawDebugMarkerList(state);
     actions.clearDebugMarkers = ImGui::Button("Clear markers");
-    ImGui::End();
 }
 
 void drawDebugMarkerList(const EditorState& state)
@@ -696,11 +693,11 @@ void drawDebugMarkerList(const EditorState& state)
                                              marker.position.z);
         ImGui::Bullet();
         ImGui::SameLine();
-        ImGui::TextUnformatted(description.c_str());
+        drawWrappedText(description.c_str());
         if (marker.kind == DebugMarker::Kind::Label)
         {
             const auto markerName = std::format("   {}", marker.label);
-            ImGui::TextUnformatted(markerName.c_str());
+            drawWrappedText(markerName.c_str());
         }
     }
 }
@@ -752,13 +749,94 @@ auto makeMarker(const EditorState& state, DebugMarker::Kind kind) -> DebugMarker
 
 void drawApplicationSettings(EditorState& state, EditorActions& actions)
 {
-    if (ImGui::Begin("Application settings"))
+    if (ImGui::CollapsingHeader("Application settings", ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::TextUnformatted("Ambient fill (staged)");
         ImGui::DragFloat("Intensity", &state.stagedSettings.ambientIntensity, 0.01F, 0.0F, 2.0F);
+        ImGui::TextUnformatted("Environment lighting (staged)");
+        ImGui::DragFloat("Environment intensity",
+                         &state.stagedSettings.environmentIntensity,
+                         0.01F,
+                         0.0F,
+                         10.0F,
+                         "%.2f",
+                         ImGuiSliderFlags_AlwaysClamp);
+        ImGui::Checkbox("Screen-space AO", &state.stagedSettings.screenSpaceOcclusionEnabled);
         actions.applySettings = ImGui::Button("Apply");
         ImGui::SameLine();
         actions.resetSettings = ImGui::Button("Reset");
+    }
+}
+
+void drawSceneEditorSections(const scene::SceneSnapshot& snapshot, EditorState& state, EditorActions& actions)
+{
+    ImGui::PushID("Scene");
+    drawScenePanel(snapshot, state);
+    ImGui::PopID();
+
+    ImGui::PushID("Inspector");
+    drawInspector(snapshot, state, actions.scene);
+    ImGui::PopID();
+
+    ImGui::PushID("Application settings");
+    drawApplicationSettings(state, actions);
+    ImGui::PopID();
+}
+
+void drawOtherEditorSections(EditorState& state, EditorActions& actions)
+{
+    ImGui::PushID("Camera controls");
+    drawCameraControls(state);
+    ImGui::PopID();
+
+    ImGui::PushID("Models");
+    drawModelsPanel(state, actions);
+    ImGui::PopID();
+
+    ImGui::PushID("Lights");
+    drawLightsPanel(state, actions);
+    ImGui::PopID();
+
+    ImGui::PushID("Debug visuals");
+    drawDebugPanel(state, actions);
+    ImGui::PopID();
+}
+
+void drawEditorPanel(const scene::SceneSnapshot& snapshot, EditorState& state, EditorActions& actions)
+{
+    const auto displaySize = ImGui::GetIO().DisplaySize;
+    const auto width = std::min(displaySize.x, std::clamp(displaySize.x * 0.4F, 400.0F, 560.0F));
+    ImGui::SetNextWindowPos({displaySize.x - width, 0.0F}, ImGuiCond_Always);
+    ImGui::SetNextWindowSize({width, displaySize.y}, ImGuiCond_Always);
+
+    constexpr auto flags = static_cast<ImGuiWindowFlags>(static_cast<unsigned int>(ImGuiWindowFlags_NoMove) |
+                                                         static_cast<unsigned int>(ImGuiWindowFlags_NoResize));
+    const auto expanded = ImGui::Begin("Editor", nullptr, flags);
+    if (expanded)
+    {
+        // Keep reused widget labels distinct now that the sections share one window.
+        drawSceneEditorSections(snapshot, state, actions);
+        drawOtherEditorSections(state, actions);
+    }
+    ImGui::End();
+    if (!expanded)
+    {
+        state.bindingCapture.reset();
+    }
+}
+
+void drawFrameRateOverlay()
+{
+    ImGui::SetNextWindowPos({12.0F, 12.0F}, ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.7F);
+    constexpr auto flags = static_cast<ImGuiWindowFlags>(static_cast<unsigned int>(ImGuiWindowFlags_NoDecoration) |
+                                                         static_cast<unsigned int>(ImGuiWindowFlags_AlwaysAutoResize) |
+                                                         static_cast<unsigned int>(ImGuiWindowFlags_NoInputs) |
+                                                         static_cast<unsigned int>(ImGuiWindowFlags_NoSavedSettings));
+    if (ImGui::Begin("Frame rate", nullptr, flags))
+    {
+        const auto frameRate = std::format("{:.1f} FPS", ImGui::GetIO().Framerate);
+        ImGui::TextUnformatted(frameRate.c_str());
     }
     ImGui::End();
 }
@@ -1193,13 +1271,8 @@ void addDebugMarkers(const EditorState& state, tools::debug::Draw& draw)
 auto drawApplicationEditor(const scene::SceneSnapshot& snapshot, EditorState& state) -> EditorActions
 {
     auto actions = EditorActions {};
-    drawScenePanel(snapshot, state);
-    drawInspector(snapshot, state, actions.scene);
-    drawCameraControls(state);
-    drawModelsPanel(state, actions);
-    drawLightsPanel(state, actions);
-    drawDebugPanel(state, actions);
-    drawApplicationSettings(state, actions);
+    drawFrameRateOverlay();
+    drawEditorPanel(snapshot, state, actions);
     return actions;
 }
 

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <vector>
@@ -31,6 +32,7 @@ struct FrameBufferDescriptors
     vk::DescriptorBufferInfo lights;
     vk::DescriptorBufferInfo shadows;
     vk::DescriptorBufferInfo shadowView;
+    vk::DescriptorBufferInfo brdfLookup;
 };
 
 class FrameBuffers final
@@ -55,6 +57,7 @@ private:
         std::shared_ptr<::panda::detail::BufferResource> lightBuffer;
         std::shared_ptr<::panda::detail::BufferResource> shadowBuffer;
         std::shared_ptr<::panda::detail::BufferResource> shadowViewBuffer;
+        std::shared_ptr<::panda::detail::BufferResource> brdfLookupBuffer;
         std::shared_ptr<::panda::detail::BufferResource> meshInstanceBuffer;
         std::vector<vk::DeviceSize> meshInstanceOffsets;
         std::uint64_t materialBufferCapacity {0};
@@ -78,8 +81,9 @@ private:
         -> std::expected<void, Error>;
     [[nodiscard]] auto writeMeshInstanceBuffer(FrameResources& frame) -> std::expected<void, Error>;
     [[nodiscard]] auto ensureLightBuffer(FrameResources& frame, std::size_t lightCount) -> std::expected<void, Error>;
-    [[nodiscard]] auto ensureShadowBuffers(FrameResources& frame, std::size_t shadowViewCount)
-        -> std::expected<void, Error>;
+    [[nodiscard]] auto ensureShadowBuffers(FrameResources& frame,
+                                           std::size_t shadowViewCount,
+                                           bool includeEnvironmentDepthView) -> std::expected<void, Error>;
     [[nodiscard]] auto ensureShadowRecordBuffer(FrameResources& frame, std::size_t bufferCount)
         -> std::expected<void, Error>;
     [[nodiscard]] auto ensureShadowViewBuffer(FrameResources& frame, std::size_t bufferCount)
@@ -88,7 +92,9 @@ private:
         -> std::expected<void, Error>;
     [[nodiscard]] auto writeLightRecords(FrameResources& frame, const RenderView& view, const ShadowAtlasPlan& plan)
         -> std::expected<void, Error>;
-    [[nodiscard]] auto writeShadowRecords(FrameResources& frame, const ShadowAtlasPlan& plan) const
+    [[nodiscard]] auto writeShadowRecords(FrameResources& frame,
+                                          const ShadowAtlasPlan& plan,
+                                          std::optional<glm::mat4> environmentDepthViewProjection) const
         -> std::expected<void, Error>;
     const vk::raii::Device& _device;
     resources::MemoryPool& _pool;

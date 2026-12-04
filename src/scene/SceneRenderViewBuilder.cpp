@@ -276,6 +276,8 @@ auto SceneRenderViewBuilder::build(float aspectRatio) -> Result<RenderView>
     view.requestedSampleCount = _scene._settings.requestedSampleCount;
     view.ambientColor = _scene._settings.ambientColor;
     view.ambientIntensity = _scene._settings.ambientIntensity;
+    view.environmentIntensity = _scene._settings.environmentIntensity;
+    view.screenSpaceOcclusionEnabled = _scene._settings.screenSpaceOcclusionEnabled;
     view.backgroundColor = _scene._settings.backgroundColor;
     view.environment = _scene._environment;
     view.skybox = _scene._skybox;

@@ -262,10 +262,12 @@ TEST_F(RenderAttachmentsTest, NoOpFormatAndExtentResizePreserveOnlyUnaffectedRes
     const auto createsBeforeExtentChange = createdUsages.size();
     auto extentChange = (*attachments)->prepareResize({.width = 128, .height = 64}, vk::Format::eR8G8B8A8Srgb);
     ASSERT_TRUE(extentChange);
-    ASSERT_EQ(createdUsages.size(), createsBeforeExtentChange + 3);
+    ASSERT_EQ(createdUsages.size(), createsBeforeExtentChange + 4);
     EXPECT_EQ(createdUsages.at(createsBeforeExtentChange), vk::ImageUsageFlagBits::eDepthStencilAttachment);
-    EXPECT_EQ(createdUsages.at(createsBeforeExtentChange + 1), vk::ImageUsageFlagBits::eColorAttachment);
-    EXPECT_EQ(createdUsages.at(createsBeforeExtentChange + 2),
+    EXPECT_EQ(createdUsages.at(createsBeforeExtentChange + 1),
+              vk::ImageUsageFlagBits::eDepthStencilAttachment | vk::ImageUsageFlagBits::eSampled);
+    EXPECT_EQ(createdUsages.at(createsBeforeExtentChange + 2), vk::ImageUsageFlagBits::eColorAttachment);
+    EXPECT_EQ(createdUsages.at(createsBeforeExtentChange + 3),
               vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled);
     (*attachments)->publishResize(std::move(*extentChange));
     (*attachments)->transitionColor(vk::CommandBuffer {fakeHandle<VkCommandBuffer>(4)}, 0);
