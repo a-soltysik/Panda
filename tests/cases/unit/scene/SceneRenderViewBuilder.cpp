@@ -55,6 +55,8 @@ TEST(SceneRenderViewBuilder, CopiesSceneSettingsIntoRenderView)
     const auto settings = panda::scene::SceneSettings {
         .ambientColor = {0.2F, 0.3F, 0.4F},
         .ambientIntensity = 0.5F,
+        .environmentIntensity = 1.25F,
+        .screenSpaceOcclusionEnabled = false,
         .requestedSampleCount = panda::SampleCount::Two,
         .backgroundColor = {0.6F, 0.7F, 0.8F}
     };
@@ -67,6 +69,8 @@ TEST(SceneRenderViewBuilder, CopiesSceneSettingsIntoRenderView)
     EXPECT_EQ(view->requestedSampleCount, settings.requestedSampleCount);
     EXPECT_EQ(view->ambientColor, settings.ambientColor);
     EXPECT_EQ(view->ambientIntensity, settings.ambientIntensity);
+    EXPECT_EQ(view->environmentIntensity, settings.environmentIntensity);
+    EXPECT_EQ(view->screenSpaceOcclusionEnabled, settings.screenSpaceOcclusionEnabled);
     EXPECT_EQ(view->backgroundColor, settings.backgroundColor);
 }
 

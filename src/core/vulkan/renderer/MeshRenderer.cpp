@@ -32,6 +32,7 @@
 
 #include "Math.hpp"
 #include "renderer/FrameBindings.hpp"
+#include "renderer/FrameDescriptors.hpp"
 #include "renderer/MeshPipelineCache.hpp"
 #include "renderer/RenderAttachments.hpp"
 #include "renderer/ShaderData.hpp"
@@ -108,7 +109,8 @@ MeshRenderer::MeshRenderer(const MeshRendererCreateInfo& info)
       _pool {info.pool},
       _frameCount {info.frameCount},
       _maxLights {info.maxLights},
-      _textureFilteringPreset {info.textureFilteringPreset}
+      _textureFilteringPreset {info.textureFilteringPreset},
+      _environmentDepthRecorded(info.frameCount)
 {
 }
 
@@ -218,34 +220,51 @@ auto MeshRenderer::resize(vk::Extent2D extent, vk::Format colorFormat, SampleCou
                                             .depthFormat = description.depthFormat,
                                             .sampleCount = description.sampleCount});
     _attachments->publishResize(std::move(*pending));
+    std::ranges::fill(_environmentDepthRecorded, std::uint8_t {});
     return {};
 }
 
 auto MeshRenderer::updateFrame(std::size_t frameIndex, const RenderView& view) -> std::expected<void, Error>
 {
-    if (const auto updated = _bindings->updateFrame(frameIndex,
-                                                    view,
-                                                    _attachments->getShadowView(frameIndex),
-                                                    _attachments->getShadowLayerView(frameIndex, 0));
-        !updated)
+    if (const auto updated = updateFrameBindings(frameIndex, view); !updated)
+    {
+        return updated;
+    }
+    if (const auto prepared =
+            panda::expect(_applicationBindings, "Custom shader bindings are unavailable").prepare(frameIndex, view);
+        !prepared)
+    {
+        return prepared;
+    }
+    return pipelineCache().prepare(view);
+}
+
+auto MeshRenderer::updateFrameBindings(std::size_t frameIndex, const RenderView& view) -> std::expected<void, Error>
+{
+    auto frameViews = FrameViews {.shadowArray = _attachments->getShadowView(frameIndex),
+                                  .textureFallback = _attachments->getShadowLayerView(frameIndex, 0),
+                                  .environmentDepth = _attachments->getEnvironmentDepthView(frameIndex)};
+    if (const auto updated = _bindings->updateFrameWithViews(frameIndex, view, frameViews); !updated)
     {
         return updated;
     }
     const auto shadowLayerCount = _bindings->getShadowAtlasPlan(frameIndex).atlasLayerCount;
-    return _attachments->ensureShadowAtlasLayers(frameIndex, shadowLayerCount)
-        .and_then([&](bool atlasGrown) {
-            return atlasGrown ? _bindings->updateFrame(frameIndex,
-                                                       view,
-                                                       _attachments->getShadowView(frameIndex),
-                                                       _attachments->getShadowLayerView(frameIndex, 0))
-                              : std::expected<void, Error> {};
-        })
-        .and_then([&] {
-            return _applicationBindings->prepare(frameIndex, view);
-        })
-        .and_then([&] {
-            return pipelineCache().prepare(view);
-        });
+    auto atlasGrown = _attachments->ensureShadowAtlasLayers(frameIndex, shadowLayerCount);
+    if (!atlasGrown)
+    {
+        return std::unexpected {std::move(atlasGrown.error())};
+    }
+    if (*atlasGrown)
+    {
+        frameViews = FrameViews {.shadowArray = _attachments->getShadowView(frameIndex),
+                                 .textureFallback = _attachments->getShadowLayerView(frameIndex, 0),
+                                 .environmentDepth = _attachments->getEnvironmentDepthView(frameIndex)};
+        if (const auto updated = _bindings->updateFrameWithViews(frameIndex, view, frameViews); !updated)
+        {
+            return updated;
+        }
+    }
+    return {};
 }
 
 auto MeshRenderer::getSampleCount() const noexcept -> vk::SampleCountFlagBits
@@ -270,7 +289,15 @@ auto MeshRenderer::getResolvedColorView(std::size_t frameIndex) const -> vk::Ima
 
 void MeshRenderer::record(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view)
 {
+    _environmentDepthRecorded.at(frameIndex) = 0;
     recordShadowPass(command, frameIndex, view);
+    if (view.environment && view.environmentIntensity > 0.0F && view.screenSpaceOcclusionEnabled)
+    {
+        _attachments->transitionEnvironmentDepthForAttachment(command, frameIndex);
+        recordEnvironmentDepthPass(command, frameIndex, view);
+        _attachments->transitionEnvironmentDepthForSampling(command, frameIndex);
+        _environmentDepthRecorded.at(frameIndex) = 1;
+    }
     _attachments->transitionColor(command, frameIndex);
     _attachments->transitionDepth(command, frameIndex);
     _attachments->transitionResolvedColorToAttachment(command, frameIndex);
@@ -290,12 +317,43 @@ void MeshRenderer::recordShadowPass(vk::CommandBuffer command, std::size_t frame
     _attachments->transitionShadowForSampling(command, frameIndex);
 }
 
+void MeshRenderer::recordEnvironmentDepthPass(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view)
+{
+    const auto& output = _attachments->getOutputDescription();
+    setViewportAndScissor(command, output.extent);
+    bindFrameDescriptorSet(
+        command,
+        {.frameIndex = frameIndex, .shadowViewOffset = _bindings->getEnvironmentDepthViewOffset(frameIndex)});
+    recordDepthAttachment(command, _attachments->getEnvironmentDepthView(frameIndex), output.extent);
+    auto materialIndex = std::uint32_t {};
+    for (const auto& draw : view.meshes)
+    {
+        if (!draw.instances.empty() && draw.depthTest && draw.material.alphaMode != AlphaMode::Blend &&
+            (!draw.material.shaderProgram.isValid() || pipelineCache().hasShadowPipeline(draw)))
+        {
+            recordDraw(command,
+                       frameIndex,
+                       draw,
+                       {.shadowPass = true, .materialIndex = materialIndex, .drawIndex = materialIndex});
+        }
+        ++materialIndex;
+    }
+    for (const auto& [index, draw] : std::views::enumerate(view.proceduralDraws))
+    {
+        if (draw.vertexCount != 0 && draw.instanceCount != 0 && pipelineCache().hasShadowPipeline(draw))
+        {
+            recordProceduralShadowDraw(command, frameIndex, draw, view.meshes.size() + static_cast<std::size_t>(index));
+        }
+    }
+    command.endRendering();
+}
+
 void MeshRenderer::recordShadowLayer(vk::CommandBuffer command,
                                      std::size_t frameIndex,
                                      const RenderView& view,
                                      std::uint32_t layer)
 {
-    recordShadowAttachment(command, _attachments->getShadowLayerView(frameIndex, layer));
+    recordDepthAttachment(command, _attachments->getShadowLayerView(frameIndex, layer), shadowExtent);
     const auto& plan = _bindings->getShadowAtlasPlan(frameIndex);
     for (auto shadowViewIndex = std::size_t {}; shadowViewIndex < plan.views.size(); ++shadowViewIndex)
     {
@@ -451,7 +509,7 @@ void MeshRenderer::recordAttachments(vk::CommandBuffer command,
     command.beginRendering(info);
 }
 
-void MeshRenderer::recordShadowAttachment(vk::CommandBuffer command, vk::ImageView depthView)
+void MeshRenderer::recordDepthAttachment(vk::CommandBuffer command, vk::ImageView depthView, vk::Extent2D extent)
 {
     const auto depth = vk::RenderingAttachmentInfo {
         .imageView = depthView,
@@ -459,9 +517,8 @@ void MeshRenderer::recordShadowAttachment(vk::CommandBuffer command, vk::ImageVi
         .loadOp = vk::AttachmentLoadOp::eClear,
         .storeOp = vk::AttachmentStoreOp::eStore,
         .clearValue = vk::ClearValue {.depthStencil = vk::ClearDepthStencilValue {.depth = 1.0F, .stencil = 0}}};
-    const auto info = vk::RenderingInfo {.renderArea = vk::Rect2D {.extent = shadowExtent},
-                                         .layerCount = 1,
-                                         .pDepthAttachment = &depth};
+    const auto info =
+        vk::RenderingInfo {.renderArea = vk::Rect2D {.extent = extent}, .layerCount = 1, .pDepthAttachment = &depth};
     command.beginRendering(info);
 }
 
@@ -631,6 +688,7 @@ void MeshRenderer::recordMeshDraw(vk::CommandBuffer command,
 
 void MeshRenderer::markSubmitted(std::size_t frameIndex) noexcept
 {
-    _attachments->markSubmitted(frameIndex);
+    _attachments->markSubmitted(frameIndex, _environmentDepthRecorded.at(frameIndex) != 0);
+    _environmentDepthRecorded.at(frameIndex) = 0;
 }
 }

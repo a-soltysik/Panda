@@ -230,7 +230,39 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Transform, position, rotation, scale)
 
 namespace panda::scene
 {
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SceneSettings, ambientColor, ambientIntensity, requestedSampleCount, backgroundColor)
+// ADL requires the customization in the associated namespace.
+// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
+static void to_json(nlohmann::json& value, const SceneSettings& settings)
+{
+    value = nlohmann::json {
+        {"ambientColor",                settings.ambientColor               },
+        {"ambientIntensity",            settings.ambientIntensity           },
+        {"environmentIntensity",        settings.environmentIntensity       },
+        {"screenSpaceOcclusionEnabled", settings.screenSpaceOcclusionEnabled},
+        {"requestedSampleCount",        settings.requestedSampleCount       },
+        {"backgroundColor",             settings.backgroundColor            }
+    };
+}
+
+// ADL requires the customization in the associated namespace.
+// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
+static void from_json(const nlohmann::json& value, SceneSettings& settings)
+{
+    value.at("ambientColor").get_to(settings.ambientColor);
+    value.at("ambientIntensity").get_to(settings.ambientIntensity);
+    if (const auto environmentIntensity = value.find("environmentIntensity"); environmentIntensity != value.end())
+    {
+        environmentIntensity->get_to(settings.environmentIntensity);
+    }
+    if (const auto screenSpaceOcclusionEnabled = value.find("screenSpaceOcclusionEnabled");
+        screenSpaceOcclusionEnabled != value.end())
+    {
+        screenSpaceOcclusionEnabled->get_to(settings.screenSpaceOcclusionEnabled);
+    }
+    value.at("requestedSampleCount").get_to(settings.requestedSampleCount);
+    value.at("backgroundColor").get_to(settings.backgroundColor);
+}
+
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(PerspectiveCamera, verticalFieldOfViewRadians, nearPlane, farPlane)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(OrthographicCamera, height, nearPlane, farPlane)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(DirectionalLight, color, intensity, shadow, shadowCoverageMeters)
@@ -544,11 +576,17 @@ auto parseScene(const Json& value) -> SceneDocument
     {
         throw std::invalid_argument {"unsupported scene schema"};
     }
-    if (!value.at("version").is_number_unsigned() || value.at("version") != 1)
+    if (!value.at("version").is_number_unsigned() || (value.at("version") != 1 && value.at("version") != 2))
     {
         throw std::invalid_argument {"unsupported scene document version"};
     }
-    return value.get<SceneDocument>();
+    auto document = value.get<SceneDocument>();
+    if (document.version == 2 && (!value.at("settings").contains("environmentIntensity") ||
+                                  !value.at("settings").contains("screenSpaceOcclusionEnabled")))
+    {
+        throw std::invalid_argument {"version 2 scene settings require environment intensity and screen-space AO"};
+    }
+    return document;
 }
 
 }

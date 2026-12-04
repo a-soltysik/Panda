@@ -60,6 +60,5 @@ struct SpecularEnvironmentMipChain
 [[nodiscard]] auto prefilterSpecularEnvironmentMap(const EnvironmentMapSource& source, std::uint32_t samplesPerTexel)
     -> Result<SpecularEnvironmentMipChain>;
 [[nodiscard]] auto environmentMapDirectionForFace(std::uint32_t face, glm::vec2 uv) -> glm::vec3;
-[[nodiscard]] auto environmentMapRadicalInverse(std::uint32_t index) -> float;
 void storeEnvironmentRadiance(std::vector<std::uint16_t>& pixels, std::size_t pixel, glm::vec3 color);
 }

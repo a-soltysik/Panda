@@ -11,6 +11,7 @@
 #include <memory>
 #include <panda/base/Error.hpp>
 #include <panda/rendering/SampleCount.hpp>
+#include <utility>
 #include <vector>
 
 #include "renderer/ShadowAtlas.hpp"
@@ -55,6 +56,7 @@ public:
         std::vector<std::shared_ptr<::panda::detail::TextureResource>> colorAttachments;
         std::vector<std::shared_ptr<::panda::detail::TextureResource>> resolvedColorAttachments;
         std::vector<std::shared_ptr<::panda::detail::TextureResource>> depthAttachments;
+        std::vector<std::shared_ptr<::panda::detail::TextureResource>> environmentDepthAttachments;
     };
 
     [[nodiscard]] static auto create(const RenderAttachmentsCreateInfo& info)
@@ -73,6 +75,7 @@ public:
     [[nodiscard]] auto getShadowView(std::size_t frameIndex) const -> vk::ImageView;
     [[nodiscard]] auto getShadowLayerView(std::size_t frameIndex, std::uint32_t layer) const -> vk::ImageView;
     [[nodiscard]] auto getDepthView(std::size_t frameIndex) const -> vk::ImageView;
+    [[nodiscard]] auto getEnvironmentDepthView(std::size_t frameIndex) const -> vk::ImageView;
     [[nodiscard]] auto getColorView(std::size_t frameIndex) const -> vk::ImageView;
     [[nodiscard]] auto getResolvedColorView(std::size_t frameIndex) const -> vk::ImageView;
     void transitionResolvedColorToAttachment(vk::CommandBuffer command, std::size_t frameIndex) const;
@@ -86,20 +89,27 @@ public:
     void publishResize(PendingResize resize) noexcept;
     void transitionColor(vk::CommandBuffer command, std::size_t frameIndex) const;
     void transitionDepth(vk::CommandBuffer command, std::size_t frameIndex) const;
+    void transitionEnvironmentDepthForAttachment(vk::CommandBuffer command, std::size_t frameIndex) const;
+    void transitionEnvironmentDepthForSampling(vk::CommandBuffer command, std::size_t frameIndex) const;
     void transitionShadowForAttachment(vk::CommandBuffer command, std::size_t frameIndex) const;
     void transitionShadowForSampling(vk::CommandBuffer command, std::size_t frameIndex) const;
-    void markSubmitted(std::size_t frameIndex) noexcept;
+    void markSubmitted(std::size_t frameIndex, bool environmentDepthWritten = false) noexcept;
 
 private:
+    using TextureAttachments = std::vector<std::shared_ptr<::panda::detail::TextureResource>>;
+    using AttachmentPair = std::pair<TextureAttachments, TextureAttachments>;
+
     struct FrameResources
     {
         std::shared_ptr<::panda::detail::TextureResource> shadowMap;
         std::shared_ptr<::panda::detail::TextureResource> colorAttachment;
         std::shared_ptr<::panda::detail::TextureResource> resolvedColorAttachment;
         std::shared_ptr<::panda::detail::TextureResource> depthAttachment;
+        std::shared_ptr<::panda::detail::TextureResource> environmentDepthAttachment;
         bool colorInitialized {false};
         bool resolvedColorInitialized {false};
         bool depthInitialized {false};
+        bool environmentDepthInitialized {false};
         bool shadowInitialized {false};
     };
 
@@ -112,6 +122,8 @@ private:
     [[nodiscard]] auto initializeShadowMaps() -> std::expected<void, Error>;
     [[nodiscard]] auto createDepthAttachments(vk::Extent2D extent, vk::SampleCountFlagBits samples)
         -> std::expected<std::vector<std::shared_ptr<::panda::detail::TextureResource>>, Error>;
+    [[nodiscard]] auto createEnvironmentDepthAttachments(vk::Extent2D extent)
+        -> std::expected<std::vector<std::shared_ptr<::panda::detail::TextureResource>>, Error>;
     [[nodiscard]] auto createColorAttachments(vk::Extent2D extent, vk::Format format, vk::SampleCountFlagBits samples)
         -> std::expected<std::vector<std::shared_ptr<::panda::detail::TextureResource>>, Error>;
     [[nodiscard]] auto createResolvedColorAttachments(vk::Extent2D extent)
@@ -121,7 +133,16 @@ private:
     [[nodiscard]] auto createResizeAttachments(const OutputDescription& description,
                                                bool extentChanged,
                                                bool formatChanged) -> std::expected<PendingResize, Error>;
+    [[nodiscard]] auto createResizeDepthAttachments(const OutputDescription& description,
+                                                    bool extentChanged,
+                                                    bool sampleCountChanged) -> std::expected<AttachmentPair, Error>;
+    [[nodiscard]] auto createResizeColorAttachments(const OutputDescription& description,
+                                                    bool extentChanged,
+                                                    bool formatChanged,
+                                                    bool sampleCountChanged) -> std::expected<AttachmentPair, Error>;
     void replaceDepthAttachments(std::vector<std::shared_ptr<::panda::detail::TextureResource>> replacements) noexcept;
+    void replaceEnvironmentDepthAttachments(
+        std::vector<std::shared_ptr<::panda::detail::TextureResource>> replacements) noexcept;
     void replaceColorAttachments(std::vector<std::shared_ptr<::panda::detail::TextureResource>> replacements) noexcept;
     void replaceResolvedColorAttachments(
         std::vector<std::shared_ptr<::panda::detail::TextureResource>> replacements) noexcept;

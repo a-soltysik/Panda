@@ -5,6 +5,8 @@ layout(set = 0, binding = 0) uniform FrameData
     vec4 cameraPosition;
     vec4 ambient;
     uvec4 lightInfo;
+    mat4 inverseViewProjection;
+    vec4 environment;
 } frameData;
 
 layout(location = 0) out vec3 worldDirection;

@@ -454,8 +454,8 @@ auto validateRenderViewData(const RenderView& view) -> Result<void>
     if (!isFinite(view.camera.viewProjection) || !isInvertible(view.camera.viewProjection) ||
         !isFinite(view.camera.position) || !isFinite(view.ambientColor) ||
         glm::any(glm::lessThan(view.ambientColor, glm::vec3 {0.0F})) || !std::isfinite(view.ambientIntensity) ||
-        view.ambientIntensity < 0.0F || !isFinite(view.backgroundColor) ||
-        glm::any(glm::lessThan(view.backgroundColor, glm::vec3 {0.0F})))
+        view.ambientIntensity < 0.0F || !std::isfinite(view.environmentIntensity) || view.environmentIntensity < 0.0F ||
+        !isFinite(view.backgroundColor) || glm::any(glm::lessThan(view.backgroundColor, glm::vec3 {0.0F})))
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Render view contains non-finite or singular data")};

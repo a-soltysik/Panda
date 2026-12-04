@@ -162,6 +162,7 @@ auto isValidSettings(const SceneSettings& settings) -> bool
 {
     return isFiniteColor(settings.ambientColor) && isNonnegative(settings.ambientColor) &&
            std::isfinite(settings.ambientIntensity) && settings.ambientIntensity >= 0.0F &&
+           std::isfinite(settings.environmentIntensity) && settings.environmentIntensity >= 0.0F &&
            isFiniteColor(settings.backgroundColor) && isNonnegative(settings.backgroundColor) &&
            (settings.requestedSampleCount == SampleCount::One || settings.requestedSampleCount == SampleCount::Two ||
             settings.requestedSampleCount == SampleCount::Four);
@@ -468,7 +469,7 @@ auto validateObjects(const SceneDocument& document, const MaterialKeys& material
 
 auto validateDocument(const SceneDocument& document) -> Result<void>
 {
-    if (document.version != 1)
+    if (document.version != 1 && document.version != 2)
     {
         return std::unexpected {invalidAt("version", "unsupported SceneDocument version")};
     }

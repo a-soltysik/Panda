@@ -14,7 +14,6 @@
 #include <functional>
 #include <glm/ext/matrix_float3x4.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
-#include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float4.hpp>
 #include <glm/ext/vector_uint4.hpp>
 #include <iterator>
@@ -62,6 +61,8 @@ constexpr auto shadowViewName = std::string_view {"shadowViewData"};
 constexpr auto diffuseEnvironmentName = std::string_view {"diffuseIrradianceMap"};
 constexpr auto specularEnvironmentName = std::string_view {"specularRadianceMap"};
 constexpr auto skyboxMapName = std::string_view {"skyboxMap"};
+constexpr auto brdfLookupName = std::string_view {"brdfLookup"};
+constexpr auto environmentDepthName = std::string_view {"environmentDepthMap"};
 
 struct BuiltinShaderProgramWords
 {
@@ -95,7 +96,9 @@ constexpr auto frameDescriptorDefinitions = std::array {
     ShaderDescriptorDefinition {.name = shadowViewName,          .kind = ShaderDescriptorKind::UniformBuffer       },
     ShaderDescriptorDefinition {.name = diffuseEnvironmentName,  .kind = ShaderDescriptorKind::CombinedImageSampler},
     ShaderDescriptorDefinition {.name = specularEnvironmentName, .kind = ShaderDescriptorKind::CombinedImageSampler},
-    ShaderDescriptorDefinition {.name = skyboxMapName,           .kind = ShaderDescriptorKind::CombinedImageSampler}
+    ShaderDescriptorDefinition {.name = skyboxMapName,           .kind = ShaderDescriptorKind::CombinedImageSampler},
+    ShaderDescriptorDefinition {.name = brdfLookupName,          .kind = ShaderDescriptorKind::StorageBuffer       },
+    ShaderDescriptorDefinition {.name = environmentDepthName,    .kind = ShaderDescriptorKind::CombinedImageSampler}
 };
 
 struct ReflectedDescriptorInterface
@@ -138,7 +141,9 @@ auto frameUniformMembers() -> std::vector<ShaderBlockMember>
     return {hostBlockMember("viewProjection", offsetof(FrameUniform, viewProjection), sizeof(glm::mat4)),
             hostBlockMember("cameraPosition", offsetof(FrameUniform, cameraPosition), sizeof(glm::vec4)),
             hostBlockMember("ambient", offsetof(FrameUniform, ambient), sizeof(glm::vec4)),
-            hostBlockMember("lightInfo", offsetof(FrameUniform, lightInfo), sizeof(glm::uvec4))};
+            hostBlockMember("lightInfo", offsetof(FrameUniform, lightInfo), sizeof(glm::uvec4)),
+            hostBlockMember("inverseViewProjection", offsetof(FrameUniform, inverseViewProjection), sizeof(glm::mat4)),
+            hostBlockMember("environment", offsetof(FrameUniform, environment), sizeof(glm::vec4))};
 }
 
 auto shadowViewMembers() -> std::vector<ShaderBlockMember>
@@ -164,7 +169,8 @@ auto materialRecordMembers() -> std::vector<ShaderBlockMember>
          hostBlockMember("emissiveAndNormalScale", offsetof(MaterialRecord, emissiveAndNormalScale), sizeof(glm::vec4)),
          hostBlockMember("hasOcclusionTexture", offsetof(MaterialRecord, hasOcclusionTexture), sizeof(std::uint32_t)),
          hostBlockMember("occlusionStrength", offsetof(MaterialRecord, occlusionStrength), sizeof(float)),
-         hostBlockMember("padding", offsetof(MaterialRecord, padding), sizeof(glm::vec2))})};
+         hostBlockMember("depthTest", offsetof(MaterialRecord, depthTest), sizeof(std::uint32_t)),
+         hostBlockMember("padding", offsetof(MaterialRecord, padding), sizeof(std::uint32_t))})};
 }
 
 auto lightRecordMembers() -> std::vector<ShaderBlockMember>
@@ -1064,22 +1070,42 @@ void FrameDescriptors::writeEnvironment(vk::DescriptorSet descriptorSet, const R
     }
 }
 
+auto FrameDescriptors::frameDescriptorWrites(std::size_t index,
+                                             const FrameBufferDescriptors& buffers,
+                                             const vk::DescriptorImageInfo& shadowImageInfo) const
+    -> std::vector<vk::WriteDescriptorSet>
+{
+    const auto descriptorSet = getFrameDescriptorSet(index);
+    return {makeBufferWrite(descriptorSet, shaderBinding(frameUniformName).layout, buffers.uniform),
+            makeImageWrite(descriptorSet, shaderBinding(shadowMapName).layout, shadowImageInfo),
+            makeBufferWrite(descriptorSet, shaderBinding(materialDataName).layout, buffers.material),
+            makeBufferWrite(descriptorSet, shaderBinding(lightDataName).layout, buffers.lights),
+            makeBufferWrite(descriptorSet, shaderBinding(shadowDataName).layout, buffers.shadows),
+            makeBufferWrite(descriptorSet, shaderBinding(shadowViewName).layout, buffers.shadowView),
+            makeBufferWrite(descriptorSet, shaderBinding(brdfLookupName).layout, buffers.brdfLookup)};
+}
+
 void FrameDescriptors::write(std::size_t index,
                              const FrameBufferDescriptors& buffers,
-                             vk::ImageView shadowView,
+                             FrameViews views,
                              const RenderView& view)
 {
     const auto descriptorSet = getFrameDescriptorSet(index);
-    const auto imageInfo = vk::DescriptorImageInfo {.sampler = *_shadowSampler,
-                                                    .imageView = shadowView,
-                                                    .imageLayout = vk::ImageLayout::eDepthReadOnlyOptimal};
-    const auto writes =
-        std::array {makeBufferWrite(descriptorSet, shaderBinding(frameUniformName).layout, buffers.uniform),
-                    makeImageWrite(descriptorSet, shaderBinding(shadowMapName).layout, imageInfo),
-                    makeBufferWrite(descriptorSet, shaderBinding(materialDataName).layout, buffers.material),
-                    makeBufferWrite(descriptorSet, shaderBinding(lightDataName).layout, buffers.lights),
-                    makeBufferWrite(descriptorSet, shaderBinding(shadowDataName).layout, buffers.shadows),
-                    makeBufferWrite(descriptorSet, shaderBinding(shadowViewName).layout, buffers.shadowView)};
+    const auto shadowImageInfo = vk::DescriptorImageInfo {.sampler = *_shadowSampler,
+                                                          .imageView = views.shadowArray,
+                                                          .imageLayout = vk::ImageLayout::eDepthReadOnlyOptimal};
+    const auto environmentDepthInfo = vk::DescriptorImageInfo {
+        .sampler = *_environmentSampler,
+        .imageView = view.environment && view.environmentIntensity > 0.0F && view.screenSpaceOcclusionEnabled
+                         ? views.environmentDepth
+                         : views.textureFallback,
+        .imageLayout = vk::ImageLayout::eDepthReadOnlyOptimal};
+    auto writes = frameDescriptorWrites(index, buffers, shadowImageInfo);
+    if (views.environmentDepth)
+    {
+        writes.push_back(
+            makeImageWrite(descriptorSet, shaderBinding(environmentDepthName).layout, environmentDepthInfo));
+    }
     _device.updateDescriptorSets(writes, {});
     writeEnvironment(descriptorSet, view);
 }

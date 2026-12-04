@@ -112,6 +112,12 @@ auto depthAttachmentsChanged(const OutputDescription& current, const OutputDescr
            current.depthFormat != next.depthFormat || current.sampleCount != next.sampleCount;
 }
 
+auto environmentDepthAttachmentsChanged(const OutputDescription& current, const OutputDescription& next) -> bool
+{
+    return current.extent.width != next.extent.width || current.extent.height != next.extent.height ||
+           current.depthFormat != next.depthFormat;
+}
+
 auto colorAttachmentsChanged(const OutputDescription& current, const OutputDescription& next) -> bool
 {
     return current.extent.width != next.extent.width || current.extent.height != next.extent.height ||
@@ -214,6 +220,28 @@ auto RenderAttachments::createDepthAttachments(vk::Extent2D extent, vk::SampleCo
                                                             .format = _description.depthFormat,
                                                             .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment},
                                                            samples);
+        if (!attachment)
+        {
+            return std::unexpected {attachment.error()};
+        }
+        attachments.push_back(std::move(*attachment));
+    }
+    return attachments;
+}
+
+auto RenderAttachments::createEnvironmentDepthAttachments(vk::Extent2D extent)
+    -> std::expected<std::vector<std::shared_ptr<::panda::detail::TextureResource>>, Error>
+{
+    auto attachments = std::vector<std::shared_ptr<::panda::detail::TextureResource>> {};
+    attachments.reserve(_frames.size());
+    for (auto index = std::size_t {}; index < _frames.size(); ++index)
+    {
+        auto attachment = ::panda::detail::TextureResource::createNative(
+            _device,
+            _pool,
+            {.extent = extent,
+             .format = _description.depthFormat,
+             .usage = vk::ImageUsageFlagBits::eDepthStencilAttachment | vk::ImageUsageFlagBits::eSampled});
         if (!attachment)
         {
             return std::unexpected {attachment.error()};
@@ -411,6 +439,11 @@ auto RenderAttachments::getDepthView(std::size_t frameIndex) const -> vk::ImageV
     return _frames.at(frameIndex).depthAttachment->getNativeView();
 }
 
+auto RenderAttachments::getEnvironmentDepthView(std::size_t frameIndex) const -> vk::ImageView
+{
+    return _frames.at(frameIndex).environmentDepthAttachment->getNativeView();
+}
+
 auto RenderAttachments::getColorView(std::size_t frameIndex) const -> vk::ImageView
 {
     const auto& attachment = _frames.at(frameIndex).colorAttachment;
@@ -436,7 +469,8 @@ auto RenderAttachments::prepareResize(vk::Extent2D extent, vk::Format colorForma
         return PendingResize {.description = _description,
                               .colorAttachments = {},
                               .resolvedColorAttachments = {},
-                              .depthAttachments = {}};
+                              .depthAttachments = {},
+                              .environmentDepthAttachments = {}};
     }
     const auto sampleCount = supportedSampleCounts(_physicalDevice, colorFormat, _description.depthFormat)
                                  .and_then([&](vk::SampleCountFlags supported) {
@@ -484,31 +518,64 @@ auto RenderAttachments::createResizeAttachments(const OutputDescription& descrip
                                                 bool formatChanged) -> std::expected<PendingResize, Error>
 {
     const auto sampleCountChanged = description.sampleCount != _description.sampleCount;
-    auto depthAttachments = createAttachmentsIf(extentChanged || sampleCountChanged, [&] {
-        return createDepthAttachments(description.extent, description.sampleCount);
-    });
+    auto depthAttachments = createResizeDepthAttachments(description, extentChanged, sampleCountChanged);
     if (!depthAttachments)
     {
         return std::unexpected {depthAttachments.error()};
     }
-    auto colorAttachments = createAttachmentsIf(extentChanged || formatChanged || sampleCountChanged, [&] {
-        return createColorAttachments(description.extent, description.colorFormat, description.sampleCount);
-    });
+    auto colorAttachments = createResizeColorAttachments(description, extentChanged, formatChanged, sampleCountChanged);
     if (!colorAttachments)
     {
         return std::unexpected {colorAttachments.error()};
     }
-    auto resolvedColorAttachments = createAttachmentsIf(extentChanged || formatChanged, [&] {
+    return PendingResize {.description = description,
+                          .colorAttachments = std::move(colorAttachments->first),
+                          .resolvedColorAttachments = std::move(colorAttachments->second),
+                          .depthAttachments = std::move(depthAttachments->first),
+                          .environmentDepthAttachments = std::move(depthAttachments->second)};
+}
+
+auto RenderAttachments::createResizeDepthAttachments(const OutputDescription& description,
+                                                     bool extentChanged,
+                                                     bool sampleCountChanged) -> std::expected<AttachmentPair, Error>
+{
+    auto depth = createAttachmentsIf(extentChanged || sampleCountChanged, [&] {
+        return createDepthAttachments(description.extent, description.sampleCount);
+    });
+    if (!depth)
+    {
+        return std::unexpected {depth.error()};
+    }
+    auto environmentDepth = createAttachmentsIf(extentChanged, [&] {
+        return createEnvironmentDepthAttachments(description.extent);
+    });
+    if (!environmentDepth)
+    {
+        return std::unexpected {environmentDepth.error()};
+    }
+    return AttachmentPair {std::move(*depth), std::move(*environmentDepth)};
+}
+
+auto RenderAttachments::createResizeColorAttachments(const OutputDescription& description,
+                                                     bool extentChanged,
+                                                     bool formatChanged,
+                                                     bool sampleCountChanged) -> std::expected<AttachmentPair, Error>
+{
+    auto color = createAttachmentsIf(extentChanged || formatChanged || sampleCountChanged, [&] {
+        return createColorAttachments(description.extent, description.colorFormat, description.sampleCount);
+    });
+    if (!color)
+    {
+        return std::unexpected {color.error()};
+    }
+    auto resolvedColor = createAttachmentsIf(extentChanged || formatChanged, [&] {
         return createResolvedColorAttachments(description.extent);
     });
-    if (!resolvedColorAttachments)
+    if (!resolvedColor)
     {
-        return std::unexpected {resolvedColorAttachments.error()};
+        return std::unexpected {resolvedColor.error()};
     }
-    return PendingResize {.description = description,
-                          .colorAttachments = std::move(*colorAttachments),
-                          .resolvedColorAttachments = std::move(*resolvedColorAttachments),
-                          .depthAttachments = std::move(*depthAttachments)};
+    return AttachmentPair {std::move(*color), std::move(*resolvedColor)};
 }
 
 void RenderAttachments::publishResize(PendingResize resize) noexcept
@@ -516,6 +583,10 @@ void RenderAttachments::publishResize(PendingResize resize) noexcept
     if (depthAttachmentsChanged(_description, resize.description))
     {
         replaceDepthAttachments(std::move(resize.depthAttachments));
+    }
+    if (environmentDepthAttachmentsChanged(_description, resize.description))
+    {
+        replaceEnvironmentDepthAttachments(std::move(resize.environmentDepthAttachments));
     }
     if (colorAttachmentsChanged(_description, resize.description))
     {
@@ -536,6 +607,17 @@ void RenderAttachments::replaceDepthAttachments(
         auto& frame = _frames.at(index);
         frame.depthAttachment = std::move(replacements.at(index));
         frame.depthInitialized = false;
+    }
+}
+
+void RenderAttachments::replaceEnvironmentDepthAttachments(
+    std::vector<std::shared_ptr<::panda::detail::TextureResource>> replacements) noexcept
+{
+    for (auto index = std::size_t {}; index < _frames.size(); ++index)
+    {
+        auto& frame = _frames.at(index);
+        frame.environmentDepthAttachment = std::move(replacements.at(index));
+        frame.environmentDepthInitialized = false;
     }
 }
 
@@ -648,7 +730,53 @@ void RenderAttachments::transitionDepth(vk::CommandBuffer command, std::size_t f
         .image = frame.depthAttachment->getNative(),
         .subresourceRange = vk::ImageSubresourceRange {.aspectMask = vk::ImageAspectFlagBits::eDepth,
                                                                                                            .levelCount = 1,
-                                                                                                           .layerCount = frame.shadowMap->getArrayLayers()}
+                                                                                                           .layerCount = 1}
+    };
+    command.pipelineBarrier2(vk::DependencyInfo {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+}
+
+void RenderAttachments::transitionEnvironmentDepthForAttachment(vk::CommandBuffer command, std::size_t frameIndex) const
+{
+    const auto& frame = _frames.at(frameIndex);
+    const auto barrier = vk::ImageMemoryBarrier2 {
+        .srcStageMask = frame.environmentDepthInitialized ? vk::PipelineStageFlagBits2::eFragmentShader
+                                                          : vk::PipelineStageFlagBits2::eNone,
+        .srcAccessMask =
+            frame.environmentDepthInitialized ? vk::AccessFlagBits2::eShaderSampledRead : vk::AccessFlags2 {},
+        .dstStageMask =
+            vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
+        .dstAccessMask =
+            vk::AccessFlagBits2::eDepthStencilAttachmentRead | vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+        .oldLayout =
+            frame.environmentDepthInitialized ? vk::ImageLayout::eDepthReadOnlyOptimal : vk::ImageLayout::eUndefined,
+        .newLayout = vk::ImageLayout::eDepthAttachmentOptimal,
+        .srcQueueFamilyIndex = vk::QueueFamilyIgnored,
+        .dstQueueFamilyIndex = vk::QueueFamilyIgnored,
+        .image = frame.environmentDepthAttachment->getNative(),
+        .subresourceRange = vk::ImageSubresourceRange {.aspectMask = vk::ImageAspectFlagBits::eDepth,
+                                                                                                            .levelCount = 1,
+                                                                                                            .layerCount = 1}
+    };
+    command.pipelineBarrier2(vk::DependencyInfo {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
+}
+
+void RenderAttachments::transitionEnvironmentDepthForSampling(vk::CommandBuffer command, std::size_t frameIndex) const
+{
+    const auto& frame = _frames.at(frameIndex);
+    const auto barrier = vk::ImageMemoryBarrier2 {
+        .srcStageMask =
+            vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
+        .srcAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
+        .oldLayout = vk::ImageLayout::eDepthAttachmentOptimal,
+        .newLayout = vk::ImageLayout::eDepthReadOnlyOptimal,
+        .srcQueueFamilyIndex = vk::QueueFamilyIgnored,
+        .dstQueueFamilyIndex = vk::QueueFamilyIgnored,
+        .image = frame.environmentDepthAttachment->getNative(),
+        .subresourceRange = vk::ImageSubresourceRange {.aspectMask = vk::ImageAspectFlagBits::eDepth,
+                                                       .levelCount = 1,
+                                                       .layerCount = 1}
     };
     command.pipelineBarrier2(vk::DependencyInfo {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
 }
@@ -671,7 +799,7 @@ void RenderAttachments::transitionShadowForAttachment(vk::CommandBuffer command,
         .image = frame.shadowMap->getNative(),
         .subresourceRange = vk::ImageSubresourceRange {.aspectMask = vk::ImageAspectFlagBits::eDepth,
                                                                                                                .levelCount = 1,
-                                                                                                               .layerCount = 1}
+                                                                                                               .layerCount = frame.shadowMap->getArrayLayers()}
     };
     command.pipelineBarrier2(vk::DependencyInfo {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
 }
@@ -697,12 +825,13 @@ void RenderAttachments::transitionShadowForSampling(vk::CommandBuffer command, s
     command.pipelineBarrier2(vk::DependencyInfo {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
 }
 
-void RenderAttachments::markSubmitted(std::size_t frameIndex) noexcept
+void RenderAttachments::markSubmitted(std::size_t frameIndex, bool environmentDepthWritten) noexcept
 {
     auto& frame = _frames.at(frameIndex);
     frame.colorInitialized = _description.sampleCount != vk::SampleCountFlagBits::e1;
     frame.resolvedColorInitialized = true;
     frame.depthInitialized = true;
     frame.shadowInitialized = true;
+    frame.environmentDepthInitialized = frame.environmentDepthInitialized || environmentDepthWritten;
 }
 }

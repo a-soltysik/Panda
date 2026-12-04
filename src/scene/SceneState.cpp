@@ -165,6 +165,7 @@ auto SceneState::setSettings(const SceneSettings& settings) -> Result<void>
 {
     if (!isFinite(settings.ambientColor) || glm::any(glm::lessThan(settings.ambientColor, glm::vec3 {0.0F})) ||
         !std::isfinite(settings.ambientIntensity) || settings.ambientIntensity < 0.0F ||
+        !std::isfinite(settings.environmentIntensity) || settings.environmentIntensity < 0.0F ||
         !isFinite(settings.backgroundColor) || glm::any(glm::lessThan(settings.backgroundColor, glm::vec3 {0.0F})) ||
         (settings.requestedSampleCount != SampleCount::One && settings.requestedSampleCount != SampleCount::Two &&
          settings.requestedSampleCount != SampleCount::Four))

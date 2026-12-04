@@ -172,12 +172,16 @@ TEST(Scene, ExposesSettingsAndRegisteredMaterialOperations)
     const auto settings = panda::scene::SceneSettings {
         .ambientColor = {0.2F, 0.3F, 0.4F},
         .ambientIntensity = 0.5F,
+        .environmentIntensity = 2.25F,
+        .screenSpaceOcclusionEnabled = false,
         .requestedSampleCount = panda::SampleCount::Two,
         .backgroundColor = {0.6F, 0.7F, 0.8F}
     };
     ASSERT_TRUE(scene.setSettings(settings));
     EXPECT_EQ(scene.getSettings().ambientColor, settings.ambientColor);
     EXPECT_EQ(scene.getSettings().ambientIntensity, settings.ambientIntensity);
+    EXPECT_EQ(scene.getSettings().environmentIntensity, settings.environmentIntensity);
+    EXPECT_EQ(scene.getSettings().screenSpaceOcclusionEnabled, settings.screenSpaceOcclusionEnabled);
     EXPECT_EQ(scene.getSettings().requestedSampleCount, settings.requestedSampleCount);
     EXPECT_EQ(scene.getSettings().backgroundColor, settings.backgroundColor);
 
@@ -207,7 +211,7 @@ TEST(SceneDocument, RejectsUnsupportedVersionsAndInvalidSettings)
     const auto invalidDocuments =
         std::array {[] {
                         auto document = validSceneDocument();
-                        document.version = 2;
+                        document.version = 3;
                         return document;
                     }(),
                     [] {
@@ -228,6 +232,16 @@ TEST(SceneDocument, RejectsUnsupportedVersionsAndInvalidSettings)
                     [] {
                         auto document = validSceneDocument();
                         document.settings.ambientIntensity = std::numeric_limits<float>::infinity();
+                        return document;
+                    }(),
+                    [] {
+                        auto document = validSceneDocument();
+                        document.settings.environmentIntensity = -1.0F;
+                        return document;
+                    }(),
+                    [] {
+                        auto document = validSceneDocument();
+                        document.settings.environmentIntensity = std::numeric_limits<float>::infinity();
                         return document;
                     }(),
                     [] {

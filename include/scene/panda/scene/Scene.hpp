@@ -49,6 +49,10 @@ struct SceneSettings
     glm::vec3 ambientColor {1.0F};
     /// Nonnegative ambient intensity; defaults to the renderer's current value.
     float ambientIntensity {0.06F};
+    /// Nonnegative multiplier for diffuse and specular environment lighting; defaults to full strength.
+    float environmentIntensity {1.0F};
+    /// Enables dynamic screen-space occlusion of environment lighting; material occlusion maps are independent.
+    bool screenSpaceOcclusionEnabled {true};
     /// Requested MSAA sample count for mesh draws.
     SampleCount requestedSampleCount {SampleCount::Four};
     /// Linear HDR solid background, used when no skybox is set.

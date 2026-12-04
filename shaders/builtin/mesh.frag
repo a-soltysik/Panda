@@ -11,6 +11,8 @@ layout(set = 0, binding = 0) uniform FrameData
     vec4 cameraPosition;
     vec4 ambient;
     uvec4 lightInfo;
+    mat4 inverseViewProjection;
+    vec4 environment;
 } frameData;
 
 layout(set = 0, binding = 1) uniform sampler2DArray shadowMap;
@@ -19,6 +21,11 @@ layout(set = 0, binding = 6) uniform samplerCube
     diffuseIrradianceMap;
 layout(set = 0, binding = 7) uniform samplerCube
     specularRadianceMap;
+layout(set = 0, binding = 9, std430) readonly buffer BrdfLookup
+{
+    vec2 values[];
+} brdfLookup;
+layout(set = 0, binding = 10) uniform sampler2D environmentDepthMap;
 #endif
 layout(set = 1, binding = 0) uniform sampler2D baseColorMap;
 layout(set = 1, binding = 1) uniform sampler2D
@@ -41,7 +48,8 @@ struct MaterialRecord
     vec4 emissiveAndNormalScale;
     uint hasOcclusionTexture;
     float occlusionStrength;
-    vec2 padding;
+    uint depthTest;
+    uint padding;
 };
 
 layout(set = 0, binding = 2, std430) readonly buffer MaterialData
@@ -165,6 +173,61 @@ float shadowVisibility(LightRecord light, vec3 normal)
     return visible / 9.0;
 }
 
+#ifdef HAS_ENVIRONMENT
+vec2 lookupBrdf(float normalView, float roughness)
+{
+    const uint lookupSize = uint(PANDA_BRDF_LOOKUP_SIZE);
+    const vec2 coordinate = clamp(vec2(normalView, roughness), vec2(0.0), vec2(1.0)) * float(lookupSize - 1u);
+    const uvec2 lower = uvec2(floor(coordinate));
+    const uvec2 upper = min(lower + uvec2(1u), uvec2(lookupSize - 1u));
+    const vec2 fraction = fract(coordinate);
+    const vec2 lowerRow = mix(brdfLookup.values[lower.y * lookupSize + lower.x],
+                               brdfLookup.values[lower.y * lookupSize + upper.x],
+                               fraction.x);
+    const vec2 upperRow = mix(brdfLookup.values[upper.y * lookupSize + lower.x],
+                               brdfLookup.values[upper.y * lookupSize + upper.x],
+                               fraction.x);
+    return mix(lowerRow, upperRow, fraction.y);
+}
+
+float screenSpaceAmbientOcclusion(vec3 position, vec3 normal)
+{
+    const ivec2 sampleOffsets[16] = ivec2[](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1),
+                                            ivec2(-2, -2), ivec2(2, -2), ivec2(-2, 2), ivec2(2, 2),
+                                            ivec2(-4, 0), ivec2(4, 0), ivec2(0, -4), ivec2(0, 4),
+                                            ivec2(-6, -6), ivec2(6, -6), ivec2(-6, 6), ivec2(6, 6));
+    const ivec2 extent = textureSize(environmentDepthMap, 0);
+    const ivec2 pixel = ivec2(gl_FragCoord.xy);
+    float occlusion = 0.0;
+    for (int sampleIndex = 0; sampleIndex < sampleOffsets.length(); ++sampleIndex)
+    {
+        const ivec2 samplePixel = pixel + sampleOffsets[sampleIndex];
+        if (any(lessThan(samplePixel, ivec2(0))) || any(greaterThanEqual(samplePixel, extent)))
+        {
+            continue;
+        }
+        const float depth = texelFetch(environmentDepthMap, samplePixel, 0).r;
+        if (depth >= 0.999999)
+        {
+            continue;
+        }
+        const vec2 uv = (vec2(samplePixel) + 0.5) / vec2(extent);
+        const vec4 worldPosition = frameData.inverseViewProjection * vec4(uv * 2.0 - 1.0, depth, 1.0);
+        const vec3 delta = worldPosition.xyz / worldPosition.w - position;
+        const float distance = length(delta);
+        if (distance <= 0.02 || distance >= 0.65)
+        {
+            continue;
+        }
+        const float facing = smoothstep(0.0, 0.65, max(dot(normal, delta / distance), 0.0));
+        const float rangeWeight = 1.0 - smoothstep(0.1, 0.65, distance);
+        occlusion += facing * rangeWeight;
+    }
+    const float averageOcclusion = occlusion / float(sampleOffsets.length());
+    return clamp(1.0 - 1.25 * averageOcclusion, 0.78, 1.0);
+}
+#endif
+
 vec3 evaluateDirectLighting(vec3 baseColor,
                             vec3 normal,
                             vec3 geometricNormal,
@@ -275,7 +338,6 @@ void main()
         material.hasOcclusionTexture != 0u ? texture(occlusionMap, textureCoordinates).r : 1.0;
     const float ambientOcclusion = mix(1.0, occlusionSample, clamp(material.occlusionStrength, 0.0, 1.0));
 #ifdef HAS_ENVIRONMENT
-    // shortcut: omit the preintegrated BRDF lookup, add it when calibrating environment energy against a reference.
     const vec3 viewDirection = normalize(frameData.cameraPosition.xyz - worldPosition);
     const float normalView = max(dot(normal, viewDirection), 0.0);
     const vec3 f0 = mix(dielectricF0, mappedBaseColor.rgb, metallic);
@@ -285,8 +347,19 @@ void main()
     const vec3 diffuseEnvironment = diffuseWeight * mappedBaseColor.rgb * irradiance / pi;
     const vec3 reflectionDirection = reflect(-viewDirection, normal);
     const float specularLod = roughness * float(textureQueryLevels(specularRadianceMap) - 1);
-    const vec3 specularEnvironment = textureLod(specularRadianceMap, reflectionDirection, specularLod).rgb * fresnel;
-    const vec3 ambient = (diffuseEnvironment + specularEnvironment) * ambientOcclusion;
+    const vec2 brdf = lookupBrdf(normalView, roughness);
+    const vec3 specularEnvironment =
+        textureLod(specularRadianceMap, reflectionDirection, specularLod).rgb * (f0 * brdf.x + brdf.y);
+    float screenOcclusion = 1.0;
+    if (frameData.environment.x > 0.0 && frameData.environment.y > 0.0 && material.depthTest != 0u && alphaMode != 2u)
+    {
+        screenOcclusion = screenSpaceAmbientOcclusion(worldPosition, normal);
+    }
+    const float diffuseOcclusion = ambientOcclusion * screenOcclusion;
+    const float specularOcclusion = clamp(
+        pow(normalView + diffuseOcclusion, exp2(-16.0 * roughness - 1.0)) - 1.0 + diffuseOcclusion, 0.0, 1.0);
+    const vec3 ambient = (diffuseEnvironment * diffuseOcclusion + specularEnvironment * specularOcclusion) *
+        frameData.environment.x;
 #else
     const vec3 ambient = mappedBaseColor.rgb * frameData.ambient.rgb * frameData.ambient.w * ambientOcclusion;
 #endif

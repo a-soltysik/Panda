@@ -61,6 +61,7 @@ public:
     [[nodiscard]] auto getShadowAtlasPlan(std::size_t frameIndex) const noexcept -> const ShadowAtlasPlan&;
     [[nodiscard]] auto getShadowViewOffset(std::size_t frameIndex, std::uint32_t shadowViewIndex) const
         -> std::uint32_t;
+    [[nodiscard]] auto getEnvironmentDepthViewOffset(std::size_t frameIndex) const -> std::uint32_t;
     [[nodiscard]] auto getMeshInstanceBuffer(std::size_t frameIndex) const -> vk::Buffer;
     [[nodiscard]] auto getMeshInstanceOffset(std::size_t frameIndex, std::size_t drawIndex) const -> vk::DeviceSize;
     [[nodiscard]] auto getEffectiveAnisotropy(TextureFilteringPreset preset) const noexcept -> float;
@@ -70,10 +71,16 @@ public:
                                    const RenderView& view,
                                    vk::ImageView shadowArrayView,
                                    vk::ImageView textureFallbackView) -> std::expected<void, Error>;
+    [[nodiscard]] auto updateFrameWithViews(std::size_t frameIndex, const RenderView& view, FrameViews views)
+        -> std::expected<void, Error>;
 
 private:
     FrameBindings(const FrameBindingsCreateInfo& info, const vk::PhysicalDeviceLimits& limits);
     [[nodiscard]] auto initialize(const vk::PhysicalDeviceLimits& limits) -> Result<void>;
+    [[nodiscard]] auto updateFrameResources(std::size_t frameIndex,
+                                            const RenderView& view,
+                                            const ShadowAtlasPlan& plan,
+                                            FrameViews views) -> std::expected<void, Error>;
 
     std::uint32_t _maxLights;
     FrameBuffers _buffers;

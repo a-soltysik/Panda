@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "renderer/FrameDescriptors.hpp"
 #include "renderer/ShaderData.hpp"
 #include "renderer/ShaderReflection.hpp"
 #include "renderer/ShadowAtlas.hpp"
@@ -146,6 +147,11 @@ auto FrameBindings::getShadowViewOffset(std::size_t frameIndex, std::uint32_t sh
     return _buffers.shadowViewOffset(shadowViewIndex);
 }
 
+auto FrameBindings::getEnvironmentDepthViewOffset(std::size_t frameIndex) const -> std::uint32_t
+{
+    return _buffers.shadowViewOffset(static_cast<std::uint32_t>(_shadowPlans.at(frameIndex).views.size()));
+}
+
 auto FrameBindings::getMeshInstanceBuffer(std::size_t frameIndex) const -> vk::Buffer
 {
     return _buffers.meshInstanceBuffer(frameIndex);
@@ -172,23 +178,47 @@ auto FrameBindings::updateFrame(std::size_t frameIndex,
                                 vk::ImageView shadowArrayView,
                                 vk::ImageView textureFallbackView) -> std::expected<void, Error>
 {
+    return updateFrameWithViews(
+        frameIndex,
+        view,
+        FrameViews {.shadowArray = shadowArrayView, .textureFallback = textureFallbackView, .environmentDepth = {}});
+}
+
+auto FrameBindings::updateFrameResources(std::size_t frameIndex,
+                                         const RenderView& view,
+                                         const ShadowAtlasPlan& plan,
+                                         FrameViews views) -> std::expected<void, Error>
+{
+    if (const auto updated = _buffers.update(frameIndex, view, plan); !updated)
+    {
+        return updated;
+    }
+    if (const auto ensured = _textures.ensureSets(frameIndex, view.meshes.size()); !ensured)
+    {
+        return ensured;
+    }
+    _descriptors.write(frameIndex, _buffers.descriptors(frameIndex), views, view);
+    return _textures.write(frameIndex, view, views.textureFallback);
+}
+
+auto FrameBindings::updateFrameWithViews(std::size_t frameIndex, const RenderView& view, FrameViews views)
+    -> std::expected<void, Error>
+{
     if (view.lights.size() > _maxLights)
     {
         return std::unexpected {
             makeError(ErrorCode::ResourceExhausted, "Render view light count exceeds the Engine maxLights budget")};
     }
-    return buildShadowAtlasPlan(view).and_then([&](auto plan) {
-        return _buffers.update(frameIndex, view, plan)
-            .and_then([&] {
-                return _textures.ensureSets(frameIndex, view.meshes.size());
-            })
-            .and_then([&] {
-                _descriptors.write(frameIndex, _buffers.descriptors(frameIndex), shadowArrayView, view);
-                return _textures.write(frameIndex, view, textureFallbackView);
-            })
-            .transform([&] {
-                _shadowPlans.at(frameIndex) = std::move(plan);
-            });
-    });
+    auto plan = buildShadowAtlasPlan(view);
+    if (!plan)
+    {
+        return std::unexpected {std::move(plan.error())};
+    }
+    if (const auto updated = updateFrameResources(frameIndex, view, *plan, views); !updated)
+    {
+        return updated;
+    }
+    _shadowPlans.at(frameIndex) = std::move(*plan);
+    return {};
 }
 }

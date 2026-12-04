@@ -200,6 +200,7 @@ TEST_F(SceneFileIOSystem, RestoresTwoGlbMeshesAndAnEditedMaterial)
     ASSERT_TRUE(std::filesystem::copy_file(fixtures / "portable-scene.glb", model));
     const auto scene = panda::scene::loadScene(engine(), path);
     ASSERT_TRUE(scene) << scene.error().message;
+    EXPECT_FLOAT_EQ(scene->getSettings().environmentIntensity, 1.0F);
     const auto body = scene->findEntity(panda::scene::ObjectId {10});
     const auto wheel = scene->findEntity(panda::scene::ObjectId {20});
     ASSERT_TRUE(body);
@@ -217,6 +218,22 @@ TEST_F(SceneFileIOSystem, RestoresTwoGlbMeshesAndAnEditedMaterial)
     EXPECT_TRUE(panda::scene::loadScene(engine(), copy));
     ASSERT_TRUE(std::filesystem::remove(model));
     EXPECT_FALSE(panda::scene::loadScene(engine(), copy));
+}
+
+TEST_F(SceneFileIOSystem, SavesAndRestoresEnvironmentIntensity)
+{
+    auto scene = panda::scene::Scene {};
+    auto settings = scene.getSettings();
+    settings.environmentIntensity = 2.5F;
+    settings.screenSpaceOcclusionEnabled = false;
+    ASSERT_TRUE(scene.setSettings(settings));
+    const auto path = folder.getPath() / "scene.json";
+    ASSERT_TRUE(panda::scene::saveScene(scene, path));
+
+    const auto restored = panda::scene::loadScene(engine(), path);
+    ASSERT_TRUE(restored) << restored.error().message;
+    EXPECT_FLOAT_EQ(restored->getSettings().environmentIntensity, 2.5F);
+    EXPECT_FALSE(restored->getSettings().screenSpaceOcclusionEnabled);
 }
 
 TEST_F(SceneFileIOSystem, SavesAnImportedObjAndRestoresItsSidecars)

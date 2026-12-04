@@ -87,8 +87,8 @@ struct Material
     /// Linear alpha threshold used by Mask materials; must be in [0,1].
     float alphaCutoff {0.5F};
     /// Optional Lit-only linear occlusion map. If set, it must be uploaded RGBA8 UNORM, sampled, and from the rendered
-    /// Engine; the mesh must declare TexCoord0. Its red channel scales ambient lighting. An empty handle contributes
-    /// white.
+    /// Engine; the mesh must declare TexCoord0. Its red channel scales indirect lighting, not direct light or emission.
+    /// An empty handle contributes white.
     Texture occlusionTexture;
     /// Finite multiplier for the occlusion map's effect, clamped to [0,1] when uploaded; defaults to full strength.
     float occlusionStrength {1.0F};
@@ -260,6 +260,10 @@ struct RenderView
     SampleCount requestedSampleCount {SampleCount::Four};
     /// Optional preprocessed image-based lighting shared by Lit draws; absence keeps the simple ambient term.
     std::optional<EnvironmentLighting> environment;
+    /// Nonnegative multiplier for diffuse and specular environment lighting; it does not affect the skybox.
+    float environmentIntensity {1.0F};
+    /// Enables dynamic screen-space occlusion of environment lighting; material occlusion maps are independent.
+    bool screenSpaceOcclusionEnabled {true};
     /// Optional uploaded linear HDR cubemap drawn as the background, independent of environment lighting.
     std::optional<Texture> skybox;
     /// Custom GPU-driven draws; their shaders read application buffers using vertex/instance IDs.

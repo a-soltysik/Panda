@@ -901,14 +901,17 @@ auto MeshPipelineCache::prepare(const RenderView& view) -> std::expected<void, E
         }
     }
     const auto shadows = hasShadowPass(view.lights);
-    if (auto prepared = prepareMeshDraws(view, shadows); !prepared)
+    const auto environmentDepth =
+        view.environment && view.environmentIntensity > 0.0F && view.screenSpaceOcclusionEnabled;
+    if (auto prepared = prepareMeshDraws(view, shadows, environmentDepth); !prepared)
     {
         return prepared;
     }
-    return prepareProceduralDraws(view, shadows);
+    return prepareProceduralDraws(view, shadows, environmentDepth);
 }
 
-auto MeshPipelineCache::prepareMeshDraws(const RenderView& view, bool hasShadowPass) -> Result<void>
+auto MeshPipelineCache::prepareMeshDraws(const RenderView& view, bool hasShadowPass, bool hasEnvironmentDepthPass)
+    -> Result<void>
 {
     for (const auto& draw : view.meshes)
     {
@@ -916,7 +919,9 @@ auto MeshPipelineCache::prepareMeshDraws(const RenderView& view, bool hasShadowP
         {
             continue;
         }
-        if (const auto prepared = prepareDraw(draw, view.environment.has_value(), hasShadowPass); !prepared)
+        if (const auto prepared =
+                prepareDraw(draw, view.environment.has_value(), hasShadowPass, hasEnvironmentDepthPass);
+            !prepared)
         {
             return prepared;
         }
@@ -924,7 +929,8 @@ auto MeshPipelineCache::prepareMeshDraws(const RenderView& view, bool hasShadowP
     return {};
 }
 
-auto MeshPipelineCache::prepareProceduralDraws(const RenderView& view, bool hasShadowPass) -> Result<void>
+auto MeshPipelineCache::prepareProceduralDraws(const RenderView& view, bool hasShadowPass, bool hasEnvironmentDepthPass)
+    -> Result<void>
 {
     for (const auto& draw : view.proceduralDraws)
     {
@@ -932,7 +938,7 @@ auto MeshPipelineCache::prepareProceduralDraws(const RenderView& view, bool hasS
         {
             continue;
         }
-        if (const auto prepared = prepareProceduralDraw(draw, hasShadowPass); !prepared)
+        if (const auto prepared = prepareProceduralDraw(draw, hasShadowPass, hasEnvironmentDepthPass); !prepared)
         {
             return prepared;
         }
@@ -955,7 +961,10 @@ auto MeshPipelineCache::prepareSkybox() -> std::expected<void, Error>
     return {};
 }
 
-auto MeshPipelineCache::prepareDraw(const MeshDraw& draw, bool hasEnvironment, bool hasShadowPass) -> Result<void>
+auto MeshPipelineCache::prepareDraw(const MeshDraw& draw,
+                                    bool hasEnvironment,
+                                    bool hasShadowPass,
+                                    bool hasEnvironmentDepthPass) -> Result<void>
 {
     if (draw.instances.size() > 1 && draw.material.shaderProgram.isValid())
     {
@@ -963,7 +972,7 @@ auto MeshPipelineCache::prepareDraw(const MeshDraw& draw, bool hasEnvironment, b
     }
     if (draw.material.shaderProgram.isValid())
     {
-        return prepareCustomDraw(draw, hasShadowPass);
+        return prepareCustomDraw(draw, hasShadowPass, hasEnvironmentDepthPass);
     }
     warnMissingNormalMapInputs(draw);
     return prepare(makeMeshPipelineKey(draw, hasEnvironment)).and_then([&] {
@@ -994,7 +1003,8 @@ void MeshPipelineCache::warnMissingNormalMapInputs(const MeshDraw& draw)
     }
 }
 
-auto MeshPipelineCache::prepareCustomDraw(const MeshDraw& draw, bool hasShadowPass) -> Result<void>
+auto MeshPipelineCache::prepareCustomDraw(const MeshDraw& draw, bool hasShadowPass, bool hasEnvironmentDepthPass)
+    -> Result<void>
 {
     const auto camera = makeMeshPipelineKey(draw);
     const auto& program = camera.customProgram;
@@ -1004,20 +1014,21 @@ auto MeshPipelineCache::prepareCustomDraw(const MeshDraw& draw, bool hasShadowPa
             makeError(ErrorCode::InvalidArgument, "Mesh draw needs a standard mesh shader program from this Engine")};
     }
     return prepare(camera).and_then([&] {
-        return prepareCustomShadowDraw(draw, camera, hasShadowPass);
+        return prepareCustomShadowDraw(draw, camera, hasShadowPass, hasEnvironmentDepthPass);
     });
 }
 
-auto MeshPipelineCache::prepareCustomShadowDraw(const MeshDraw& draw, const MeshPipelineKey& camera, bool hasShadowPass)
-    -> Result<void>
+auto MeshPipelineCache::prepareCustomShadowDraw(const MeshDraw& draw,
+                                                const MeshPipelineKey& camera,
+                                                bool hasShadowPass,
+                                                bool hasEnvironmentDepthPass) -> Result<void>
 {
-    if (!hasShadowPass || draw.material.alphaMode == AlphaMode::Blend)
+    if ((!hasShadowPass && !hasEnvironmentDepthPass) || draw.material.alphaMode == AlphaMode::Blend)
     {
         return {};
     }
     const auto& program = camera.customProgram;
-    const auto* explicitShadow = std::get_if<ProgramVariant>(&program->shadow);
-    if (explicitShadow != nullptr)
+    if (std::get_if<ProgramVariant>(&program->shadow) != nullptr)
     {
         return prepare(makeShadowPipelineKey(draw));
     }
@@ -1029,12 +1040,16 @@ auto MeshPipelineCache::prepareCustomShadowDraw(const MeshDraw& draw, const Mesh
     }
     if (*mode == ShaderShadowMode::None)
     {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Custom mesh draw has no shadow variant")};
+        return hasShadowPass ? Result<void> {std::unexpected {
+                                   makeError(ErrorCode::InvalidArgument, "Custom mesh draw has no shadow variant")}}
+                             : Result<void> {};
     }
     return prepare(makeShadowPipelineKey(draw));
 }
 
-auto MeshPipelineCache::prepareProceduralDraw(const ProceduralDraw& draw, bool hasShadowPass) -> Result<void>
+auto MeshPipelineCache::prepareProceduralDraw(const ProceduralDraw& draw,
+                                              bool hasShadowPass,
+                                              bool hasEnvironmentDepthPass) -> Result<void>
 {
     const auto program = draw.shaderProgram.snapshot();
     if (!program || program->device != &_device || program->vertexInput != ShaderVertexInput::Procedural)
@@ -1053,7 +1068,13 @@ auto MeshPipelineCache::prepareProceduralDraw(const ProceduralDraw& draw, bool h
             return prepare(makeShadowPipelineKey(draw));
         });
     }
-    return prepare(makeProceduralPipelineKey(draw));
+    return prepare(makeProceduralPipelineKey(draw)).and_then([&] {
+        if (hasEnvironmentDepthPass && std::get_if<ProgramVariant>(&program->shadow) != nullptr)
+        {
+            return prepare(makeShadowPipelineKey(draw));
+        }
+        return Result<void> {};
+    });
 }
 
 auto MeshPipelineCache::prepare(const MeshPipelineKey& key) -> std::expected<void, Error>
@@ -1108,6 +1129,16 @@ auto MeshPipelineCache::getShadowPipeline(const MeshDraw& draw) const -> vk::Pip
 auto MeshPipelineCache::getShadowPipeline(const ProceduralDraw& draw) const -> vk::Pipeline
 {
     return *_shadowPipelines.at(makeShadowPipelineKey(draw));
+}
+
+auto MeshPipelineCache::hasShadowPipeline(const MeshDraw& draw) const -> bool
+{
+    return _shadowPipelines.contains(makeShadowPipelineKey(draw));
+}
+
+auto MeshPipelineCache::hasShadowPipeline(const ProceduralDraw& draw) const -> bool
+{
+    return _shadowPipelines.contains(makeShadowPipelineKey(draw));
 }
 
 auto MeshPipelineCache::getSkyboxPipeline() const -> vk::Pipeline

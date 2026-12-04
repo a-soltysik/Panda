@@ -36,9 +36,10 @@ the object's visible color, not other surfaces, shadows or bloom. Lit materials 
 use a sampled RGBA8 UNORM tangent-space normal map with `TexCoord0` and `Tangent`;
 missing either attribute logs a warning and uses the interpolated mesh normal.
 Lit materials can also use an optional sampled RGBA8 UNORM occlusion map requiring
-`TexCoord0`; its red channel attenuates only ambient illumination, with a finite
-`occlusionStrength` clamped to [0,1] when uploaded and defaulting to 1. The default
-white fallback leaves ambient lighting unchanged.
+`TexCoord0`; its red channel attenuates indirect illumination only, with a finite
+`occlusionStrength` clamped to [0,1] when uploaded and defaulting to 1. It scales
+fallback ambient without an environment or diffuse/specular environment lighting
+when IBL is active. The default white fallback leaves indirect lighting unchanged.
 `normalScale` defaults to 1, scales tangent-space X and Y, and accepts any finite value. Shader locations share one
 preprocessor definition file consumed by C++ and GLSL, with C++ static assertions against
 `VertexAttributeSemantic`. Material values use a named 64-byte record packed

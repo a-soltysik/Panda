@@ -12,12 +12,16 @@
 #include <cstdint>
 #include <expected>
 #include <glm/ext/matrix_float4x4.hpp>
+#include <glm/ext/vector_float2.hpp>
+#include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/matrix_access.hpp>
 #include <glm/matrix.hpp>
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <numbers>
+#include <optional>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <span>
@@ -25,6 +29,7 @@
 #include <variant>
 #include <vector>
 
+#include "Math.hpp"
 #include "Overloaded.hpp"
 #include "renderer/ShaderData.hpp"
 #include "renderer/ShadowAtlas.hpp"
@@ -35,9 +40,83 @@ namespace panda::core::vulkan::renderer
 {
 namespace
 {
+constexpr auto brdfLookupSize = static_cast<std::uint32_t>(PANDA_BRDF_LOOKUP_SIZE);
+constexpr auto brdfIntegrationSamples = std::uint32_t {128};
+
+auto makeBrdfHalfDirection(float alphaSquared, std::uint32_t sample) -> glm::vec3
+{
+    const auto angle =
+        2.0F * std::numbers::pi_v<float> * static_cast<float>(sample) / static_cast<float>(brdfIntegrationSamples);
+    const auto radialSample = ::panda::detail::radicalInverse(sample);
+    const auto normalHalf = std::sqrt((1.0F - radialSample) / (1.0F + ((alphaSquared - 1.0F) * radialSample)));
+    const auto tangentHalf = std::sqrt(std::max(1.0F - (normalHalf * normalHalf), 0.0F));
+    return {tangentHalf * std::cos(angle), tangentHalf * std::sin(angle), normalHalf};
+}
+
+auto integrateBrdfSample(float normalView, float alpha, const glm::vec3& view, const glm::vec3& halfDirection)
+    -> glm::vec2
+{
+    const auto viewHalf = std::max(glm::dot(view, halfDirection), 0.0F);
+    const auto light = glm::normalize((2.0F * viewHalf) * halfDirection - view);
+    const auto normalLight = std::max(light.z, 0.0F);
+    if (normalLight <= 0.0F)
+    {
+        return {};
+    }
+    const auto geometryK = alpha / 2.0F;
+    const auto geometryView = normalView / ((normalView * (1.0F - geometryK)) + geometryK);
+    const auto geometryLight = normalLight / ((normalLight * (1.0F - geometryK)) + geometryK);
+    const auto halfView = std::max(glm::dot(halfDirection, view), 0.0F);
+    const auto visibility = (geometryView * geometryLight * halfView) / (halfDirection.z * normalView);
+    const auto fresnel = std::pow(1.0F - halfView, 5.0F);
+    return {(1.0F - fresnel) * visibility, fresnel * visibility};
+}
+
+auto integrateBrdf(float normalView, float roughness) -> glm::vec2
+{
+    const auto alpha = roughness * roughness;
+    const auto alphaSquared = alpha * alpha;
+    const auto view = glm::vec3 {std::sqrt(std::max(1.0F - (normalView * normalView), 0.0F)), 0.0F, normalView};
+    auto integrated = glm::vec2 {};
+    for (auto sample = std::uint32_t {}; sample < brdfIntegrationSamples; ++sample)
+    {
+        integrated += integrateBrdfSample(normalView, alpha, view, makeBrdfHalfDirection(alphaSquared, sample));
+    }
+    return integrated / static_cast<float>(brdfIntegrationSamples);
+}
+
+auto brdfLookupValue(std::uint32_t roughnessIndex, std::uint32_t viewIndex) -> glm::vec2
+{
+    const auto roughness = static_cast<float>(roughnessIndex) / static_cast<float>(brdfLookupSize - 1U);
+    const auto normalView = static_cast<float>(viewIndex) / static_cast<float>(brdfLookupSize - 1U);
+    return integrateBrdf(std::max(normalView, 0.001F), std::max(roughness, 0.045F));
+}
+
+void appendBrdfLookupRow(std::vector<glm::vec2>& result, std::uint32_t roughnessIndex)
+{
+    for (auto viewIndex = std::uint32_t {}; viewIndex < brdfLookupSize; ++viewIndex)
+    {
+        result.push_back(brdfLookupValue(roughnessIndex, viewIndex));
+    }
+}
+
+auto brdfLookup() -> const std::vector<glm::vec2>&
+{
+    static const auto values = [] {
+        auto result = std::vector<glm::vec2> {};
+        result.reserve(static_cast<std::size_t>(brdfLookupSize) * brdfLookupSize);
+        for (auto roughnessIndex = std::uint32_t {}; roughnessIndex < brdfLookupSize; ++roughnessIndex)
+        {
+            appendBrdfLookupRow(result, roughnessIndex);
+        }
+        return result;
+    }();
+    return values;
+}
+
 auto shadowViewStride(std::uint64_t alignment) -> std::uint64_t
 {
-    const auto matrixSize = sizeof(glm::mat4);
+    static constexpr auto matrixSize = sizeof(glm::mat4);
     const auto effectiveAlignment = std::max(alignment, std::uint64_t {1});
     return matrixSize + ((effectiveAlignment - (matrixSize % effectiveAlignment)) % effectiveAlignment);
 }
@@ -62,7 +141,10 @@ auto makeFrameUniform(const RenderView& view, std::uint32_t lightCount) -> Frame
         .viewProjection = view.camera.viewProjection,
         .cameraPosition = glm::vec4 {view.camera.position, 1.0F},
         .ambient = glm::vec4 {view.ambientColor, view.ambientIntensity},
-        .lightInfo = glm::uvec4 {lightCount, 0U, 0U, 0U}
+        .lightInfo = glm::uvec4 {lightCount, 0U, 0U, 0U},
+        .inverseViewProjection = glm::inverse(view.camera.viewProjection),
+        .environment =
+            glm::vec4 {view.environmentIntensity, view.screenSpaceOcclusionEnabled ? 1.0F : 0.0F, 0.0F, 0.0F}
     };
 }
 
@@ -124,8 +206,9 @@ auto makeLightRecord(const Light& light, std::uint32_t shadowViewIndex, std::uin
         light);
 }
 
-auto makeMaterialRecord(const Material& material) -> MaterialRecord
+auto makeMaterialRecord(const MeshDraw& draw) -> MaterialRecord
 {
+    const auto& material = draw.material;
     return MaterialRecord {
         .metallic = std::clamp(material.metallic, 0.0F, 1.0F),
         .roughness = std::clamp(material.roughness, 0.0F, 1.0F),
@@ -137,7 +220,8 @@ auto makeMaterialRecord(const Material& material) -> MaterialRecord
         .hasEmissiveTexture = material.emissiveTexture.isValid() ? 1U : 0U,
         .emissiveAndNormalScale = glm::vec4 {material.emissive, material.normalScale},
         .hasOcclusionTexture = material.occlusionTexture.isValid() ? 1U : 0U,
-        .occlusionStrength = std::clamp(material.occlusionStrength, 0.0F, 1.0F)
+        .occlusionStrength = std::clamp(material.occlusionStrength, 0.0F, 1.0F),
+        .depthTest = draw.depthTest ? 1U : 0U
     };
 }
 
@@ -154,14 +238,23 @@ auto makeShadowRecord(const ShadowAtlasView& view) -> ShadowRecord
     };
 }
 
-auto makeShadowViewMatrices(const ShadowAtlasPlan& plan, std::uint64_t stride) -> std::vector<std::byte>
+auto makeShadowViewMatrices(const ShadowAtlasPlan& plan,
+                            std::uint64_t stride,
+                            std::optional<glm::mat4> environmentDepthViewProjection) -> std::vector<std::byte>
 {
-    auto matrices = std::vector<std::byte>(stride * plan.views.size());
+    const auto viewCount = plan.views.size() + static_cast<std::size_t>(environmentDepthViewProjection.has_value());
+    auto matrices = std::vector<std::byte>(stride * viewCount);
     for (auto index = std::size_t {}; index < plan.views.size(); ++index)
     {
         const auto matrixBytes = std::as_bytes(std::span {&plan.views.at(index).viewProjection, std::size_t {1}});
         auto destination = std::span {matrices}.subspan(index * stride, matrixBytes.size());
         std::ranges::copy(matrixBytes, destination.begin());
+    }
+    if (environmentDepthViewProjection)
+    {
+        const auto cameraMatrixBytes = std::as_bytes(std::span {&*environmentDepthViewProjection, std::size_t {1}});
+        auto cameraDestination = std::span {matrices}.subspan(plan.views.size() * stride, cameraMatrixBytes.size());
+        std::ranges::copy(cameraMatrixBytes, cameraDestination.begin());
     }
     return matrices;
 }
@@ -187,7 +280,9 @@ auto FrameBuffers::descriptors(std::size_t index) const -> FrameBufferDescriptor
         .material = {.buffer = frame.materialBuffer->getNative(),   .range = frame.materialBufferCapacity},
         .lights = {.buffer = frame.lightBuffer->getNative(),      .range = frame.lightBufferCapacity   },
         .shadows = {.buffer = frame.shadowBuffer->getNative(),     .range = frame.shadowBufferCapacity  },
-        .shadowView = {.buffer = frame.shadowViewBuffer->getNative(), .range = sizeof(glm::mat4)           }
+        .shadowView = {.buffer = frame.shadowViewBuffer->getNative(), .range = sizeof(glm::mat4)           },
+        .brdfLookup = {.buffer = frame.brdfLookupBuffer->getNative(),
+                    .range = sizeof(glm::vec2) * brdfLookupSize * brdfLookupSize                        }
     };
 }
 
@@ -235,6 +330,16 @@ auto FrameBuffers::initializeFrameBuffersForSlot(FrameResources& frame) -> Resul
         })
         .and_then([&] {
             return ensureShadowViewBuffer(frame, 1);
+        })
+        .and_then([&] {
+            return createUploadBuffer(sizeof(glm::vec2) * brdfLookupSize * brdfLookupSize,
+                                      vk::BufferUsageFlagBits::eStorageBuffer);
+        })
+        .transform([&](auto buffer) {
+            frame.brdfLookupBuffer = std::move(buffer);
+        })
+        .and_then([&] {
+            return frame.brdfLookupBuffer->writeMapped(0, std::as_bytes(std::span {brdfLookup()}));
         });
 }
 
@@ -283,16 +388,19 @@ auto FrameBuffers::ensureLightBuffer(FrameResources& frame, std::size_t lightCou
                                 vk::BufferUsageFlagBits::eStorageBuffer);
 }
 
-auto FrameBuffers::ensureShadowBuffers(FrameResources& frame, std::size_t shadowViewCount) -> std::expected<void, Error>
+auto FrameBuffers::ensureShadowBuffers(FrameResources& frame,
+                                       std::size_t shadowViewCount,
+                                       bool includeEnvironmentDepthView) -> std::expected<void, Error>
 {
     const auto bufferCount = std::max<std::size_t>(shadowViewCount, 1U);
+    const auto viewBufferCount = shadowViewCount + static_cast<std::size_t>(includeEnvironmentDepthView);
     if (bufferCount > _maxStorageBufferRange / sizeof(ShadowRecord) ||
-        (shadowViewCount > 0 && (shadowViewCount - 1U) > std::numeric_limits<std::uint32_t>::max() / _shadowViewStride))
+        (viewBufferCount > 0 && (viewBufferCount - 1U) > std::numeric_limits<std::uint32_t>::max() / _shadowViewStride))
     {
         return std::unexpected {makeError(ErrorCode::ResourceExhausted, "Shadow views exceed Vulkan buffer limits")};
     }
     return ensureShadowRecordBuffer(frame, bufferCount).and_then([&] {
-        return ensureShadowViewBuffer(frame, bufferCount);
+        return ensureShadowViewBuffer(frame, std::max<std::size_t>(viewBufferCount, 1U));
     });
 }
 
@@ -333,9 +441,7 @@ auto FrameBuffers::writeMaterialRecords(FrameResources& frame, const RenderView&
 {
     _materialRecords.clear();
     _materialRecords.reserve(view.meshes.size());
-    std::ranges::transform(view.meshes, std::back_inserter(_materialRecords), [](const auto& draw) {
-        return makeMaterialRecord(draw.material);
-    });
+    std::ranges::transform(view.meshes, std::back_inserter(_materialRecords), makeMaterialRecord);
     if (_materialRecords.empty())
     {
         return {};
@@ -402,21 +508,26 @@ auto FrameBuffers::writeLightRecords(FrameResources& frame, const RenderView& vi
     return frame.lightBuffer->writeMapped(0, std::as_bytes(std::span {_lightRecords}));
 }
 
-auto FrameBuffers::writeShadowRecords(FrameResources& frame, const ShadowAtlasPlan& plan) const
+auto FrameBuffers::writeShadowRecords(FrameResources& frame,
+                                      const ShadowAtlasPlan& plan,
+                                      std::optional<glm::mat4> environmentDepthViewProjection) const
     -> std::expected<void, Error>
 {
-    if (plan.views.empty())
+    if (plan.views.empty() && !environmentDepthViewProjection)
     {
         return {};
     }
-    auto records = std::vector<ShadowRecord> {};
-    records.reserve(plan.views.size());
-    std::ranges::transform(plan.views, std::back_inserter(records), makeShadowRecord);
-    const auto matrices = makeShadowViewMatrices(plan, _shadowViewStride);
-    if (const auto written = frame.shadowBuffer->writeMapped(0, std::as_bytes(std::span {records})); !written)
+    if (!plan.views.empty())
     {
-        return written;
+        auto records = std::vector<ShadowRecord> {};
+        records.reserve(plan.views.size());
+        std::ranges::transform(plan.views, std::back_inserter(records), makeShadowRecord);
+        if (const auto written = frame.shadowBuffer->writeMapped(0, std::as_bytes(std::span {records})); !written)
+        {
+            return written;
+        }
     }
+    const auto matrices = makeShadowViewMatrices(plan, _shadowViewStride, environmentDepthViewProjection);
     return frame.shadowViewBuffer->writeMapped(0, matrices);
 }
 
@@ -425,9 +536,13 @@ auto FrameBuffers::update(std::size_t index, const RenderView& view, const Shado
 {
     auto& frame = _frames.at(index);
     const auto lightCount = static_cast<std::uint32_t>(view.lights.size());
+    const auto environmentDepthViewProjection =
+        view.environment && view.environmentIntensity > 0.0F && view.screenSpaceOcclusionEnabled
+            ? std::optional {view.camera.viewProjection}
+            : std::nullopt;
     return ensureLightBuffer(frame, lightCount)
         .and_then([&] {
-            return ensureShadowBuffers(frame, plan.views.size());
+            return ensureShadowBuffers(frame, plan.views.size(), environmentDepthViewProjection.has_value());
         })
         .and_then([&] {
             return writeFrameUniform(frame, view, lightCount);
@@ -445,7 +560,7 @@ auto FrameBuffers::update(std::size_t index, const RenderView& view, const Shado
             return writeLightRecords(frame, view, plan);
         })
         .and_then([&] {
-            return writeShadowRecords(frame, plan);
+            return writeShadowRecords(frame, plan, environmentDepthViewProjection);
         });
 }
 }

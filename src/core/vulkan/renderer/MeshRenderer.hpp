@@ -100,6 +100,8 @@ private:
     [[nodiscard]] auto initialize(const MeshRendererCreateInfo& info) -> std::expected<void, Error>;
     [[nodiscard]] auto initializeAttachments(const MeshRendererCreateInfo& info) -> std::expected<void, Error>;
     [[nodiscard]] auto initializeBindingsAndPipeline() -> std::expected<void, Error>;
+    [[nodiscard]] auto updateFrameBindings(std::size_t frameIndex, const RenderView& view)
+        -> std::expected<void, Error>;
     void recordShadowPass(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
     void recordShadowLayer(vk::CommandBuffer command,
                            std::size_t frameIndex,
@@ -109,6 +111,7 @@ private:
                           std::size_t frameIndex,
                           const RenderView& view,
                           std::size_t shadowViewIndex);
+    void recordEnvironmentDepthPass(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
     void recordColorPass(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
     void recordMeshColorDraws(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
     void recordProceduralColorDraws(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
@@ -117,7 +120,7 @@ private:
                            vk::ImageView outputView,
                            std::size_t frameIndex,
                            glm::vec3 backgroundColor) const;
-    static void recordShadowAttachment(vk::CommandBuffer command, vk::ImageView depthView);
+    static void recordDepthAttachment(vk::CommandBuffer command, vk::ImageView depthView, vk::Extent2D extent);
     static void setViewportAndScissor(vk::CommandBuffer command, vk::Extent2D extent, vk::Offset2D offset = {});
     void bindFrameDescriptorSet(vk::CommandBuffer command, FrameDescriptorBinding binding) const;
     void bindTextureDescriptors(vk::CommandBuffer command,
@@ -161,5 +164,6 @@ private:
     std::optional<ApplicationShaderBindings> _applicationBindings;
     std::optional<MeshPipelineCache> _pipelineCache;
     std::vector<BlendDraw> _blendDraws;
+    std::vector<std::uint8_t> _environmentDepthRecorded;
 };
 }

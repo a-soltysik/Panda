@@ -171,6 +171,8 @@ public:
     [[nodiscard]] auto getPipeline(const ProceduralDraw& draw) const -> vk::Pipeline;
     [[nodiscard]] auto getShadowPipeline(const MeshDraw& draw) const -> vk::Pipeline;
     [[nodiscard]] auto getShadowPipeline(const ProceduralDraw& draw) const -> vk::Pipeline;
+    [[nodiscard]] auto hasShadowPipeline(const MeshDraw& draw) const -> bool;
+    [[nodiscard]] auto hasShadowPipeline(const ProceduralDraw& draw) const -> bool;
     [[nodiscard]] auto getSkyboxPipeline() const -> vk::Pipeline;
 
 private:
@@ -205,14 +207,24 @@ private:
     [[nodiscard]] auto shadowShaderLayout(const ShadowPipelineKey& key)
         -> Result<std::reference_wrapper<const ShaderProgramLayout>>;
     [[nodiscard]] auto skyboxShaderLayout() -> Result<std::reference_wrapper<const ShaderProgramLayout>>;
-    [[nodiscard]] auto prepareDraw(const MeshDraw& draw, bool hasEnvironment, bool hasShadowPass) -> Result<void>;
+    [[nodiscard]] auto prepareDraw(const MeshDraw& draw,
+                                   bool hasEnvironment,
+                                   bool hasShadowPass,
+                                   bool hasEnvironmentDepthPass) -> Result<void>;
     void warnMissingNormalMapInputs(const MeshDraw& draw);
-    [[nodiscard]] auto prepareCustomDraw(const MeshDraw& draw, bool hasShadowPass) -> Result<void>;
-    [[nodiscard]] auto prepareCustomShadowDraw(const MeshDraw& draw, const MeshPipelineKey& camera, bool hasShadowPass)
+    [[nodiscard]] auto prepareCustomDraw(const MeshDraw& draw, bool hasShadowPass, bool hasEnvironmentDepthPass)
         -> Result<void>;
-    [[nodiscard]] auto prepareProceduralDraw(const ProceduralDraw& draw, bool hasShadowPass) -> Result<void>;
-    [[nodiscard]] auto prepareMeshDraws(const RenderView& view, bool hasShadowPass) -> Result<void>;
-    [[nodiscard]] auto prepareProceduralDraws(const RenderView& view, bool hasShadowPass) -> Result<void>;
+    [[nodiscard]] auto prepareCustomShadowDraw(const MeshDraw& draw,
+                                               const MeshPipelineKey& camera,
+                                               bool hasShadowPass,
+                                               bool hasEnvironmentDepthPass) -> Result<void>;
+    [[nodiscard]] auto prepareProceduralDraw(const ProceduralDraw& draw,
+                                             bool hasShadowPass,
+                                             bool hasEnvironmentDepthPass) -> Result<void>;
+    [[nodiscard]] auto prepareMeshDraws(const RenderView& view, bool hasShadowPass, bool hasEnvironmentDepthPass)
+        -> Result<void>;
+    [[nodiscard]] auto prepareProceduralDraws(const RenderView& view, bool hasShadowPass, bool hasEnvironmentDepthPass)
+        -> Result<void>;
     [[nodiscard]] static auto makeVertexAttributeDescriptions(const MeshPipelineKey& key,
                                                               std::span<const ShaderInterfaceVariable> vertexInputs)
         -> Result<std::vector<vk::VertexInputAttributeDescription>>;

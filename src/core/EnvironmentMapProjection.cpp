@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "EnvironmentMap.hpp"
+#include "Math.hpp"
 
 namespace panda::detail
 {
@@ -65,7 +66,7 @@ auto integrateDiffuse(const EquirectangularEnvironmentSource& image, glm::vec3 n
     for (auto index = std::uint32_t {}; index < sampleCount; ++index)
     {
         const auto radial = std::sqrt((static_cast<float>(index) + 0.5F) / static_cast<float>(sampleCount));
-        const auto angle = 2.0F * std::numbers::pi_v<float> * environmentMapRadicalInverse(index);
+        const auto angle = 2.0F * std::numbers::pi_v<float> * radicalInverse(index);
         const auto sampleDirection = (tangent * (radial * std::cos(angle))) + (bitangent * (radial * std::sin(angle))) +
                                      (normal * std::sqrt(1.0F - (radial * radial)));
         irradiance += sampleEquirectangular(image, sampleDirection);
