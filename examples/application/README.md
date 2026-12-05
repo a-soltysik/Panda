@@ -1,7 +1,8 @@
 # Panda example application
 
-Enable `PANDA_BUILD_EXAMPLES` and build `panda_example_app`. This also enables the
-engine, tools, scene, importer and scene file I/O libraries.
+Enable `PANDA_BUILD_EXAMPLES` and build `panda_example_app`, Panda's interactive
+scene-editing example. This also enables the engine, tools, scene, importer and
+scene file I/O libraries.
 
 Run `panda_example_app` without arguments to see a photoreal fruit bowl on a
 textured wooden table in a warm photography studio. The fruit and table are

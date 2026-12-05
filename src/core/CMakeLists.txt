@@ -34,6 +34,10 @@ panda_add_component(panda_core
         vulkan/external/ExternalSemaphoreResource.cpp
         CompletionPoint.cpp
         UploadBatch.cpp
+        ComputeProgram.cpp
+        ComputeResources.cpp
+        ComputeEncoder.cpp
+        ComputeManager.cpp
         vulkan/Engine.cpp
         vulkan/EngineCreation.cpp
         vulkan/InstanceCreation.cpp
@@ -60,6 +64,7 @@ panda_add_component(panda_core
         vulkan/renderer/RenderViewValidation.cpp
         vulkan/renderer/ShadowAtlas.cpp
         vulkan/renderer/ShadowView.cpp
+        vulkan/compute/ComputeCommand.cpp
         vulkan/SubmissionQueue.cpp
         vulkan/upload/UploadBatchImpl.cpp
         vulkan/upload/UploadManager.cpp
@@ -78,6 +83,10 @@ panda_add_component(panda_core
         vulkan/resources/OffscreenTargetResource.cpp
         PUBLIC_HEADERS
         panda/resources/Buffer.hpp
+        panda/compute/ComputeProgram.hpp
+        panda/compute/ComputeResources.hpp
+        panda/compute/ComputeManager.hpp
+        panda/compute/ComputeEncoder.hpp
         panda/rendering/Camera.hpp
         panda/submission/CompletionPoint.hpp
         panda/Engine.hpp
@@ -175,6 +184,8 @@ panda_add_component(panda_core
         vulkan/renderer/ShaderData.hpp
         vulkan/renderer/RenderViewValidation.hpp
         vulkan/renderer/ShadowView.hpp
+        vulkan/compute/ComputeCommand.hpp
+        vulkan/compute/ComputeProgramState.hpp
         LIBRARIES PUBLIC panda_base Vulkan::Headers glm::glm)
 # Let the linker reject missing symbols in tests that replace either dependency.
 target_link_libraries(panda_core PRIVATE

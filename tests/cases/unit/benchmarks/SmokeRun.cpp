@@ -7,13 +7,15 @@
 #include <expected>
 #include <glm/ext/vector_uint2.hpp>
 #include <panda/rendering/PerformanceManager.hpp>
+#include <panda/tools/Stopwatch.hpp>
 #include <string>
 #include <vector>
 
+#include "ScopedMock.hpp"
 #include "SmokeRunBackend.hpp"
+#include "panda/tools/StopwatchMock.hpp"
 #include "panda_bench/Arguments.hpp"
 #include "panda_bench/Report.hpp"
-#include "utils/Stopwatch.hpp"
 
 namespace
 {
@@ -50,12 +52,6 @@ public:
     MOCK_METHOD(void, teardown, (), (override));
 };
 
-class MockStopwatch : public panda_bench::utils::Stopwatch<std::chrono::steady_clock>
-{
-public:
-    MOCK_METHOD(TimePoint, now, (), (const, override));
-};
-
 // NOLINTEND(modernize-use-trailing-return-type)
 
 class SmokeRunTest : public testing::Test
@@ -63,8 +59,11 @@ class SmokeRunTest : public testing::Test
 protected:
     void SetUp() override
     {
-        EXPECT_CALL(stopwatch, now()).Times(AnyNumber()).WillRepeatedly([this] {
-            return currentTime;
+        EXPECT_CALL(stopwatchMock, start()).Times(AnyNumber()).WillRepeatedly([this] {
+            intervalStart = currentTime;
+        });
+        EXPECT_CALL(stopwatchMock, elapsed()).Times(AnyNumber()).WillRepeatedly([this] {
+            return currentTime - intervalStart;
         });
     }
 
@@ -124,8 +123,10 @@ protected:
     RunReport run {};
     Report report {};
     std::chrono::steady_clock::time_point currentTime;
+    std::chrono::steady_clock::time_point intervalStart;
+    panda::test::ScopedMock<panda::test::StopwatchMock> stopwatchMock;
     testing::StrictMock<MockSmokeRunBackend> backend;
-    testing::StrictMock<MockStopwatch> stopwatch;
+    panda::tools::Stopwatch stopwatch;
 };
 }
 

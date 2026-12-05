@@ -13,6 +13,16 @@ if(TARGET Panda::Window)
     add_library(PandaTest::GlfwMock ALIAS panda_test_glfw_mock)
 endif()
 
+if(TARGET Panda::Tools)
+    panda_add_mock(panda_test_stopwatch_mock
+        REPLACES panda::tools::Stopwatch
+        API_LIBRARY Panda::Tools
+        SOURCES panda/tools/StopwatchStub.cpp
+        HEADERS panda/tools/StopwatchMock.hpp
+        LIBRARIES PandaTest::MockHeaders)
+    add_library(PandaTest::StopwatchMock ALIAS panda_test_stopwatch_mock)
+endif()
+
 if(TARGET Panda::Panda)
 # The unit boundary is Vulkan as a library, not an individual entry point.
 # The stub provides the calls controlled by current Core unit scenarios.

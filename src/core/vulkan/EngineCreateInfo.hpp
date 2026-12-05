@@ -20,10 +20,11 @@ struct EngineCreateInfo
 {
     std::unique_ptr<DeviceContext> device;
     std::unique_ptr<resources::MemoryPool> memoryPool;
-    std::unique_ptr<detail::SubmissionQueue> submissions;
+    std::unique_ptr<::panda::detail::SubmissionQueue> submissions;
     std::unique_ptr<upload::UploadManager> uploads;
-    std::unique_ptr<detail::ExternalBufferInterop> externalInterop;
-    std::unique_ptr<detail::PerformanceManagerImpl> performance;
+    std::uint32_t queueFamily {};
+    std::unique_ptr<::panda::detail::ExternalBufferInterop> externalInterop;
+    std::unique_ptr<::panda::detail::PerformanceManagerImpl> performance;
     std::shared_ptr<presentation::GuiOverlay> guiOverlay;
     std::unique_ptr<presentation::OffscreenRenderBackend> offscreenRenderBackend;
     std::unique_ptr<WindowPresentation> windowPresentation;

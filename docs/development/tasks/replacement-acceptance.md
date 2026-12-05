@@ -21,8 +21,9 @@ before requesting replacement acceptance.
 
 - Collect three-run baseline reports, visual, interop and physics evidence,
   and ordinary and unity build results. Record skips and environment.
-- Verify the complete import, edit, navigate, save and reopen workflow in
-  the [Scene Composer example](scene-composer-example.md).
+- Verify the documented model import, scene editing, camera navigation and
+  scene-file startup round-trip in the accepted
+  [Scene Composer example](scene-composer-example.md).
 - Verify the application combining graphics, assets, scene tools and compute.
 
 Learning: Reproduce one baseline and explain one measured bottleneck.
