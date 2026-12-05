@@ -1,0 +1,41 @@
+#version 450
+
+layout(local_size_x = 64) in;
+
+struct Particle
+{
+    vec4 positionAndSize;
+    vec4 velocityAndAge;
+    vec4 color;
+    vec4 initialVelocityAndLife;
+};
+
+layout(set = 0, binding = 0, std430) buffer ParticleStateBuffer
+{
+    Particle particles[];
+} particleBuffer;
+
+layout(push_constant) uniform UpdateParameters
+{
+    float deltaSeconds;
+} updateParameters;
+
+void main()
+{
+    const uint index = gl_GlobalInvocationID.x;
+    if (index >= uint(particleBuffer.particles.length()))
+    {
+        return;
+    }
+    Particle particle = particleBuffer.particles[index];
+    if (particle.velocityAndAge.w >= particle.initialVelocityAndLife.w)
+    {
+        particle.positionAndSize.xyz = vec3(0.0, 0.15, 0.0);
+        particle.velocityAndAge.xyz = particle.initialVelocityAndLife.xyz;
+        particle.velocityAndAge.w = 0.0;
+    }
+    particle.positionAndSize.xyz += particle.velocityAndAge.xyz * updateParameters.deltaSeconds;
+    particle.velocityAndAge.y -= 4.8 * updateParameters.deltaSeconds;
+    particle.velocityAndAge.w += updateParameters.deltaSeconds;
+    particleBuffer.particles[index] = particle;
+}

@@ -4,6 +4,7 @@
 /// Engine-owned creation of ordinary GPU resources.
 
 #include <panda/base/Error.hpp>
+#include <panda/compute/ComputeProgram.hpp>
 #include <panda/rendering/ShaderProgram.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/Mesh.hpp>
@@ -70,6 +71,12 @@ public:
     /// @return A shared program owner or an error that identifies the incompatible stage or binding.
     /// May allocate host memory. Submits no work and creates no Vulkan pipelines.
     [[nodiscard]] auto createShaderProgram(const ProgramDesc& description) const -> Result<ShaderProgram>;
+
+    /// @brief Creates an immutable compute pipeline from one compute-stage SPIR-V module.
+    /// The program accepts reflected storage-buffer descriptors in set zero and
+    /// an optional push-constant block at offset zero.
+    /// @return An Engine-bound owner or a validation/backend error. Submits no work.
+    [[nodiscard]] auto createComputeProgram(const ShaderCode& compute) const -> Result<ComputeProgram>;
 
     /// @brief Replaces a program's shared revision when the reflected camera and shadow ABI is unchanged.
     /// Copies of the handle observe the new revision; renderers lazily prepare matching pipelines before recording.

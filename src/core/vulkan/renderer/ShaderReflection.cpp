@@ -90,6 +90,8 @@ auto matchesStage(SpvReflectShaderStageFlagBits actual, ShaderStage expected) ->
         return actual == SPV_REFLECT_SHADER_STAGE_VERTEX_BIT;
     case ShaderStage::Fragment:
         return actual == SPV_REFLECT_SHADER_STAGE_FRAGMENT_BIT;
+    case ShaderStage::Compute:
+        return actual == SPV_REFLECT_SHADER_STAGE_COMPUTE_BIT;
     }
     return false;
 }
@@ -206,11 +208,12 @@ auto reflectSampledImage(const SpvReflectDescriptorBinding& binding) -> std::opt
                                .multisampled = binding.image.ms != 0U};
 }
 
-auto reflectDescriptor(const SpvReflectDescriptorBinding& binding, std::string_view label) -> Result<ShaderDescriptor>
+auto reflectDescriptor(const SpvReflectDescriptorBinding& binding, std::string_view label, bool allowWritableStorage)
+    -> Result<ShaderDescriptor>
 {
     const auto kind = descriptorKind(binding.descriptor_type);
     // The block's flag can be set even when only one member is non-writable.
-    if (kind == ShaderDescriptorKind::StorageBuffer &&
+    if (kind == ShaderDescriptorKind::StorageBuffer && !allowWritableStorage &&
         (binding.decoration_flags & static_cast<std::uint32_t>(SPV_REFLECT_DECORATION_NON_WRITABLE)) == 0U)
     {
         return std::unexpected {shaderError(
@@ -378,7 +381,7 @@ auto enumerateReflection(std::string_view label, Enumerate enumerate) -> Result<
     return elements;
 }
 
-auto reflectDescriptors(const SpvReflectShaderModule& module, std::string_view label)
+auto reflectDescriptors(const SpvReflectShaderModule& module, std::string_view label, bool allowWritableStorage)
     -> Result<std::vector<ShaderDescriptor>>
 {
     auto bindings = enumerateReflection<SpvReflectDescriptorBinding>(
@@ -395,7 +398,7 @@ auto reflectDescriptors(const SpvReflectShaderModule& module, std::string_view l
     descriptors.reserve(bindings->size());
     for (const auto* binding : *bindings)
     {
-        auto descriptor = reflectDescriptor(*binding, label);
+        auto descriptor = reflectDescriptor(*binding, label, allowWritableStorage);
         if (!descriptor)
         {
             return std::unexpected {descriptor.error()};
@@ -454,10 +457,12 @@ auto reflectSpecializationConstants(const SpvReflectShaderModule& module, std::s
     return result;
 }
 
-auto readModuleResources(const SpvReflectShaderModule& module, std::string_view label, ShaderReflection& reflection)
-    -> Result<void>
+auto readModuleResources(const SpvReflectShaderModule& module,
+                         ShaderStage stage,
+                         std::string_view label,
+                         ShaderReflection& reflection) -> Result<void>
 {
-    return reflectDescriptors(module, label)
+    return reflectDescriptors(module, label, stage == ShaderStage::Compute)
         .transform([&](auto value) {
             reflection.descriptors = std::move(value);
         })
@@ -474,7 +479,7 @@ auto readModuleInterface(const SpvReflectShaderModule& module, ShaderStage expec
 {
     auto reflection = ShaderReflection {};
     reflection.stage = expectedStage;
-    return readModuleResources(module, label, reflection)
+    return readModuleResources(module, expectedStage, label, reflection)
         .and_then([&] {
             return reflectInterfaceVariables(module, label, true);
         })

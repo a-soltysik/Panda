@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <panda/base/Error.hpp>
+#include <panda/compute/ComputeManager.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
 
@@ -51,9 +52,11 @@ private:
     friend class Engine;
 
     explicit SubmissionManager(detail::SubmissionQueue& submissions,
-                               core::vulkan::upload::UploadManager& uploads) noexcept;
+                               core::vulkan::upload::UploadManager& uploads,
+                               ComputeManager& compute) noexcept;
 
     detail::SubmissionQueue& _submissions;
     core::vulkan::upload::UploadManager& _uploads;
+    ComputeManager& _compute;
 };
 }

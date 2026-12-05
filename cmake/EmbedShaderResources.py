@@ -62,7 +62,9 @@ def main():
     arrays = []
     entries = []
     for index, (key, spirv_name) in enumerate(arguments.shader):
-        stage = {".vert": "Vertex", ".frag": "Fragment"}.get(pathlib.PurePosixPath(key).suffix)
+        stage = {".vert": "Vertex", ".frag": "Fragment", ".comp": "Compute"}.get(
+            pathlib.PurePosixPath(key).suffix
+        )
         if stage is None:
             parser.error(f"unsupported shader key: {key}")
 

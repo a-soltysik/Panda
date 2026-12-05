@@ -22,6 +22,7 @@ struct EngineCreateInfo
     std::unique_ptr<resources::MemoryPool> memoryPool;
     std::unique_ptr<detail::SubmissionQueue> submissions;
     std::unique_ptr<upload::UploadManager> uploads;
+    std::uint32_t queueFamily {};
     std::unique_ptr<detail::ExternalBufferInterop> externalInterop;
     std::unique_ptr<detail::PerformanceManagerImpl> performance;
     std::shared_ptr<presentation::GuiOverlay> guiOverlay;

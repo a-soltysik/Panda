@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <panda/base/Error.hpp>
+#include <panda/compute/ComputeProgram.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/geometry/VertexLayout.hpp>
 #include <panda/rendering/ShaderProgram.hpp>
@@ -118,6 +119,13 @@ auto ResourceManager::createMeshFromGeometry(const Geometry& geometry) const -> 
 auto ResourceManager::createShaderProgram(const ProgramDesc& description) const -> Result<ShaderProgram>
 {
     return ShaderProgram::create(_device, description);
+}
+
+auto ResourceManager::createComputeProgram(const ShaderCode& compute) const -> Result<ComputeProgram>
+{
+    return ComputeProgram::create(_device,
+                                  _pool.getPhysicalDevice().getProperties().limits.maxPushConstantsSize,
+                                  compute);
 }
 
 auto ResourceManager::reloadShaderProgram(const ShaderProgram& program, const ProgramDesc& description) const

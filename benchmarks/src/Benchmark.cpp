@@ -1,6 +1,5 @@
 #include "Benchmark.hpp"
 
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -10,6 +9,7 @@
 #include <filesystem>
 #include <panda/diagnostics/HostInfo.hpp>
 #include <panda/diagnostics/Logger.hpp>
+#include <panda/tools/Stopwatch.hpp>
 #include <panda_bench/Arguments.hpp>
 #include <panda_bench/Report.hpp>
 #include <panda_bench/Revision.hpp>
@@ -21,7 +21,6 @@
 
 #include "SmokeRun.hpp"
 #include "VulkanSmokeRunBackend.hpp"
-#include "utils/Stopwatch.hpp"
 
 #ifndef PANDA_BENCH_COMPILER
 #    define PANDA_BENCH_COMPILER "unknown"
@@ -83,7 +82,7 @@ auto executeRuns(const Options& options, Report& report) -> bool
         auto run = RunReport {};
         run.runIndex = static_cast<std::uint32_t>(index + 1);
         auto backend = VulkanSmokeRunBackend {};
-        auto stopwatch = utils::Stopwatch<std::chrono::steady_clock> {};
+        auto stopwatch = panda::tools::Stopwatch {};
         const auto execution = SmokeRun {
             SmokeRunContext {
                              .options = options,

@@ -23,6 +23,15 @@ if(TARGET Panda::Panda)
         HEADERS "${PROJECT_SOURCE_DIR}/tests/support/EnvironmentLighting.hpp"
         LIBRARIES Panda::Panda PandaTest::LogCapture)
 
+    panda_add_test(panda_system_compute system
+        SOURCES ComputeRendering.cpp
+        LIBRARIES Panda::Panda)
+    panda_add_shaders(panda_system_compute
+        NAMESPACE test::compute_shader
+        SOURCES fixtures/shaders/compute_write.comp fixtures/shaders/compute_invalid_sampler.comp
+                fixtures/shaders/compute_read.vert
+                fixtures/shaders/compute_read.frag)
+
     panda_add_test(panda_system_headless_rendering system
         SOURCES HeadlessRendering.cpp
         HEADERS "${PROJECT_SOURCE_DIR}/tests/support/RenderingTestSupport.hpp"
