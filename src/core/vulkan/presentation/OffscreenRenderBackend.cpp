@@ -14,6 +14,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
@@ -464,17 +465,12 @@ auto OffscreenRenderBackend::submitFrame(std::size_t slotIndex,
                         .effectiveAnisotropy = _execution->getEffectiveAnisotropy(request.view)};
 }
 
-auto OffscreenRenderBackend::readPixels(const OffscreenTarget& target, CompletionPoint completion)
-    -> std::expected<ImageReadback, Error>
+auto OffscreenRenderBackend::readPixels(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource,
+                                        CompletionPoint completion) -> std::expected<ImageReadback, Error>
 {
     if (const auto pending = waitPendingReadback(); !pending)
     {
         return std::unexpected {pending.error()};
-    }
-    const auto targetResource = ::panda::detail::OffscreenTargetResource::getResource(target);
-    if (!targetResource->isInitialized())
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Offscreen target has not been rendered")};
     }
     if (const auto covered =
             _submissions.validateCompletionCoversRender(completion, targetResource->getLastRenderCompletion());
@@ -542,11 +538,8 @@ auto OffscreenRenderBackend::submitReadbackCommands(
 
 auto OffscreenRenderBackend::collectPendingReadback() -> std::expected<ImageReadback, Error>
 {
-    if (!_pendingReadback)
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "No offscreen readback is pending")};
-    }
-    const auto waited = _submissions.waitValue(_pendingReadback->completion, readbackTimeoutNanoseconds);
+    auto& pending = expect(_pendingReadback, "No offscreen readback is pending");
+    const auto waited = _submissions.waitValue(pending.completion, readbackTimeoutNanoseconds);
     if (!waited)
     {
         return std::unexpected {waited.error()};
@@ -555,20 +548,16 @@ auto OffscreenRenderBackend::collectPendingReadback() -> std::expected<ImageRead
     {
         return std::unexpected {completed.error()};
     }
-    auto pending = std::move(*_pendingReadback);
+    auto completedReadback = std::move(pending);
     _pendingReadback.reset();
-    return copyReadbackBytes(*pending.buffer, pending.extent);
+    return copyReadbackBytes(*completedReadback.buffer, completedReadback.extent);
 }
 
 auto OffscreenRenderBackend::copyReadbackBytes(const ::panda::detail::BufferResource& buffer, vk::Extent2D extent)
     -> std::expected<ImageReadback, Error>
 {
-    const auto size = pixelByteCount(extent);
-    if (!size)
-    {
-        return std::unexpected {size.error()};
-    }
-    if (const auto invalidated = buffer.invalidate(0, *size); !invalidated)
+    const auto size = buffer.getSize();
+    if (const auto invalidated = buffer.invalidate(0, size); !invalidated)
     {
         return std::unexpected {invalidated.error()};
     }
@@ -579,7 +568,7 @@ auto OffscreenRenderBackend::copyReadbackBytes(const ::panda::detail::BufferReso
     }
     auto pixels = ImageReadback {
         .extent = {extent.width, extent.height},
-        .rgba = std::vector<std::uint8_t>(static_cast<std::size_t>(*size))
+        .rgba = std::vector<std::uint8_t>(static_cast<std::size_t>(size))
     };
     std::ranges::transform(*mapped, pixels.rgba.begin(), [](std::byte value) {
         return std::to_integer<std::uint8_t>(value);

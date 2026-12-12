@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <glm/ext/vector_uint2.hpp>
+#include <iostream>
 #include <panda/Engine.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/RenderFrame.hpp>
@@ -13,6 +14,7 @@
 #include <panda/tools/Stopwatch.hpp>
 #include <panda/tools/gui/Window.hpp>
 #include <span>
+#include <utility>
 
 #include "ApplicationEditor.hpp"
 #include "ApplicationOptions.hpp"
@@ -26,22 +28,14 @@ namespace
 class Application final
 {
 public:
-    Application(const ApplicationOptions& options, const std::filesystem::path& assetRoot)
+    Application()
         : _window(expect(tools::Window::create({1280, 720}, "Panda - Model viewer"), "Create the window")),
           _engine(expect(Engine::createWithSurface(_window,
                                                    {.applicationName = "Panda model viewer",
                                                     .enableImGui = true,
                                                     .presentationMode = EngineOptions::PresentationMode::Immediate}),
-                         "Create the Engine")),
-          _scene(createApplicationScene(_engine, options, assetRoot))
+                         "Create the Engine"))
     {
-        if (options.save)
-        {
-            expect(scene::saveScene(_scene, *options.save), "Save the scene file");
-        }
-        applyStudioEnvironment(_engine, assetRoot, _scene);
-        _editor.appliedSettings = _scene.getSettings();
-        _editor.stagedSettings = _editor.appliedSettings;
     }
 
     Application(const Application&) = delete;
@@ -50,8 +44,26 @@ public:
     auto operator=(Application&&) -> Application& = delete;
     ~Application() = default;
 
-    auto run() -> int
+    auto run(const ApplicationOptions& options, const std::filesystem::path& assetRoot) -> int
     {
+        auto loadedScene = createApplicationScene(_engine, options, assetRoot);
+        if (!loadedScene)
+        {
+            std::cerr << loadedScene.error().message << '\n';
+            return EXIT_FAILURE;
+        }
+        _scene = std::move(*loadedScene);
+        if (options.save)
+        {
+            if (const auto saved = scene::saveScene(_scene, *options.save); !saved)
+            {
+                std::cerr << saved.error().message << '\n';
+                return EXIT_FAILURE;
+            }
+        }
+        applyStudioEnvironment(_engine, assetRoot, _scene);
+        _editor.appliedSettings = _scene.getSettings();
+        _editor.stagedSettings = _editor.appliedSettings;
         runFrames();
         return EXIT_SUCCESS;
     }
@@ -131,9 +143,14 @@ private:
 
 auto run(std::span<char*> arguments) -> int
 {
-    const auto options = expect(parseApplicationOptions(arguments), "Parse application arguments");
+    const auto options = parseApplicationOptions(arguments);
+    if (!options)
+    {
+        std::cerr << options.error().message << '\n';
+        return EXIT_FAILURE;
+    }
     const auto assetRoot = std::filesystem::path {PANDA_EXAMPLE_ASSET_ROOT};
-    auto application = Application {options, assetRoot};
-    return application.run();
+    auto application = Application {};
+    return application.run(*options, assetRoot);
 }
 }

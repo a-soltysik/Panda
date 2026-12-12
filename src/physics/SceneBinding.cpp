@@ -5,6 +5,7 @@
 #include <glm/geometric.hpp>
 #include <optional>
 #include <panda/base/Error.hpp>
+#include <panda/diagnostics/Assert.hpp>
 #include <panda/diagnostics/Logger.hpp>
 #include <panda/physics/PhysicsWorld.hpp>
 #include <panda/physics/SceneBinding.hpp>
@@ -27,27 +28,23 @@ auto samePose(const Pose& firstPose, const Pose& secondPose) -> bool;
 
 auto getEntityPose(const panda::scene::Scene& scene, const panda::scene::Entity& entity) -> Result<Pose>
 {
-    if (!scene.isAlive(entity))
-    {
-        return std::unexpected(invalid("Cannot bind a deleted Scene entity"));
-    }
     const auto parent = scene.getParent(entity);
-    const auto transform = scene.getLocalTransform(entity);
-    if (!parent || !transform)
+    if (!parent)
     {
-        return std::unexpected(invalid("Cannot read the Scene entity transform"));
+        return std::unexpected(parent.error());
     }
     if (parent->has_value())
     {
         return std::unexpected(invalid("Physics-bound Scene entities must be hierarchy roots"));
     }
+    const auto transform = expect(scene.getLocalTransform(entity), "Live Scene entity has no local transform");
     static constexpr auto scaleTolerance = 1.0e-5F;
-    if (std::abs(transform->scale.x - 1.0F) > scaleTolerance || std::abs(transform->scale.y - 1.0F) > scaleTolerance ||
-        std::abs(transform->scale.z - 1.0F) > scaleTolerance)
+    if (std::abs(transform.scale.x - 1.0F) > scaleTolerance || std::abs(transform.scale.y - 1.0F) > scaleTolerance ||
+        std::abs(transform.scale.z - 1.0F) > scaleTolerance)
     {
         return std::unexpected(invalid("Physics-bound Scene entities must have identity scale"));
     }
-    return Pose {.position = transform->position, .rotation = glm::normalize(transform->rotation)};
+    return Pose {.position = transform.position, .rotation = glm::normalize(transform.rotation)};
 }
 
 auto samePose(const Pose& firstPose, const Pose& secondPose) -> bool

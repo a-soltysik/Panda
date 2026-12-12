@@ -32,10 +32,15 @@ namespace panda::tools
 {
 namespace
 {
-auto validateWindowRequest(glm::uvec2 size, const char* name) -> Result<void>
+auto isValidWindowSize(glm::uvec2 size) -> bool
 {
     static constexpr auto maximumDimension = static_cast<unsigned int>(std::numeric_limits<int>::max());
-    if (name == nullptr || size.x == 0 || size.y == 0 || size.x > maximumDimension || size.y > maximumDimension)
+    return size.x != 0 && size.y != 0 && size.x <= maximumDimension && size.y <= maximumDimension;
+}
+
+auto validateWindowRequest(glm::uvec2 size, const char* name) -> Result<void>
+{
+    if (name == nullptr || !isValidWindowSize(size))
     {
         static constexpr auto message =
             std::string_view {"Window requires a non-null title and positive dimensions within INT_MAX"};
@@ -188,8 +193,7 @@ auto Window::getSize() const -> Result<glm::uvec2>
 auto Window::setSize(glm::uvec2 size) -> Result<void>
 {
     checkUsable();
-    static constexpr auto maximumDimension = static_cast<unsigned int>(std::numeric_limits<int>::max());
-    if (size.x == 0 || size.y == 0 || size.x > maximumDimension || size.y > maximumDimension)
+    if (!isValidWindowSize(size))
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Window size must be positive and within INT_MAX")};

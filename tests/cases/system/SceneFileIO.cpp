@@ -18,6 +18,7 @@
 #include <panda/resources/Texture.hpp>
 #include <panda/scene/Scene.hpp>
 #include <panda/scene/SceneFile.hpp>
+#include <string>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -105,6 +106,16 @@ void expectImportedTriangle(const panda::Engine& engine,
 TEST_F(SceneFileIOSystem, ImportsFbxTriangle)
 {
     expectImportedTriangle(engine(), fixtures, "portable-triangle.fbx");
+}
+
+TEST_F(SceneFileIOSystem, ReportsMissingModelWithFilesystemDetail)
+{
+    const auto model = panda::import::Importer::loadModel(engine(), fixtures, "missing-model.obj");
+    ASSERT_FALSE(model);
+    EXPECT_EQ(model.error().code, panda::ErrorCode::InvalidArgument);
+    ASSERT_TRUE(model.error().native);
+    EXPECT_NE(model.error().native->code, 0);
+    EXPECT_NE(model.error().message.find("Could not resolve asset source"), std::string::npos);
 }
 
 TEST_F(SceneFileIOSystem, ImportsStlTriangle)

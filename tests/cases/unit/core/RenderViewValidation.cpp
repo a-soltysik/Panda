@@ -289,12 +289,17 @@ TEST(RenderViewValidation, AllowsEmptyInstancesAndRequiresOneWindingPerDraw)
     view.meshes.front().instances.clear();
     EXPECT_TRUE(validateRenderViewData(view));
 
+    view.meshes.front().instances = {panda::MeshInstance {}};
+    EXPECT_TRUE(validateRenderViewData(view));
+
     view.meshes.front().instances = {panda::MeshInstance {}, panda::MeshInstance {}};
     view.meshes.front().instances.back().modelMatrix[0][0] = -1.0F;
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 
     view.meshes.front().instances.front().modelMatrix[0][0] = -1.0F;
     EXPECT_TRUE(validateRenderViewData(view));
+    view.meshes.front().instances.back().tint.r = -1.0F;
+    EXPECT_FALSE(validateRenderViewData(view));
 }
 
 TEST(RenderViewValidation, RejectsNonFiniteMaterialValuesAndUnknownModel)

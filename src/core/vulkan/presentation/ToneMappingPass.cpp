@@ -13,6 +13,7 @@
 #include <expected>
 #include <memory>
 #include <numeric>
+#include <panda/diagnostics/Assert.hpp>
 #include <panda/vulkan/Error.hpp>
 #include <span>
 #include <utility>
@@ -176,33 +177,29 @@ auto ToneMappingPass::initializeSampler() -> std::expected<void, Error>
 
 auto ToneMappingPass::reflectInterface() -> std::expected<void, Error>
 {
-    const auto program =
-        renderer::reflectGraphicsProgram(renderer::shaders::toneMapVertex,
-                                         std::span<const std::uint32_t> {renderer::shaders::toneMapFragment},
-                                         "tone mapping pipeline");
+    auto program = renderer::reflectGraphicsProgram(renderer::shaders::toneMapVertex,
+                                                    std::span<const std::uint32_t> {renderer::shaders::toneMapFragment},
+                                                    "tone mapping pipeline");
     if (!program)
     {
         return std::unexpected {program.error()};
     }
-    return reflectDescriptor(*program)
-        .and_then([&] {
-            return renderer::specializationConstantId(*program,
-                                                      renderer::ShaderStage::Fragment,
-                                                      "outputIsSrgb",
-                                                      "tone mapping pipeline");
-        })
-        .transform([this](auto id) {
-            _outputSrgbSpecializationId = id;
-        });
+    const auto& layout = *program;
+    if (auto descriptor = reflectDescriptor(layout); !descriptor)
+    {
+        return descriptor;
+    }
+    _outputSrgbSpecializationId = expect(renderer::specializationConstantId(layout,
+                                                                            renderer::ShaderStage::Fragment,
+                                                                            "outputIsSrgb",
+                                                                            "tone mapping pipeline"),
+                                         "Invalid built-in tone mapping specialization constant");
+    return {};
 }
 
 auto ToneMappingPass::reflectDescriptor(const renderer::ShaderProgramLayout& program) -> Result<void>
 {
-    if (!hasToneMappingDescriptor(program))
-    {
-        return std::unexpected {
-            makeError(ErrorCode::InvalidArgument, "Tone mapping shader has an incompatible descriptor interface")};
-    }
+    expect(hasToneMappingDescriptor(program), "Tone mapping shader has an incompatible descriptor interface");
     const auto& descriptor = program.descriptors.front();
     if (descriptor.set >= _maxBoundDescriptorSets)
     {
@@ -210,11 +207,7 @@ auto ToneMappingPass::reflectDescriptor(const renderer::ShaderProgramLayout& pro
             makeError(ErrorCode::Unsupported, "Tone mapping shader descriptor set exceeds device limits")};
     }
     const auto stages = reflectedStageFlags(descriptor.stageLayouts);
-    if (!stages)
-    {
-        return std::unexpected {
-            makeError(ErrorCode::InvalidArgument, "Tone mapping shader descriptor has no reflected stages")};
-    }
+    expect(static_cast<bool>(stages), "Tone mapping shader descriptor has no reflected stages");
     _descriptorSetIndex = descriptor.set;
     _binding = {.binding = descriptor.binding,
                 .descriptorType = vk::DescriptorType::eCombinedImageSampler,

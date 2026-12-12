@@ -153,6 +153,6 @@ auto OffscreenRenderer::readPixels(const OffscreenTarget& target, CompletionPoin
     {
         return std::unexpected {initialized.error()};
     }
-    return _rendering.readPixels(target, completion);
+    return _rendering.readPixels(targetResource, completion);
 }
 }

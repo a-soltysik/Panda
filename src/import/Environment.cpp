@@ -189,6 +189,10 @@ auto Importer::loadEnvironment(const Engine& engine,
             return importEnvironment(engine, paths);
         });
     }
+    catch (const std::invalid_argument& error)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, error.what())};
+    }
     catch (const std::bad_alloc&)
     {
         return std::unexpected {makeError(ErrorCode::ResourceExhausted, "Could not allocate environment map data")};
@@ -199,7 +203,7 @@ auto Importer::loadEnvironment(const Engine& engine,
     }
     catch (const std::exception& error)
     {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, error.what())};
+        return std::unexpected {makeError(ErrorCode::BackendFailure, error.what())};
     }
 }
 }

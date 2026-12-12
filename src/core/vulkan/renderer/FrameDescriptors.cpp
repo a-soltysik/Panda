@@ -670,11 +670,14 @@ auto buildBuiltinShaderBindings(std::span<const ShaderProgramLayout> programs, B
 
 auto builtinShaderBindings(BuiltinShaderBindings& result) -> Result<void>
 {
-    return reflectBuiltinShaderPrograms().and_then([&](auto programs) {
-        return validateBuiltinShaderPrograms(programs).and_then([&] {
-            return buildBuiltinShaderBindings(programs, result);
-        });
-    });
+    auto reflected = reflectBuiltinShaderPrograms();
+    if (!reflected)
+    {
+        return std::unexpected {reflected.error()};
+    }
+    expect(validateBuiltinShaderPrograms(*reflected), "Invalid built-in frame shader blocks");
+    expect(buildBuiltinShaderBindings(*reflected, result), "Invalid built-in frame shader interface");
+    return {};
 }
 
 auto isRendererSet(const BuiltinShaderBindings& bindings, std::uint32_t set) -> bool

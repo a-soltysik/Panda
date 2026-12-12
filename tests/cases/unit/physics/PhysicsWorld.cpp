@@ -118,6 +118,9 @@ TEST(PhysicsWorld, BodyHandlesRejectForeignAndStaleValuesAfterSlotReuse)
     EXPECT_NE(stale, replacement);
     EXPECT_FALSE(first.getBodyState(stale));
     EXPECT_FALSE(second.getBodyState(replacement));
+    EXPECT_FALSE(first.destroyBody(stale));
+    EXPECT_FALSE(second.destroyBody(replacement));
+    EXPECT_TRUE(first.getBodyState(replacement));
 }
 
 TEST(PhysicsWorld, RejectsCallsFromThreadsOtherThanTheCreatingThread)
