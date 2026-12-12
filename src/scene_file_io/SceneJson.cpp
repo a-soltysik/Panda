@@ -9,6 +9,7 @@
 #include <glm/ext/vector_float4.hpp>
 #include <initializer_list>
 #include <map>
+#include <new>
 #include <nlohmann/adl_serializer.hpp>
 #include <nlohmann/detail/macro_scope.hpp>
 #include <nlohmann/json.hpp>  // IWYU pragma: keep
@@ -589,6 +590,35 @@ auto parseScene(const Json& value) -> SceneDocument
     return document;
 }
 
+auto decodeScene(const Engine& engine, const std::filesystem::path& path, std::string_view json) -> Result<Scene>
+{
+    try
+    {
+        const auto value = Json::parse(json);
+        const auto document = parseScene(value);
+        const auto valid = SceneDocumentAdapter::validate(document);
+        if (!valid)
+        {
+            return std::unexpected {valid.error()};
+        }
+        return resolveAssets(value.at("assets"), engine, sceneDirectory(path)).and_then([&](const auto& assets) {
+            return SceneDocumentAdapter::fromDocument(document, assets);
+        });
+    }
+    catch (const nlohmann::json::parse_error& error)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, error.what())};
+    }
+    catch (const nlohmann::json::type_error& error)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, error.what())};
+    }
+    catch (const nlohmann::json::out_of_range& error)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, error.what())};
+    }
+}
+
 }
 
 auto detail::encodeSceneFile(const Scene& scene, const std::filesystem::path& path) -> Result<std::string>
@@ -620,20 +650,23 @@ auto detail::decodeSceneFile(const Engine& engine, const std::filesystem::path& 
 {
     try
     {
-        const auto value = Json::parse(json);
-        const auto document = parseScene(value);
-        const auto valid = SceneDocumentAdapter::validate(document);
-        if (!valid)
-        {
-            return std::unexpected {valid.error()};
-        }
-        return resolveAssets(value.at("assets"), engine, sceneDirectory(path)).and_then([&](const auto& assets) {
-            return SceneDocumentAdapter::fromDocument(document, assets);
-        });
+        return decodeScene(engine, path, json);
+    }
+    catch (const std::invalid_argument& error)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, error.what())};
+    }
+    catch (const std::bad_alloc& error)
+    {
+        return std::unexpected {makeError(ErrorCode::ResourceExhausted, error.what())};
+    }
+    catch (const std::length_error& error)
+    {
+        return std::unexpected {makeError(ErrorCode::ResourceExhausted, error.what())};
     }
     catch (const std::exception& error)
     {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, error.what())};
+        return std::unexpected {makeError(ErrorCode::BackendFailure, error.what())};
     }
 }
 

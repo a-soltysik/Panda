@@ -290,6 +290,9 @@ TEST_F(WindowTest, ResizeAndMinimizeReportBackendFailures)
     const auto invalid = window->setSize({0, 80});
     ASSERT_FALSE(invalid.has_value());
     EXPECT_EQ(invalid.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_FALSE(window->setSize({80, 0}));
+    EXPECT_FALSE(window->setSize({std::numeric_limits<std::uint32_t>::max(), 80}));
+    EXPECT_FALSE(window->setSize({80, std::numeric_limits<std::uint32_t>::max()}));
 
     expectError(GLFW_PLATFORM_ERROR, "Resize failed");
     const auto failed = window->setSize({160, 120});

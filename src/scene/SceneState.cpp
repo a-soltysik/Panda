@@ -369,11 +369,7 @@ auto SceneState::getObjectId(const Entity& entity) const -> Result<ObjectId>
         return std::unexpected {slot.error()};
     }
     const auto& objectId = slotAt(*slot).objectId;
-    if (!objectId)
-    {
-        return std::unexpected {makeError(ErrorCode::BackendFailure, "Live Scene entity is missing its ObjectId")};
-    }
-    return *objectId;
+    return ::panda::expect(objectId, "Live Scene entity is missing its ObjectId");
 }
 
 auto SceneState::findEntity(ObjectId objectId) const -> std::optional<Entity>

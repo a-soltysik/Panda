@@ -57,6 +57,9 @@ TEST(SceneState, RejectsStaleAndCrossSceneHandlesAfterSlotReuse)
     EXPECT_FALSE(firstScene.setLocalTransform(stale, {}));
     EXPECT_FALSE(firstScene.getWorldTransform(stale));
     EXPECT_FALSE(firstScene.getParent(stale));
+    const auto staleId = firstScene.getObjectId(stale);
+    ASSERT_FALSE(staleId);
+    EXPECT_EQ(staleId.error().code, panda::ErrorCode::InvalidArgument);
     EXPECT_FALSE(firstScene.setParent(stale, std::nullopt, panda::scene::ReparentMode::KeepLocal));
     EXPECT_FALSE(firstScene.destroyEntity(stale));
     EXPECT_FALSE(firstScene.setMesh(stale, std::nullopt));
@@ -64,6 +67,10 @@ TEST(SceneState, RejectsStaleAndCrossSceneHandlesAfterSlotReuse)
     const auto foreignResult = secondScene.getLocalTransform(replacement);
     ASSERT_FALSE(foreignResult);
     EXPECT_EQ(foreignResult.error().code, panda::ErrorCode::InvalidArgument);
+    const auto foreignId = secondScene.getObjectId(replacement);
+    ASSERT_FALSE(foreignId);
+    EXPECT_EQ(foreignId.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_TRUE(firstScene.getObjectId(replacement));
 }
 
 TEST(SceneState, GeneratesStableObjectIdsAndRejectsReuse)

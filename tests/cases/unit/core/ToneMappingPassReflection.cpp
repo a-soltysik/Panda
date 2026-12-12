@@ -270,16 +270,27 @@ protected:
 };
 }
 
-TEST_F(ToneMappingPassReflectionTest, RejectsMissingToneMappingDescriptor)
+TEST_F(ToneMappingPassReflectionTest, RequiresToneMappingDescriptor)
 {
-    expectShaderReflection(std::nullopt);
-    EXPECT_CALL(vulkan, vkCreateDescriptorSetLayout(_, _, _, _)).Times(0);
+    EXPECT_DEATH(
+        {
+            expectShaderReflection(std::nullopt);
+            const auto result = panda::core::vulkan::presentation::ToneMappingPass::create(device, 2);
+            EXPECT_FALSE(result);
+        },
+        "incompatible descriptor interface");
+}
 
-    const auto pass = panda::core::vulkan::presentation::ToneMappingPass::create(device, 2);
-
-    ASSERT_FALSE(pass);
-    EXPECT_EQ(pass.error().code, panda::ErrorCode::InvalidArgument);
-    EXPECT_NE(pass.error().message.find("incompatible descriptor interface"), std::string::npos);
+TEST_F(ToneMappingPassReflectionTest, RequiresToneMappingSpecialization)
+{
+    EXPECT_DEATH(
+        {
+            expectShaderReflection(0);
+            specialization.name = "other";
+            const auto result = panda::core::vulkan::presentation::ToneMappingPass::create(device, 2);
+            EXPECT_FALSE(result);
+        },
+        "Invalid built-in tone mapping specialization constant");
 }
 
 TEST_F(ToneMappingPassReflectionTest, PropagatesShaderReflectionFailure)
@@ -292,6 +303,19 @@ TEST_F(ToneMappingPassReflectionTest, PropagatesShaderReflectionFailure)
 
     ASSERT_FALSE(pass);
     EXPECT_EQ(pass.error().code, panda::ErrorCode::ResourceExhausted);
+}
+
+TEST_F(ToneMappingPassReflectionTest, PropagatesInvalidSpirv)
+{
+    EXPECT_CALL(reflect, createShaderModule(_, _, _))
+        .WillOnce(Return(SPV_REFLECT_RESULT_ERROR_SPIRV_INVALID_MAGIC_NUMBER));
+    EXPECT_CALL(reflect, destroyShaderModule(_)).Times(0);
+    EXPECT_CALL(vulkan, vkCreateDescriptorSetLayout(_, _, _, _)).Times(0);
+
+    const auto pass = panda::core::vulkan::presentation::ToneMappingPass::create(device, 2);
+
+    ASSERT_FALSE(pass);
+    EXPECT_EQ(pass.error().code, panda::ErrorCode::InvalidArgument);
 }
 
 TEST_F(ToneMappingPassReflectionTest, RejectsToneMappingDescriptorSetBeyondDeviceLimit)

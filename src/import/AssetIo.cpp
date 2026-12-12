@@ -27,8 +27,11 @@ auto canonicalPath(const std::filesystem::path& path, std::string_view descripti
     auto canonical = std::filesystem::canonical(path, error);
     if (error)
     {
-        return std::unexpected {
-            makeError(ErrorCode::InvalidArgument, std::string {description} + ": " + error.message())};
+        const auto invalid = error == std::errc::no_such_file_or_directory || error == std::errc::not_a_directory ||
+                             error == std::errc::invalid_argument;
+        return std::unexpected {makeError(invalid ? ErrorCode::InvalidArgument : ErrorCode::BackendFailure,
+                                          std::string {description} + ": " + error.message(),
+                                          NativeError {.api = error.category().name(), .code = error.value()})};
     }
     return canonical;
 }

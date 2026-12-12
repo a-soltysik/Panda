@@ -466,23 +466,26 @@ auto PhysicsWorld::checkThread() const -> Result<void>
 
 auto PhysicsWorld::resolve(const Body& body) -> Result<detail::BodyData*>
 {
-    if (auto checked = checkThread(); !checked)
+    const auto slot = resolveSlot(body);
+    if (!slot)
     {
-        return std::unexpected(checked.error());
+        return std::unexpected(slot.error());
     }
-    if (body._world.lock() != _state->identity || body._slot >= _state->slots.size())
-    {
-        return std::unexpected(invalid("Body does not belong to this live PhysicsWorld"));
-    }
-    auto* data = bodyData(_state->slots.at(body._slot).data);
-    if (data == nullptr || _state->slots.at(body._slot).generation != body._generation)
-    {
-        return std::unexpected(invalid("Body handle is stale"));
-    }
-    return data;
+    return bodyData(_state->slots.at(*slot).data);
 }
 
 auto PhysicsWorld::resolve(const Body& body) const -> Result<const detail::BodyData*>
+{
+    const auto slot = resolveSlot(body);
+    if (!slot)
+    {
+        return std::unexpected(slot.error());
+    }
+    const auto& data = _state->slots.at(*slot).data;
+    return bodyData(data);
+}
+
+auto PhysicsWorld::resolveSlot(const Body& body) const -> Result<std::size_t>
 {
     if (auto checked = checkThread(); !checked)
     {
@@ -498,7 +501,7 @@ auto PhysicsWorld::resolve(const Body& body) const -> Result<const detail::BodyD
     {
         return std::unexpected(invalid("Body handle is stale"));
     }
-    return data;
+    return body._slot;
 }
 
 auto PhysicsWorld::makeBody(std::size_t slotIndex) const -> Body

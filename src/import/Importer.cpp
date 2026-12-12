@@ -11,6 +11,7 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <new>
 #include <optional>
 #include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
@@ -148,8 +149,11 @@ auto parseModel(const ResolvedAssetPaths& paths, const ImportOptions& options) -
     const auto* source = importer.ReadFile(detail::toUtf8(paths.source), flags);
     if (source == nullptr || source->mRootNode == nullptr || !source->HasMeshes())
     {
-        return std::unexpected {
-            filesystem.getLastError().value_or(makeError(ErrorCode::InvalidArgument, importer.GetErrorString()))};
+        if (filesystem.getLastError())
+        {
+            return std::unexpected {*filesystem.getLastError()};
+        }
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, importer.GetErrorString())};
     }
     auto asset = convertModel(*source, filesystem, paths.relativeSource);
     if (options.strict && !asset.warnings.empty())
@@ -253,9 +257,21 @@ auto Importer::loadModel(const Engine& engine,
             return loadAsset(engine, paths, options);
         });
     }
-    catch (const std::exception& error)
+    catch (const std::invalid_argument& error)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, error.what())};
+    }
+    catch (const std::bad_alloc& error)
+    {
+        return std::unexpected {makeError(ErrorCode::ResourceExhausted, error.what())};
+    }
+    catch (const std::length_error& error)
+    {
+        return std::unexpected {makeError(ErrorCode::ResourceExhausted, error.what())};
+    }
+    catch (const std::exception& error)
+    {
+        return std::unexpected {makeError(ErrorCode::BackendFailure, error.what())};
     }
 }
 

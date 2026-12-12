@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <initializer_list>
 #include <panda/math/Transform.hpp>
 #include <panda/physics/PhysicsWorld.hpp>
 #include <panda/physics/SceneBinding.hpp>
@@ -135,4 +136,28 @@ TEST(SceneBinding, DetachesDeletedEntitiesAndRejectsDuplicateBindings)
     ASSERT_TRUE(binding->step());
     EXPECT_TRUE(world.getBodyState(*body));
     EXPECT_FALSE(binding->unbind(*body));
+}
+
+TEST(SceneBinding, PropagatesStaleAndForeignEntityErrors)
+{
+    auto scene = panda::scene::Scene {};
+    auto other = panda::scene::Scene {};
+    auto world = panda::physics::PhysicsWorld {};
+    const auto body = world.createBody({});
+    ASSERT_TRUE(body);
+    auto binding = panda::physics::SceneBinding::create(world, scene);
+    ASSERT_TRUE(binding);
+    const auto stale = createEntity(scene);
+    ASSERT_TRUE(scene.destroyEntity(stale));
+    const auto foreign = createEntity(other);
+    for (const auto& entity : {stale, foreign})
+    {
+        const auto expected = scene.getParent(entity);
+        const auto actual = binding->bind(*body, entity);
+        ASSERT_FALSE(expected);
+        ASSERT_FALSE(actual);
+        EXPECT_EQ(actual.error().code, expected.error().code);
+        EXPECT_EQ(actual.error().message, expected.error().message);
+        EXPECT_EQ(actual.error().source.line(), expected.error().source.line());
+    }
 }

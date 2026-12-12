@@ -90,8 +90,8 @@ public:
                               std::optional<std::size_t>& submittedPerformanceSlot)
         -> std::expected<FrameResult, Error>;
     [[nodiscard]] auto renderWithCapture(const WindowCaptureRequest& request) -> std::expected<FrameResult, Error>;
-    [[nodiscard]] auto readPixels(const OffscreenTarget& target, CompletionPoint completion)
-        -> std::expected<ImageReadback, Error>;
+    [[nodiscard]] auto readPixels(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource,
+                                  CompletionPoint completion) -> std::expected<ImageReadback, Error>;
     [[nodiscard]] auto drain() -> std::expected<void, Error>;
 
 private:

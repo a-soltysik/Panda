@@ -217,6 +217,7 @@ public:
 
 private:
     [[nodiscard]] auto checkThread() const -> Result<void>;
+    [[nodiscard]] auto resolveSlot(const Body& body) const -> Result<std::size_t>;
     [[nodiscard]] auto resolve(const Body& body) -> Result<detail::BodyData*>;
     [[nodiscard]] auto resolve(const Body& body) const -> Result<const detail::BodyData*>;
     [[nodiscard]] auto makeBody(std::size_t slot) const -> Body;

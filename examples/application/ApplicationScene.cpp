@@ -1,5 +1,6 @@
 #include "ApplicationScene.hpp"
 
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <glm/ext/quaternion_float.hpp>
@@ -8,6 +9,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
 #include <optional>
+#include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/diagnostics/Logger.hpp>
 #include <panda/import/Importer.hpp>
@@ -86,16 +88,16 @@ void addStudioKeyLight(scene::Scene& scene)
 
 auto loadInitialModel(const Engine& engine,
                       const std::filesystem::path& assetRoot,
-                      const std::optional<std::filesystem::path>& model) -> import::ImportedAsset
+                      const std::optional<std::filesystem::path>& model) -> Result<import::ImportedAsset>
 {
     const auto modelRoot = model ? std::filesystem::current_path() : assetRoot;
     const auto modelPath = model.value_or("assets/fruit/fruit-bowl.glb");
-    return expect(import::Importer::loadModel(engine, modelRoot, modelPath), "Import still life model");
+    return import::Importer::loadModel(engine, modelRoot, modelPath);
 }
 
 auto createStillLifeScene(const Engine& engine,
                           const std::filesystem::path& assetRoot,
-                          const std::optional<std::filesystem::path>& model) -> scene::Scene
+                          const std::optional<std::filesystem::path>& model) -> Result<scene::Scene>
 {
     auto scene = scene::Scene {};
     addCamera(scene);
@@ -104,8 +106,12 @@ auto createStillLifeScene(const Engine& engine,
                               "Import studio table");
     addModel(scene, table, {});
     const auto bowl = loadInitialModel(engine, assetRoot, model);
+    if (!bowl)
+    {
+        return std::unexpected {bowl.error()};
+    }
     addModel(scene,
-             bowl,
+             *bowl,
              {
                  .position = {0.0F, tableTopHeight + 0.001F, 0.0F},
                  .scale = glm::vec3 {1.5F}
@@ -116,9 +122,9 @@ auto createStillLifeScene(const Engine& engine,
 
 auto createApplicationScene(const Engine& engine,
                             const ApplicationOptions& options,
-                            const std::filesystem::path& assetRoot) -> scene::Scene
+                            const std::filesystem::path& assetRoot) -> Result<scene::Scene>
 {
-    return options.load ? expect(scene::loadScene(engine, *options.load), "Load scene file")
+    return options.load ? scene::loadScene(engine, *options.load)
                         : createStillLifeScene(engine, assetRoot, options.model);
 }
 
