@@ -1,13 +1,10 @@
 # Development plan
 
-The design, build foundation and GLFW window wrapper are accepted. The static core,
-shared diagnostics, optional GLFW Tools, CUDA availability, external-buffer sharing
-and ordered CUDA handoff exist. Application-driven Vulkan compute submission and its
-CUDA comparison remain incomplete. Toolchain compatibility and tests/API
-documentation are accepted in the authorized build-foundation phase.
-After renderer features, application integration first delivers a graphics-only
-consumer path; compute and full replacement acceptance are later goals, not
-prerequisites for using Panda as a graphics engine.
+The design and phases through application-driven compute integration are accepted.
+Prototype physics is accepted in replacement acceptance. Toolchain compatibility
+and tests/API documentation are accepted in the build foundation.
+The graphics-only consumer remains usable without CUDA; compute is not a
+prerequisite for that path.
 
 ## Task order
 
@@ -45,16 +42,11 @@ criteria and concise current evidence.
 | [Scene tools and safe edits](tasks/scene-tools.md)                                  | Application integration | Accepted    | [Scene persistence and asset resolution](tasks/scene-persistence.md), [Static asset import](tasks/asset-import.md)                                                                                                                                                                                                                                                                                                                                                                                                         |
 | [Environment lighting quality and occlusion](tasks/environment-lighting-quality.md) | Renderer features       | Accepted    | [Scene tools and safe edits](tasks/scene-tools.md), [Environment lighting and skybox](tasks/environment-lighting.md), [Materials, lights and shadows](tasks/materials-and-shadows.md), [Shared HDR render path](tasks/hdr-output-contract.md)                                                                                                                                                                                                                                                                              |
 | [Application-driven compute integration](tasks/compute-api.md)                      | Compute integration     | Accepted    | [Vulkan and external backend handoff](tasks/gpu-handoff.md), [Custom shaders and safe reload](tasks/custom-shaders.md)                                                                                                                                                                                                                                                                                                                                                                                                     |
-| [Prototype physics](tasks/prototype-physics.md)                                     | Replacement acceptance  | Planned     | [Scene identities and transforms](tasks/scene-transforms.md), [Scene tools and safe edits](tasks/scene-tools.md)                                                                                                                                                                                                                                                                                                                                                                                                           |
+| [Prototype physics](tasks/prototype-physics.md)                                     | Replacement acceptance  | Accepted    | [Scene identities and transforms](tasks/scene-transforms.md), [Scene tools and safe edits](tasks/scene-tools.md)                                                                                                                                                                                                                                                                                                                                                                                                           |
 | [Scene Composer example](tasks/scene-composer-example.md)                           | Replacement acceptance  | Accepted    | [Scene tools and safe edits](tasks/scene-tools.md), [Environment lighting and skybox](tasks/environment-lighting.md)                                                                                                                                                                                                                                                                                                                                                                                                       |
 | [Benchmarks and replacement acceptance](tasks/replacement-acceptance.md)            | Replacement acceptance  | Planned     | [Application-driven compute integration](tasks/compute-api.md), [Graphics-only consumer integration](tasks/graphics-only-consumer.md), [Static asset import](tasks/asset-import.md), [Scene tools and safe edits](tasks/scene-tools.md), [Prototype physics](tasks/prototype-physics.md), [Environment lighting and skybox](tasks/environment-lighting.md), [Shared HDR render path](tasks/hdr-output-contract.md), [Mesh instancing](tasks/mesh-instancing.md), [Scene Composer example](tasks/scene-composer-example.md) |
 
-## Current task: Application-driven compute integration
-
-Add an explicit Vulkan compute submission path and compare it with the optional CUDA
-handoff through one windowed example with a shared application flow and small
-backend-specific implementations. The application updates before rendering; see the
-[task card](tasks/compute-api.md) for scope and acceptance evidence.
+## Implementation notes
 
 Screen-space occlusion estimates local visibility from nearby camera-visible geometry;
 it is not full directional visibility for every environment-map direction. Ray-traced

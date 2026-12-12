@@ -46,8 +46,8 @@ ordinary application-supplied draw using the public unit-plane geometry helper a
 The renderer records a depth-only directional-light
 pass, then a camera color/depth pass that samples a per-frame-slot 2048 by 2048 depth
 map with 3x3 PCF. The shadow view is camera-centered with a 30 m orthographic width
-and 0.1-80 m depth range. Receiver bias increases toward grazing angles to reduce
-self-shadow acne. The example places the directional light opposite the camera so
+and 0.1-80 m depth range. A fixed depth bias and 0.02 m receiver normal offset
+reduce self-shadow acne. The example places the directional light opposite the camera so
 the cube's shadow falls onto visible ground. The fixed coverage and narrow PCF filter
 still produce visible edge aliasing; shadow coverage, filtering and bias quality are
 follow-up work in [Materials, lights and shadows](materials-and-shadows.md), not the

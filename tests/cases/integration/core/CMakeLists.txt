@@ -56,10 +56,10 @@ panda_add_test(panda_integration_texture_resource integration
 
 panda_add_test(panda_integration_shader_resources integration
     VULKAN_INTERNAL
-    INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/src/core" "${PROJECT_SOURCE_DIR}/src/core/vulkan/resources"
+    INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/src/core/vulkan/resources"
                          "${PROJECT_BINARY_DIR}/src/core/generated"
     SOURCES ShaderResources.cpp ShaderReflection.cpp FrameBindings.cpp MeshPipelineCache.cpp
-    LIBRARIES Panda::Panda PandaTest::Support
+    LIBRARIES Panda::Panda panda_core_internal PandaTest::Support
     MOCKS PandaTest::VulkanMock PandaTest::BufferResourceMock PandaTest::TextureResourceMock
           PandaTest::SubmissionQueueMock)
 panda_add_static_analysis_dependency(panda_integration_shader_resources panda_builtin_shaders)

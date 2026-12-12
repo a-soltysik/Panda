@@ -7,11 +7,15 @@ panda_add_component(panda_base
         panda/diagnostics/Assert.hpp
         panda/diagnostics/HostInfo.hpp
         panda/diagnostics/Logger.hpp
-    PRIVATE_HEADERS FunctionName.hpp Hash.hpp Overloaded.hpp SourcePath.hpp Stacktrace.hpp)
+    PRIVATE_HEADERS FunctionName.hpp Hash.hpp Math.hpp Overloaded.hpp SourcePath.hpp Stacktrace.hpp)
 add_library(panda_base_internal INTERFACE)
 set_target_properties(panda_base_internal PROPERTIES FOLDER "Panda/Internal")
 target_include_directories(panda_base_internal INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(panda_base PRIVATE PANDA_SOURCE_DIRECTORY="${PROJECT_SOURCE_DIR}/")
+if(TARGET glm::glm)
+    target_sources(panda_base PRIVATE Math.cpp)
+    target_link_libraries(panda_base PRIVATE glm::glm)
+endif()
 if(WIN32)
     target_link_libraries(panda_base PRIVATE Advapi32)
 endif()

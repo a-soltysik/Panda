@@ -20,6 +20,7 @@ forwarding and helper calculations.
 | [UC Create and import an external buffer](create-external-buffer.md)                           | Dedicated Vulkan allocation and optional CUDA import; ends before GPU work                                          |
 | [UC Alternate Vulkan and CUDA work on a shared buffer](alternate-shared-buffer-work.md)        | Upload initial state, hand it to CUDA, then read the result in camera and shadow shaders                            |
 | [UC Submit Vulkan compute before rendering](submit-compute-work.md)                            | Record application-selected dispatches before camera and shadow shader reads                                       |
+| [UC Step a CPU physics world](step-physics-world.md)                                            | Advance fixed simulation steps, solve explicit collider contacts and synchronize Scene poses                       |
 | [UC Allocate a compatible device-memory range](allocate-memory-range.md)                       | Compatible memory type, pooled or dedicated range, and bounded fallback                                             |
 | [UC Create a texture and its default view](create-texture.md)                                  | Validate, allocate, bind and create the internal view before publishing a 2D image                                  |
 | [UC Create mesh storage with optional indices](create-mesh.md)                                 | Derive sizes and publish vertex/optional index buffers only when all succeed                                        |

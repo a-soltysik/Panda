@@ -132,9 +132,9 @@ struct ShadowSettings
     /// Nonnegative bias subtracted from projected [0,1] shadow depth before comparison; default 0.0005.
     /// Larger values reduce self-shadowing but can detach shadows from their casters.
     float depthBias {0.0005F};
-    /// Nonnegative offset of the receiver along its world-space normal before projection, in meters; default 0.002.
+    /// Nonnegative offset of the receiver along its world-space normal before projection, in meters; default 0.02.
     /// Larger values reduce self-shadowing but can detach shadows from their casters.
-    float normalOffset {0.002F};
+    float normalOffset {0.02F};
 };
 
 /// @brief One directional light; direction points from the light into the scene.

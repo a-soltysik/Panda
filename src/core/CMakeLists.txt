@@ -5,7 +5,6 @@ panda_add_component(panda_core
         Panda.cpp
         Camera.cpp
         Material.cpp
-        Math.cpp
         Projection.cpp
         Transform.cpp
         geometry/Cube.cpp
@@ -127,7 +126,6 @@ panda_add_component(panda_core
         panda/rendering/ShaderResources.hpp
         PRIVATE_HEADERS
         EnvironmentMap.hpp
-        Math.hpp
         ResourceId.hpp
         SceneAssetAccess.hpp
         vulkan/resources/SceneAssetOrigin.hpp
@@ -195,6 +193,7 @@ target_include_directories(panda_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_library(panda_core_internal INTERFACE)
 set_target_properties(panda_core_internal PROPERTIES FOLDER "Panda/Internal")
 target_include_directories(panda_core_internal INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(panda_core_internal INTERFACE panda_base_internal)
 target_link_libraries(panda_core PRIVATE panda_base_internal)
 panda_add_builtin_shaders(panda_core)
 

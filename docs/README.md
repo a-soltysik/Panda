@@ -1,14 +1,10 @@
 # Panda documentation
 
-Panda is being rewritten as a small Vulkan engine with optional CUDA
-integration. The design, build foundation, GPU resources, CUDA handoff,
-first-scene and renderer feature phases are accepted. A C++23 static library,
-shared diagnostics, direct application-supplied mesh rendering with a built-in
-lit material and directional shadows, custom shaders, an optional Scene module,
-GLFW window tools, and CUDA external-buffer import and handoff exist. External
-application integration is underway before application-driven compute; full
-application modules and replacement acceptance follow afterward.
-See [the plan](development/PLAN.md) for current work and approvals.
+Panda is a small Vulkan engine with optional CUDA integration. Its build
+foundation, GPU resources, CUDA handoff, first scene, renderer features,
+application integration and application-driven compute integration are accepted.
+Prototype physics is in progress in replacement acceptance. See the
+[development plan](development/PLAN.md) for task order and phase reviews.
 
 ## Where to start
 

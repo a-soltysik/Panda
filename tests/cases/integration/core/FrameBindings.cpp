@@ -988,7 +988,7 @@ TEST_F(FrameBindingsTest, PacksOnlyExplicitShadowsAndAllocatesSixPointFaces)
     std::memcpy(records.data(), shadowRecords->data(), shadowRecords->size());
     EXPECT_FLOAT_EQ(records.front().atlasScaleBias.x, 1024.0F / 4096.0F);
     EXPECT_FLOAT_EQ(records.back().shadowParameters.x, 0.0005F);
-    EXPECT_FLOAT_EQ(records.back().shadowParameters.y, 0.002F);
+    EXPECT_FLOAT_EQ(records.back().shadowParameters.y, 0.02F);
 }
 
 TEST_F(FrameBindingsTest, LightBufferGrowthFailureCanBeRetried)

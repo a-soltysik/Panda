@@ -74,22 +74,26 @@ optimized CPU scope timings are recorded below.
 
 ## Current verification
 
-- Windows 11: `msvc-quality`, `all_verify_interface_header_sets`, `panda_format_checks`,
-  `clang-cuda-analysis-windows`, and `msvc-fast` passed. Full CTest passed 623 tests;
-  4 of 627 were skipped.
-- WSL Ubuntu mirror: `gcc-quality`, interface-header and format targets,
-  `clang-cuda-analysis`, `gcc-fast`, and `gcc-docs` passed. Full CTest passed 619 tests;
-  8 of 627 were skipped. Both CUDA analyzers warn that the installed CUDA version is
-  newer than their latest partially supported version, 12.9.
-- `check_docs.py` checked 80 Markdown files and the task queue; `docs-checks` validated
-  42 Mermaid diagrams in 83 files. No current coverage percentages are claimed because
-  coverage was not rerun for this working tree.
+- Windows 11: `msvc-fast` full build and CTest completed with zero failures
+  (863 tests registered; 5 skipped: two output-device failures and three unavailable
+  noncoherent-memory cases).
+- WSL Ubuntu mirror: synchronized `gcc-fast` full build and CTest completed with zero
+  failures (863 tests registered; 8 skipped: CUDA interop/handoff and noncoherent-memory
+  capabilities).
+- The `normalOffset` default changed to 0.02 m. Quality profiles and CUDA analyzers
+  were not rerun for this adjustment.
+- `check_docs.py` checked 96 Markdown files and the task queue with no structural
+  errors. No Mermaid diagrams changed, so `docs-checks` was not rerun. No current
+  coverage percentages are claimed because coverage was not rerun for this tree.
 - RenderDoc 1.46 captured separate 1280×720 `scene_demo` frames for directional, point
   and spot shadows on an RTX 4070 Ti. Each capture enabled only the light under review,
   making its shadow on the broad ground receiver visible. Defaults were directional
   2048, spot 1024, point 512 per face and 3×3 PCF. The 3×3 object layout and 14 m
   ground show receivers at different distances within the same view; this was a visual
   comparison, not a controlled camera-distance sweep or automated pixel baseline.
+- A native Windows preview of the dense physics sphere pool on an RTX 4070 Ti showed
+  no visible self-shadow bands with the 0.02 m default while retaining ground contact
+  shadows. This visual check covered directional lighting only.
 - MSVC 19.51 `RelWithDebInfo`, Ryzen 5 7600 and RTX 4070 Ti: with validation and external
   graphics hooks disabled, a 65-light `scene_demo` workload (directional, point and spot
   shadow casters plus 61 unshadowed lights) measured 500 frames after 100 warmup frames.
@@ -115,8 +119,11 @@ an optimized build for the 65-light case and representative spot/point shadow
 casters. Disable validation and external graphics hooks for timing, record the
 measured hotspots, and optimize only costs confirmed in those workloads.
 
-The shadow atlas uses 3x3 PCF with initial configurable depth bias 0.0005 and normal
-offset 0.002 m. Quality depends on projected texel density, not face resolution alone:
+The shadow atlas uses 3x3 PCF with configurable depth bias 0.0005 and receiver normal
+offset 0.02 m by default. The directional default removes visible self-shadow bands
+on the dense physics sphere pool while retaining contact shadows on the ground.
+Spot and point shadows still need visual checks at representative receiver ranges.
+Quality depends on projected texel density, not face resolution alone:
 directional density is uniform over its configured width, while point-light density
 falls with distance. Compare receivers at representative distances for every light
 type. GPU captures must show usable shadow detail without visible self-shadow acne or

@@ -1,0 +1,138 @@
+#include <gtest/gtest.h>
+
+#include <panda/math/Transform.hpp>
+#include <panda/physics/PhysicsWorld.hpp>
+#include <panda/physics/SceneBinding.hpp>
+#include <panda/scene/Entity.hpp>
+#include <panda/scene/Scene.hpp>
+
+namespace
+{
+auto createEntity(panda::scene::Scene& scene, panda::Transform transform = {}) -> panda::scene::Entity
+{
+    auto entity = scene.createEntity({.name = "Physics object", .transform = transform});
+    EXPECT_TRUE(entity);
+    return entity ? *entity : panda::scene::Entity {};
+}
+}
+
+TEST(SceneBinding, PublishesDynamicMotionAndAcceptsExplicitTeleport)
+{
+    auto scene = panda::scene::Scene {};
+    auto world = panda::physics::PhysicsWorld {};
+    ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
+    ASSERT_TRUE(world.setFixedTimeStep(0.1F));
+    const auto entity = createEntity(scene,
+                                     {
+                                         .position = {2.0F, 0.0F, 0.0F}
+    });
+    const auto body = world.createBody({});
+    ASSERT_TRUE(body);
+    auto binding = panda::physics::SceneBinding::create(world, scene);
+    ASSERT_TRUE(binding);
+    ASSERT_TRUE(binding->bind(*body, entity));
+    ASSERT_TRUE(world.setLinearVelocity(*body, {1.0F, 0.0F, 0.0F}));
+    ASSERT_TRUE(binding->step());
+    auto transform = scene.getLocalTransform(entity);
+    ASSERT_TRUE(transform);
+    EXPECT_NEAR(transform->position.x, 2.1F, 1.0e-5F);
+
+    ASSERT_TRUE(world.teleport(*body,
+                               {
+                                   .position = {8.0F, 0.0F, 0.0F}
+    }));
+    ASSERT_TRUE(binding->step());
+    transform = scene.getLocalTransform(entity);
+    ASSERT_TRUE(transform);
+    EXPECT_NEAR(transform->position.x, 8.0F, 1.0e-5F);
+
+    transform->position.x = 9.0F;
+    ASSERT_TRUE(scene.setLocalTransform(entity, *transform));
+    EXPECT_FALSE(binding->step());
+    ASSERT_TRUE(world.teleport(*body,
+                               {
+                                   .position = {9.0F, 0.0F, 0.0F}
+    }));
+    ASSERT_TRUE(binding->step());
+}
+
+TEST(SceneBinding, UsesKinematicEntityChangesAsTargets)
+{
+    auto scene = panda::scene::Scene {};
+    auto world = panda::physics::PhysicsWorld {};
+    ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
+    ASSERT_TRUE(world.setFixedTimeStep(0.1F));
+    const auto entity = createEntity(scene);
+    const auto body = world.createBody({.type = panda::physics::BodyType::Kinematic});
+    ASSERT_TRUE(body);
+    auto binding = panda::physics::SceneBinding::create(world, scene);
+    ASSERT_TRUE(binding);
+    ASSERT_TRUE(binding->bind(*body, entity));
+    auto transform = scene.getLocalTransform(entity);
+    ASSERT_TRUE(transform);
+    transform->position.x = 1.0F;
+    ASSERT_TRUE(scene.setLocalTransform(entity, *transform));
+    ASSERT_TRUE(binding->step());
+    EXPECT_NEAR(world.getBodyState(*body)->linearVelocity.x, 10.0F, 1.0e-5F);
+    EXPECT_NEAR(scene.getLocalTransform(entity)->position.x, 1.0F, 1.0e-5F);
+}
+
+TEST(SceneBinding, RejectsUnsupportedTransformsAndRequiresExplicitStaticReconfiguration)
+{
+    auto scene = panda::scene::Scene {};
+    auto world = panda::physics::PhysicsWorld {};
+    const auto scaled = createEntity(scene,
+                                     {
+                                         .scale = {2.0F, 1.0F, 1.0F}
+    });
+    const auto scaledBody = world.createBody({});
+    ASSERT_TRUE(scaledBody);
+    auto binding = panda::physics::SceneBinding::create(world, scene);
+    ASSERT_TRUE(binding);
+    EXPECT_FALSE(binding->bind(*scaledBody, scaled));
+
+    const auto parent = createEntity(scene);
+    const auto child = createEntity(scene);
+    ASSERT_TRUE(scene.setParent(child, parent));
+    const auto childBody = world.createBody({});
+    ASSERT_TRUE(childBody);
+    EXPECT_FALSE(binding->bind(*childBody, child));
+
+    const auto fixedEntity = createEntity(scene);
+    const auto fixedBody = world.createBody({.type = panda::physics::BodyType::Static});
+    ASSERT_TRUE(fixedBody);
+    ASSERT_TRUE(binding->bind(*fixedBody, fixedEntity));
+    auto transform = scene.getLocalTransform(fixedEntity);
+    ASSERT_TRUE(transform);
+    transform->position.x = 3.0F;
+    ASSERT_TRUE(scene.setLocalTransform(fixedEntity, *transform));
+    EXPECT_FALSE(binding->step());
+    transform->scale.x = 2.0F;
+    ASSERT_TRUE(scene.setLocalTransform(fixedEntity, *transform));
+    EXPECT_FALSE(binding->step());
+    transform->scale.x = 1.0F;
+    ASSERT_TRUE(scene.setLocalTransform(fixedEntity, *transform));
+    ASSERT_TRUE(binding->reconfigureStaticPose(*fixedBody));
+    ASSERT_TRUE(binding->step());
+
+    const auto duplicateBody = world.createBody({.type = panda::physics::BodyType::Static});
+    ASSERT_TRUE(duplicateBody);
+    EXPECT_FALSE(binding->bind(*duplicateBody, fixedEntity));
+}
+
+TEST(SceneBinding, DetachesDeletedEntitiesAndRejectsDuplicateBindings)
+{
+    auto scene = panda::scene::Scene {};
+    auto world = panda::physics::PhysicsWorld {};
+    const auto entity = createEntity(scene);
+    const auto body = world.createBody({});
+    ASSERT_TRUE(body);
+    auto binding = panda::physics::SceneBinding::create(world, scene);
+    ASSERT_TRUE(binding);
+    ASSERT_TRUE(binding->bind(*body, entity));
+    EXPECT_FALSE(binding->bind(*body, entity));
+    ASSERT_TRUE(scene.destroyEntity(entity));
+    ASSERT_TRUE(binding->step());
+    EXPECT_TRUE(world.getBodyState(*body));
+    EXPECT_FALSE(binding->unbind(*body));
+}
