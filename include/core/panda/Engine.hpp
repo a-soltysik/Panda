@@ -7,6 +7,7 @@
 #include <panda/DeviceInfo.hpp>
 #include <panda/EngineOptions.hpp>
 #include <panda/base/Error.hpp>
+#include <panda/compute/ComputeManager.hpp>
 #include <panda/interop/ExternalBufferManager.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/PerformanceManager.hpp>
@@ -97,6 +98,10 @@ public:
     /// @brief Borrows this Engine's upload and completion operations.
     /// @return A manager that must not outlive Engine. Its address remains stable across moves.
     [[nodiscard]] auto getSubmissionManager() const -> const SubmissionManager&;
+
+    /// @brief Borrows this Engine's application-driven Vulkan compute submission operations.
+    /// @return A manager that must not outlive Engine. Dispatches use the Engine queue.
+    [[nodiscard]] auto getComputeManager() const -> const ComputeManager&;
 
     /// @brief Borrows this Engine's offscreen renderer.
     /// @return A renderer that can target any compatible OffscreenTarget from this Engine.

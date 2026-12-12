@@ -2,7 +2,6 @@
 
 #include <imgui.h>
 
-#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <glm/ext/vector_uint2.hpp>
@@ -11,6 +10,7 @@
 #include <panda/rendering/RenderFrame.hpp>
 #include <panda/scene/Scene.hpp>
 #include <panda/scene/SceneFile.hpp>
+#include <panda/tools/Stopwatch.hpp>
 #include <panda/tools/gui/Window.hpp>
 #include <span>
 
@@ -59,25 +59,25 @@ public:
 private:
     void runFrames()
     {
-        auto previousFrame = std::chrono::steady_clock::now();
+        auto stopwatch = tools::Stopwatch {};
+        stopwatch.start();
         while (!_window.shouldClose())
         {
-            processFrame(previousFrame);
+            processFrame(stopwatch);
         }
     }
 
-    void processFrame(std::chrono::steady_clock::time_point& previousFrame)
+    void processFrame(tools::Stopwatch& stopwatch)
     {
         expect(_window.processInput(), "Poll window input");
-        const auto extent = expect(_window.getFramebufferExtent(), "Read framebuffer size");
-        if (extent.x == 0 || extent.y == 0)
+        if (expect(_window.isMinimized(), "Check whether the window is minimized"))
         {
             expect(tools::Window::waitForInput(), "Wait while framebuffer is suspended");
+            stopwatch.start();
             return;
         }
-        const auto now = std::chrono::steady_clock::now();
-        const auto deltaSeconds = std::chrono::duration<float>(now - previousFrame).count();
-        previousFrame = now;
+        const auto extent = expect(_window.getFramebufferExtent(), "Read framebuffer size");
+        const auto deltaSeconds = stopwatch.deltaSeconds();
         drawFrame(extent, deltaSeconds);
     }
 

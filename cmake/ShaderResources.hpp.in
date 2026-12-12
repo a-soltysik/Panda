@@ -12,7 +12,8 @@ namespace PANDA_SHADER_NAMESPACE_PLACEHOLDER
 enum class Stage : std::uint8_t
 {
     Vertex,
-    Fragment
+    Fragment,
+    Compute
 };
 
 struct ShaderResource

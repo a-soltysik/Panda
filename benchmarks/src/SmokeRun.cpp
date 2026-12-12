@@ -17,7 +17,6 @@
 #include "SmokeRunBackend.hpp"
 #include "panda_bench/Arguments.hpp"
 #include "panda_bench/Report.hpp"
-#include "utils/Stopwatch.hpp"
 
 namespace panda_bench
 {

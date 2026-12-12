@@ -1,12 +1,10 @@
 # Development plan
 
 The design, build foundation and GLFW window wrapper are accepted. The static core,
-shared diagnostics, optional GLFW Tools, a CUDA availability facade, examples and
-CPU tests exist. Generic external-memory buffer creation, paired timeline-semaphore
-export and CUDA import are implemented. Ordered cross-API handoff is accepted with
-Windows GPU verification and WSL build/test evidence;
-application-level compute integration remains incomplete. Toolchain compatibility
-and tests/API documentation are accepted in the authorized build-foundation phase.
+shared diagnostics, optional GLFW Tools, CUDA availability, external-buffer sharing
+and ordered CUDA handoff exist. Application-driven Vulkan compute submission and its
+CUDA comparison remain incomplete. Toolchain compatibility and tests/API
+documentation are accepted in the authorized build-foundation phase.
 After renderer features, application integration first delivers a graphics-only
 consumer path; compute and full replacement acceptance are later goals, not
 prerequisites for using Panda as a graphics engine.
@@ -46,18 +44,17 @@ criteria and concise current evidence.
 | [Scene persistence and asset resolution](tasks/scene-persistence.md)                | Application integration | Accepted    | [Scene identities and transforms](tasks/scene-transforms.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | [Scene tools and safe edits](tasks/scene-tools.md)                                  | Application integration | Accepted    | [Scene persistence and asset resolution](tasks/scene-persistence.md), [Static asset import](tasks/asset-import.md)                                                                                                                                                                                                                                                                                                                                                                                                         |
 | [Environment lighting quality and occlusion](tasks/environment-lighting-quality.md) | Renderer features       | Accepted    | [Scene tools and safe edits](tasks/scene-tools.md), [Environment lighting and skybox](tasks/environment-lighting.md), [Materials, lights and shadows](tasks/materials-and-shadows.md), [Shared HDR render path](tasks/hdr-output-contract.md)                                                                                                                                                                                                                                                                              |
-| [Application-driven compute integration](tasks/compute-api.md)                      | Compute integration     | Planned     | [Vulkan and external backend handoff](tasks/gpu-handoff.md), [Custom shaders and safe reload](tasks/custom-shaders.md)                                                                                                                                                                                                                                                                                                                                                                                                     |
+| [Application-driven compute integration](tasks/compute-api.md)                      | Compute integration     | Accepted    | [Vulkan and external backend handoff](tasks/gpu-handoff.md), [Custom shaders and safe reload](tasks/custom-shaders.md)                                                                                                                                                                                                                                                                                                                                                                                                     |
 | [Prototype physics](tasks/prototype-physics.md)                                     | Replacement acceptance  | Planned     | [Scene identities and transforms](tasks/scene-transforms.md), [Scene tools and safe edits](tasks/scene-tools.md)                                                                                                                                                                                                                                                                                                                                                                                                           |
-| [Scene Composer example](tasks/scene-composer-example.md)                           | Replacement acceptance  | Planned     | [Scene tools and safe edits](tasks/scene-tools.md), [Environment lighting and skybox](tasks/environment-lighting.md)                                                                                                                                                                                                                                                                                                                                                                                                       |
+| [Scene Composer example](tasks/scene-composer-example.md)                           | Replacement acceptance  | Accepted    | [Scene tools and safe edits](tasks/scene-tools.md), [Environment lighting and skybox](tasks/environment-lighting.md)                                                                                                                                                                                                                                                                                                                                                                                                       |
 | [Benchmarks and replacement acceptance](tasks/replacement-acceptance.md)            | Replacement acceptance  | Planned     | [Application-driven compute integration](tasks/compute-api.md), [Graphics-only consumer integration](tasks/graphics-only-consumer.md), [Static asset import](tasks/asset-import.md), [Scene tools and safe edits](tasks/scene-tools.md), [Prototype physics](tasks/prototype-physics.md), [Environment lighting and skybox](tasks/environment-lighting.md), [Shared HDR render path](tasks/hdr-output-contract.md), [Mesh instancing](tasks/mesh-instancing.md), [Scene Composer example](tasks/scene-composer-example.md) |
 
-## Current renderer task: Environment lighting quality and occlusion
+## Current task: Application-driven compute integration
 
-This task improves the accepted [environment lighting and skybox](tasks/environment-lighting.md)
-path with an intensity independent of fallback ambient, preintegrated BRDF response,
-roughness-aware specular occlusion and optional runtime screen-space AO for indirect
-environment lighting. The Application example exposes environment intensity and a
-screen-space AO toggle; disabling it leaves material occlusion maps active.
+Add an explicit Vulkan compute submission path and compare it with the optional CUDA
+handoff through one windowed example with a shared application flow and small
+backend-specific implementations. The application updates before rendering; see the
+[task card](tasks/compute-api.md) for scope and acceptance evidence.
 
 Screen-space occlusion estimates local visibility from nearby camera-visible geometry;
 it is not full directional visibility for every environment-map direction. Ray-traced
@@ -95,8 +92,8 @@ when working in smaller implementation slices.
 | First scene             | Direct-renderer lit cube, transforms, directional shadow, effective quality settings, application-owned mesh collection (no `Scene` class) and maintainer walkthrough                                                                                                                                           |
 | Renderer features       | Material/shader ABI, light/shadow types, presentation-mode selection/reporting, custom shaders, environment lighting and skybox, [environment lighting quality and occlusion](tasks/environment-lighting-quality.md), shared HDR output, mesh instancing, procedural draw counts and custom-mesh shadow example |
 | Application integration | Graphics-only `Panda::Panda` consumer, followed by persistence, import and tools in the application examples; CUDA is disabled for the graphics-only path                                                                                                                                                       |
-| Compute integration     | Application-driven batched compute workload and mixed-workload/lifecycle tests; no recurring engine scheduler                                                                                                                                                                                                   |
-| Replacement acceptance  | Restricted physics, working Scene Composer example, full benchmark evidence, documentation and accepted functional replacement                                                                                                                                                                                  |
+| Compute integration     | Application-driven Vulkan dispatch, optional CUDA comparison, compute-to-render ordering and mixed-workload/lifecycle tests; no recurring engine scheduler                                                                                                                                                      |
+| Replacement acceptance  | Restricted physics, accepted interactive application example, full benchmark evidence, documentation and accepted functional replacement                                                                                                                                                                        |
 
 The custom shader task makes GLSL the source for descriptor bindings and vertex input locations, with C++ layouts
 derived through reflection.

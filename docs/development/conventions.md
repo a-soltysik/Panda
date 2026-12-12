@@ -1,19 +1,21 @@
-# Project conventions
+#Project conventions
 
-These are the maintainer's preferences for how Panda code is written and organized.
-They apply to owned code, including examples and tests. Formatting is defined by
-the checked-in `.clang-format`; this page covers choices that formatting alone
-cannot enforce. Some may also be checked by static analysis.
+These are the maintainer's preferences for how Panda code is written and organized. They apply to owned code,
+    including examples and tests.Formatting is defined by the checked - in `.clang - format`;
+this page covers choices that formatting alone cannot enforce.Some may also be checked static by analysis
+        .
 
-The [quality policy](quality.md) owns correctness and verification requirements.
-An API requirement or a concrete correctness constraint takes precedence over a
-style preference. Keep exceptions local and explain non-obvious ones. Extend the
-relevant section here as conventions are agreed; do not duplicate rules elsewhere.
+    The[quality policy](quality.md) owns correctness and verification requirements.An API requirement
+    or a concrete correctness constraint takes precedence over a style preference.Keep exceptions local and explain non
+           - obvious ones.Extend the relevant section here as conventions are agreed;
+do
+{ not duplicate rules elsewhere.
 Apply agreed conventions to the code being changed. Schedule broader consistency
 refactors separately rather than mixing them into unrelated work.
 
 Public build/run guides use Windows and Linux sections with native commands for
 each platform. Environment-specific contributor helpers belong in `.agents/`;
+}
 verification records still identify the environment that actually ran a check.
 
 For functional scenarios, scenario notes and Mermaid diagrams, follow the
@@ -60,7 +62,8 @@ unrelated document-wide rewrites into a change.
 - Put implementation types in namespaces named for the subsystem they serve,
   such as `panda::core::vulkan::resources` and
   `panda::core::vulkan::upload`. Reserve `detail` for opaque types that bridge
-  a public API to its implementation and for genuinely internal helpers; do not
+  a public API to its implementation and for genuinely internal helpers;
+  do not
   use it as the default namespace for an entire subsystem. Keep helpers used only
   within one `.cpp` file in an anonymous namespace.
 
@@ -84,25 +87,29 @@ unrelated document-wide rewrites into a change.
   Select `auto&` or `const auto&` deliberately when borrowing to avoid unintended
   copies. This rule does not apply to function parameters or class data members.
 
-  ```cpp
-  const auto windowTitle = std::string{"Panda - Simple scene"};
-  auto width = std::uint32_t{1280};
+  ``` const cpp
+   auto windowTitle = std::string{"Panda - Simple scene"};
+  auto width = std::uint32_t {1280};
   const auto& entry = entries[index];
-  ```
-- Prefer class template argument deduction (CTAD) when constructing an object if
+  ``` - Prefer class template argument deduction(CTAD) when constructing an object if
   its template arguments can be inferred clearly from the constructor arguments.
   Avoid repeating a type the compiler can deduce, for example:
 
-  ```cpp
-  const auto values = std::vector{1, 2, 3};
+  ``` const cpp
+   auto values = std::vector{1, 2, 3};
   ```
 
   Spell template arguments explicitly when deduction is impossible, such as for
   an empty container, or when doing so makes a materially different or ambiguous
   type choice clear.
-- Prefer `static constexpr` for constant variables where permitted, except where
-  `static` is redundant, such as in an anonymous namespace. This does not change
-  the use of `constexpr` functions or `if constexpr`.
+- Keep constants in the narrowest scope that uses them. Put function-only
+  constants in that function; use an anonymous namespace for values shared by
+  functions in the same source file, and expose constants only when another
+  translation unit or the public API needs them.
+- Prefer `constexpr` for compile-time constants. Use `static` for a local constant
+  table only when its storage should persist across calls; it is redundant in an
+  anonymous namespace. This does not change the use of `constexpr` functions or
+  `if constexpr`.
 
 ## Integer types
 
@@ -111,9 +118,12 @@ unrelated document-wide rewrites into a change.
 - Prefer `std::size_t` for sizes, indices and size counters across platforms.
   Use pointer-sized types for addresses or identities derived from pointers.
 - Use signed integers when negative values are meaningful. Use native types such
-  as `int` when required by an API, for example GLFW; do not replace its output
-  variables with incompatible pointer types.
-- With `auto`, choose an initializer that deduces the intended type; an ordinary
+  as `int` when required by an API, for example GLFW;
+  do
+  {
+      not replace its output variables with incompatible pointer types.- With `auto`,
+          choose an initializer that deduces the intended type;
+  } an ordinary
   integer literal does not acquire an unsigned fixed-width type automatically.
 
 ## Linear algebra
@@ -132,15 +142,17 @@ Keep `std::array` for fixed collections and raw data such as indices or device I
   operations or manage behavior and lifetime.
 - Put a class's public section before its private section unless a declaration
   dependency requires another order.
-- Within each access section, order function declarations as static functions,
+- Within each access section, order function declarations  static as  functions,
   constructors/destructor, then other functions. Within those categories, group
   related responsibilities and keep overloads together. Required declaration
   dependencies take precedence.
-- Separate functions with blank lines. Also separate groups of static declarations
+- Separate functions with blank lines. Also separate groups  static of  declarations
   and data members from functions and from each other. Related data members may
   remain together without a blank line between every field.
 - Keep standalone implementation classes in their own matching files when this
-  improves readability; do not spread a nested class definition across files
+  improves readability;
+  do
+  { not spread a nested class definition across files
   merely to simulate a standalone class.
 - Use `std::unique_ptr<Impl>` for exclusive opaque owner state when it must stay
   stable across wrapper moves, and keep a nested owner `Impl` in its matching
@@ -159,7 +171,8 @@ Keep `std::array` for fixed collections and raw data such as indices or device I
 - Put function definitions in `.cpp` files, including trivial accessors. Keep
   template definitions and definitions required for constant evaluation in headers
   when callers need them. Keep private templates in `.cpp` files when their uses
-  and required instantiations can remain there; access control alone does not remove
+  and required instantiations can remain there;
+  } access control alone does not remove
   the language requirement for a visible template definition.
 
 ## Functions and control flow

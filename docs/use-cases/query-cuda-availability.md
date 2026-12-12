@@ -70,8 +70,8 @@ other initialization failures preserve their native status in the error.
   describes the optional module and C++23/C++20 adapter boundary.
 - [Compute build and capability boundary](../design/contracts/compute.md#build-and-capability-boundary)
   separates Runtime availability from Vulkan/CUDA device matching and sharing.
-- [CUDA connection example](../../examples/cuda_connection/README.md) shows an
-  application checking Runtime availability before Vulkan-buffer sharing and a
-  CUDA producer on a separate allocation.
+- [Compute before render](../../examples/compute/README.md) shows an application
+  checking Runtime availability before selecting CUDA to update a Vulkan-shared
+  particle buffer.
 - [C++ and CUDA toolchain compatibility](../development/tasks/toolchain-compatibility.md)
   records the task scope and platform evidence for this facade.

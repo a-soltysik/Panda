@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <expected>
 #include <panda/base/Error.hpp>
+#include <panda/compute/ComputeManager.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/SubmissionManager.hpp>
 #include <panda/submission/UploadBatch.hpp>
@@ -17,9 +18,11 @@
 namespace panda
 {
 SubmissionManager::SubmissionManager(detail::SubmissionQueue& submissions,
-                                     core::vulkan::upload::UploadManager& uploads) noexcept
+                                     core::vulkan::upload::UploadManager& uploads,
+                                     ComputeManager& compute) noexcept
     : _submissions {submissions},
-      _uploads {uploads}
+      _uploads {uploads},
+      _compute {compute}
 {
 }
 
@@ -32,6 +35,7 @@ auto SubmissionManager::poll(CompletionPoint point) const -> Result<bool>
 {
     return _submissions.poll(point).transform([this](bool completed) {
         _uploads.collectCompleted();
+        _compute.collectCompleted();
         return completed;
     });
 }
@@ -44,6 +48,7 @@ auto SubmissionManager::wait(CompletionPoint point, std::chrono::nanoseconds tim
     }
     return _submissions.wait(point, static_cast<std::uint64_t>(timeout.count())).transform([this](WaitStatus status) {
         _uploads.collectCompleted();
+        _compute.collectCompleted();
         return status;
     });
 }

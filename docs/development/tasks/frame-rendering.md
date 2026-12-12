@@ -42,7 +42,7 @@ are collected.
   A WSL smoke run produced 61 paired samples on llvmpipe, so it verifies the Linux
   reporting path rather than hardware GPU execution.
 - The full build also builds `simple_scene`, `buffer_allocation`,
-  `cuda_connection` and `panda-bench`. No new visual GPU inspection or
+  `compute_backend_demo` and `panda-bench`. No new visual GPU inspection or
   RenderDoc capture was made.
 - `python .agents/skills/panda-project-maintenance/scripts/check_docs.py` checked
   all 54 Markdown files and the task queue; `git diff --check` and Clang format

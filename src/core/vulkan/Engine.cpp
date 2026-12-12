@@ -11,6 +11,7 @@
 #include <panda/DeviceInfo.hpp>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
+#include <panda/compute/ComputeManager.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/interop/ExternalBufferManager.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
@@ -25,6 +26,8 @@
 #include "DeviceContext.hpp"
 #include "EngineCreateInfo.hpp"
 #include "EngineCreation.hpp"
+#include "SubmissionQueue.hpp"
+#include "compute/ComputeManagerCreateInfo.hpp"
 #include "external/ExternalBufferInterop.hpp"
 #include "presentation/OffscreenRenderBackend.hpp"
 #include "presentation/WindowPresentation.hpp"
@@ -77,6 +80,7 @@ public:
 
     [[nodiscard]] auto getResourceManager() const noexcept -> const ResourceManager&;
     [[nodiscard]] auto getSubmissionManager() const noexcept -> const SubmissionManager&;
+    [[nodiscard]] auto getComputeManager() const noexcept -> const ComputeManager&;
     [[nodiscard]] auto getOffscreenRenderer() const noexcept -> const OffscreenRenderer&;
     [[nodiscard]] auto getWindowRenderer() const noexcept -> const WindowRenderer&;
     [[nodiscard]] auto getDeviceInfo() const -> const DeviceInfo&;
@@ -86,12 +90,14 @@ public:
     [[nodiscard]] auto getPerformanceManager() noexcept -> PerformanceManager&;
     [[nodiscard]] auto getExternalBufferManager() noexcept -> ExternalBufferManager&;
     void drain();
+    void initializeOptionalManagers(std::uint32_t maxLights);
 
 private:
     std::unique_ptr<vulkan::DeviceContext> _device;
     std::unique_ptr<vulkan::resources::MemoryPool> _memoryPool;
     std::unique_ptr<detail::SubmissionQueue> _submissions;
     std::unique_ptr<vulkan::upload::UploadManager> _uploads;
+    ComputeManager _computeManager;
     std::unique_ptr<detail::ExternalBufferInterop> _externalInterop;
     std::unique_ptr<detail::PerformanceManagerImpl> _performance;
     std::shared_ptr<TextureFilteringPreset> _textureFilteringPreset;
@@ -113,20 +119,27 @@ Engine::Impl::Impl(vulkan::EngineCreateInfo resources)
       _memoryPool {std::move(resources.memoryPool)},
       _submissions {std::move(resources.submissions)},
       _uploads {std::move(resources.uploads)},
-      _externalInterop {std::move(resources.externalInterop)},
-      _performance {std::move(resources.performance)},
+      _computeManager {core::vulkan::compute::ComputeManagerCreateInfo {.device = _device->device,
+                                                                        .pool = *_memoryPool,
+                                                                        .submissions = *_submissions,
+                                                                        .uploads = *_uploads,
+                                                                        .queueFamily = resources.queueFamily}},
+      _externalInterop {std::move(resources.externalInterop)}, _performance {std::move(resources.performance)},
       _textureFilteringPreset {std::move(resources.textureFilteringPreset)},
-      _backend {std::move(resources.offscreenRenderBackend)},
-      _presentation {std::move(resources.windowPresentation)},
-      _features {resources.features},
-      _resourceManager {_device->device, *_memoryPool, *_uploads},
-      _submissionManager {*_submissions, *_uploads},
+      _backend {std::move(resources.offscreenRenderBackend)}, _presentation {std::move(resources.windowPresentation)},
+      _features {resources.features}, _resourceManager {_device->device, *_memoryPool, *_uploads},
+      _submissionManager {*_submissions, *_uploads, _computeManager},
       _offscreenRenderer {OffscreenRenderer::Dependencies {.rendering = *_backend,
                                                            .pool = *_memoryPool,
                                                            .uploads = *_uploads,
                                                            .performance = _performance.get(),
                                                            .maxLights = resources.maxLights}},
       _externalBufferManager {borrowIfPresent(_externalInterop)}
+{
+    initializeOptionalManagers(resources.maxLights);
+}
+
+void Engine::Impl::initializeOptionalManagers(std::uint32_t maxLights)
 {
     if (_presentation)
     {
@@ -136,7 +149,7 @@ Engine::Impl::Impl(vulkan::EngineCreateInfo resources)
                                                               .pool = *_memoryPool,
                                                               .uploads = *_uploads,
                                                               .performance = _performance.get(),
-                                                              .maxLights = resources.maxLights}}};
+                                                              .maxLights = maxLights}}};
     }
     if (_performance)
     {
@@ -157,6 +170,11 @@ auto Engine::Impl::getResourceManager() const noexcept -> const ResourceManager&
 auto Engine::Impl::getSubmissionManager() const noexcept -> const SubmissionManager&
 {
     return _submissionManager;
+}
+
+auto Engine::Impl::getComputeManager() const noexcept -> const ComputeManager&
+{
+    return _computeManager;
 }
 
 auto Engine::Impl::getOffscreenRenderer() const noexcept -> const OffscreenRenderer&
@@ -217,6 +235,7 @@ void Engine::Impl::drain()
     }
     expect(_backend->drain(), "Cannot safely drain offscreen rendering");
     _backend.reset();
+    expect(_computeManager.drain(timeoutNanoseconds), "Cannot safely drain compute submissions");
     if (_externalInterop)
     {
         expect(_externalInterop->drain(timeoutNanoseconds), "Cannot safely drain external handoff submissions");
@@ -267,6 +286,11 @@ auto Engine::getResourceManager() const -> const ResourceManager&
 auto Engine::getSubmissionManager() const -> const SubmissionManager&
 {
     return expect(_implementation, "Cannot use a moved-from Engine").getSubmissionManager();
+}
+
+auto Engine::getComputeManager() const -> const ComputeManager&
+{
+    return expect(_implementation, "Cannot use a moved-from Engine").getComputeManager();
 }
 
 auto Engine::getOffscreenRenderer() const -> const OffscreenRenderer&

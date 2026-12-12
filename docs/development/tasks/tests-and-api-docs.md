@@ -46,7 +46,7 @@ resolved a unity-build collision without changing behavior.
 
 Both platforms passed the separate Clang CUDA host/device analysis with Toolkit
 13.4.92 and explicit architecture 89. The MSVC/NVCC and GCC/NVCC builds linked
-`cuda_connection` without executing it. Native architecture works for ordinary
+`compute_backend_demo` without executing it. Native architecture works for ordinary
 builds; Clang host analysis rejects a CMake native-only code generation flag, so
 the analysis preset keeps an explicit architecture. Deliberate host, device and
 owned-header defects each failed CUDA analysis; restoring them passed. The toolkit

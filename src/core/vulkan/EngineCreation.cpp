@@ -328,6 +328,7 @@ auto initializeSelectedDeviceResources(EngineCreateInfo& resources,
                                        const SelectedDevice& selected,
                                        DeviceResourceOptions options) -> Result<void>
 {
+    resources.queueFamily = selected.queueFamily;
     resources.memoryPool = resources::MemoryPool::create(resources.device->physicalDevice, resources.device->device);
     resources.submissions =
         std::make_unique<api_detail::SubmissionQueue>(resources.device->device, selected.queueFamily);

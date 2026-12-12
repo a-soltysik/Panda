@@ -319,12 +319,12 @@ void run(const panda::tools::Window& window, const panda::Engine& context, const
     auto view = makeRenderView(meshes);
     while (!window.shouldClose())
     {
-        const auto extent = panda::expect(window.getFramebufferExtent(), "Read framebuffer size");
-        if (extent.x == 0 || extent.y == 0)
+        if (panda::expect(window.isMinimized(), "Check whether the window is minimized"))
         {
             panda::expect(panda::tools::Window::waitForInput(), "Wait while framebuffer is suspended");
             continue;
         }
+        const auto extent = panda::expect(window.getFramebufferExtent(), "Read framebuffer size");
         updateCamera(view, extent);
         const auto frame = panda::expect(renderer.beginFrame().and_then([&](auto&& frameScope) {
             return frameScope.render(view);

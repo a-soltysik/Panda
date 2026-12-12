@@ -4,24 +4,22 @@ Order, dependencies and status: [plan](../PLAN.md).
 
 ## Scope
 
-Ship a standalone, interactive C++ example under `examples/scene_composer/`.
-Build it against Panda's public Scene, Import and Tools APIs with CUDA disabled.
-The application owns its UI flow, file commands and camera controls. A user
-can start with an empty scene and complete the workflow through the GUI.
+The existing `examples/application/` target is the interactive scene-editing
+example for this workflow. Its `panda_example_app` target fulfills this task;
+the scene editor uses the shared Scene, Import and Tools APIs.
 
-- Import static GLB/glTF models with their materials and embedded or relative
-  textures. Keep the current scene intact when import fails and show the error.
-- List and select objects and lights. Translate, rotate and scale models using
-  transform gizmos. Add directional, point and spot lights from the GUI and
-  edit their position, direction, color and intensity. Resize local light
-  volume through range and spot cone controls. For directional shadows, expose
-  coverage through the corresponding light setting.
-- Navigate in first person with WASD and mouse look. Editing a GUI field or
-  dragging a gizmo takes precedence over camera input.
-- Choose a solid background color or a supplied skybox asset through the GUI.
-- Save and reopen scene files. Preserve asset references, model transforms,
-  light settings, the active camera and the background selection. Show a clear error for unresolved
-  assets or failed saves and preserve the current scene on failed open.
+The viewer opens the supplied still-life scene and provides a GUI to browse the
+object hierarchy, inspect and edit transforms, materials, cameras and lights,
+import models, add each supported light type, and navigate with configurable
+camera controls. It also exposes debug visuals and application rendering
+settings. Imported models use their materials and textures; the bundled studio
+HDR environment supplies image-based lighting and the visible background.
+
+Startup options select a scene to load (`--load`), save the initial scene
+(`--save`) or replace the initial model (`--import`). Scene-file round-tripping
+and bounded asset resolution are provided by the accepted Scene persistence and
+Static asset import tasks. Editor actions are collected during UI drawing and
+applied before render-view creation.
 
 Specifications: [Import](../../design/contracts/scene.md#import-adapter),
 [scene persistence](../../design/contracts/scene.md#persistence-import-and-tools),
@@ -29,14 +27,31 @@ Specifications: [Import](../../design/contracts/scene.md#import-adapter),
 
 ## Acceptance
 
-- Build and run the example on Windows and Linux. Document how to start it
-  and complete the workflow with a supplied textured model fixture.
-- From an empty scene, import the fixture, transform a model in all three
-  modes, add and edit each light type, and walk through the result. Verify
-  that GUI capture prevents unintended camera motion.
-- Save the scene, exit, and reopen the file in a fresh process. Verify the
-  model's textures, transforms, lights, camera and skybox selection. Exercise invalid import,
-  missing assets on reopen and a failed save with a readable diagnostic.
+- Build and run the existing application example on Windows and Linux; its
+  README documents startup, bundled assets and controls.
+- Use the editor to browse and inspect the scene, edit object and light
+  properties, import a model, create each light type, and navigate the camera
+  without GUI input moving it.
+- Verify model materials and textures, studio environment lighting and
+  background, and the documented `--save`/`--load` scene-file round-trip.
 
-Learning: Follow a model from its source file through import, an interactive
-transform edit, scene save and asset resolution on reopen.
+## Current implementation
+
+`examples/application/` provides the accepted delivery. `ApplicationEditor`
+collects UI actions and applies them to `Scene` before constructing each
+`RenderView`. The example loads the fruit bowl, table and studio HDR assets;
+its Inspector edits numeric transforms and scene components, and its Models
+and Lights panels provide import and light creation. Camera navigation uses
+the input-capture-aware `Panda::Tools` utility. `--save` writes the initial
+scene before the viewer loop; the in-app edits are not saved automatically.
+The README documents launch, controls, command-line options and asset
+attribution.
+
+## Verification
+
+The Windows and WSL build, test and application-review evidence for this
+existing target is recorded in [Scene tools and safe edits](scene-tools.md).
+The maintainer accepted using this application as the Scene Composer delivery.
+
+Learning: Trace an editor action from ImGui through `EditorActions` and the
+Scene update to render-view creation.

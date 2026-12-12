@@ -14,7 +14,7 @@ Non-goal: No shared allocation or frame scheduler.
 Interface: Panda::Cuda facade, private C++20 plain-data adapter and application CUDA20 kernel boundary.
 
 Paths: `cmake/`, `src/cuda/`, `../../../include/cuda/panda/cuda`,
-`../../../examples/cuda_connection/`, `../../../tests/cases/unit/cuda/`,
+`../../../examples/compute/cuda/`, `../../../tests/cases/unit/cuda/`,
 `../../../tests/cases/integration/cuda/`, `../../../tests/support/mocks/external/cuda/` and
 directly affected documentation.
 Specifications: [Package](../../design/package-and-toolchain.md#c23-and-cuda20-with-one-host-toolchain), [compute build and capability boundary](../../design/contracts/compute.md#build-and-capability-boundary).
@@ -28,17 +28,14 @@ Learning: Show why the CUDA translation unit cannot include the C++23 engine fac
 
 ## Current evidence
 
-Windows x64 Debug and Release: CMake 4.4.2, Ninja 1.13.2, MSVC 19.51.36260,
-CUDA Toolkit/NVCC 13.4.92 and Windows SDK 10.0.26100.0. The example configured
-with `PANDA_BUILD_CUDA=ON` and `PANDA_BUILD_EXAMPLES=ON`, built and ran directly;
-both executions printed `CUDA producer returned 42`. The actual compile
-commands use `/std:c++latest` for the facade, `/std:c++20` for both host adapters,
-and `-std=c++20 -ccbin=<same MSVC>` for `Kernel.cu`. `dumpbin /dependents`
-shows no cudart or NVIDIA driver DLL dependency in either executable; MSVC/UCRT
-DLLs remain. The CUDA Runtime is linked statically. This process-dependency
-result does not substitute for launching without an NVIDIA driver.
-The example kernel uses `CUDA_ARCHITECTURES native`; the Windows build command
-passes `-arch=native` to NVCC, with no Panda-chosen architecture number.
+Windows x64: CMake 4.4.2, Ninja 1.13.2, MSVC 19.51.36260, CUDA Toolkit/NVCC
+13.4.92 and Windows SDK 10.0.26100.0. The current compute example compiles and
+links its application-owned C++20 kernel in the CUDA-enabled fast build. The
+CUDA Runtime is linked statically. CUDA integration tests exercise the Runtime
+availability facade; the compute demo was not launched with its CUDA backend in
+this verification. Local fast and quality presets request `native`; direct CMake
+configurations use NVCC's compiler-selected default unless
+`CMAKE_CUDA_ARCHITECTURES` or `CUDAARCHS` overrides it.
 
 `PANDA_BUILD_CUDA=OFF` configured and built `simple_scene` without CUDA toolkit
 discovery, CUDA language or CUDA tests. With CUDA on and examples off, `panda_cuda` built
@@ -50,8 +47,8 @@ cppcheck was unavailable locally. The example is not registered as a CTest case.
 With `PANDA_BUILD_CUDA=ON`, the full Windows build passed 45 noninteractive
 tests, including six adapter unit cases and one real Runtime integration case,
 plus 22 formatting checks. The integration case passed on a machine with a
-usable device. With `CUDA_VISIBLE_DEVICES=-1`, the example exited successfully
-with `CUDA device unavailable` and the real Runtime integration case passed.
+usable device. With `CUDA_VISIBLE_DEVICES=-1`, the real Runtime integration case
+also passed.
 
 A Windows CLion configuration using MSYS2 UCRT64 `g++.exe` as NVCC's host
 failed CUDA compiler detection with `nvcc fatal: Host compiler targets
@@ -70,19 +67,10 @@ uses the default `vk` namespace.
 Ubuntu 26.04 WSL2: CMake 4.2.3, GCC 16.0.1, CUDA Toolkit/NVCC 13.4.92,
 Windows NVIDIA driver 617.14 and GeForce RTX 4070 Ti. The complete CUDA 13.4
 toolkit is installed under `/usr/local/cuda`; the Linux GPU driver comes from
-Windows. The C++23 facade, C++20 adapter and CUDA20 example built with GCC as
-NVCC's host compiler. The kernel command uses `-std=c++20 -arch=native`.
-All seven CUDA tests passed (six adapter unit cases and one real Runtime
-integration case). The example printed `CUDA producer returned 42`, and with
-`CUDA_VISIBLE_DEVICES=-1` it printed `CUDA device unavailable; Panda core remains
-usable`; both returned success. `ldd` shows libstdc++, libm, libgcc_s and libc,
-with no dynamic cudart or NVIDIA driver library. For the Linux no-driver probe,
-`unshare --mount --propagation private` created a process-local mount namespace;
-a tmpfs mount over `/usr/lib/wsl/lib` hid `libcuda.so.1` from the example without
-altering the host. The example returned success and printed `CUDA driver
-unavailable; Panda core remains usable`. The real Runtime integration binary
-also passed in that namespace. A subsequent ordinary launch returned `CUDA
-producer returned 42`, confirming the host driver remained available. WSL is
+Windows. The C++23 facade, C++20 adapter and compute example's CUDA20 kernel
+built with GCC as NVCC's host compiler. All seven CUDA tests passed (six adapter
+unit cases and one real Runtime integration case). The compute demo was not
+launched with its CUDA backend in this verification. WSL is
 the Linux verification environment for this task. On [PR #50](https://github.com/a-soltysik/Panda/pull/50),
 the hosted Linux/GCC and Windows/MSVC CUDA quality jobs both built with
 clang-tidy and cppcheck and passed seven CUDA cases and 18 formatting checks.

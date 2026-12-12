@@ -26,11 +26,12 @@ class ApplicationShaderBindings;
 class MeshPipelineCache;
 }
 
-/// @brief Graphics stages accepted by the program factory.
+/// @brief Shader stages used by graphics and compute program factories.
 enum class ShaderStage : std::uint8_t
 {
-    Vertex,   ///< Rasterization vertex stage.
-    Fragment  ///< Rasterization fragment stage.
+    Vertex,    ///< Rasterization vertex stage.
+    Fragment,  ///< Rasterization fragment stage.
+    Compute    ///< Vulkan compute stage.
 };
 
 /// @brief Borrowed validated SPIR-V and its diagnostic identity.

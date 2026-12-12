@@ -89,5 +89,5 @@ ctest --preset gcc-tests
 The `*-quality` presets add static analysis, formatting and public-header checks.
 The [development plan](docs/development/PLAN.md) and [documentation index](docs/README.md)
 describe current work and API contracts. See the [examples](examples/) for runnable
-programs and the [CUDA connection guide](examples/cuda_connection/README.md) for
-application-owned kernels.
+  programs. The [compute example](examples/compute/README.md) shows a shared Vulkan
+  or CUDA backend updating particles before rendering.

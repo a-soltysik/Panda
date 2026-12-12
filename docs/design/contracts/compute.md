@@ -1,10 +1,10 @@
 # Compute and external buffer contract
 
-This contract keeps Panda focused on Vulkan graphics while allowing applications
-to add GPU computation. The [plan](../../development/PLAN.md) tracks implementation
-and proof; the [handoff task](../../development/tasks/gpu-handoff.md) owns the
-single-buffer submission path, and the later compute-integration task owns its use
-in a multi-step application workload.
+This contract defines application-owned Vulkan compute and optional CUDA
+interoperability. The [plan](../../development/PLAN.md) tracks implementation and
+proof; the [handoff task](../../development/tasks/gpu-handoff.md) owns the CUDA
+single-buffer submission path, and the [compute integration task](../../development/tasks/compute-api.md)
+demonstrates both backends in an application workload.
 
 ## Responsibility boundary
 
@@ -13,17 +13,43 @@ simulation steps, and the point in its update loop when computation and renderin
 are requested. Panda does not decide whether a simulation runs once per frame,
 multiple times, or only when input changes.
 
-Panda Core owns Vulkan resources and exposes generic external-buffer memory handles
-and GPU ownership handoffs through `ExternalBufferManager`. It does not name CUDA
-types or require CUDA. `Panda::Cuda` is an optional add-on that matches a CUDA device
-to the selected Vulkan device and imports a compatible buffer.
-Other adapters may use the same external-buffer contract when their import API
-accepts the platform's supported opaque FD or Win32 handle type.
+Panda Core owns Vulkan resources and exposes a Vulkan compute submission API plus
+generic external-buffer memory handles and GPU ownership handoffs through
+`ExternalBufferManager`. It does not name CUDA types or require CUDA. `Panda::Cuda`
+is an optional add-on that matches a CUDA device to the selected Vulkan device and
+imports a compatible buffer. Other adapters may use the same external-buffer
+contract when their import API accepts the platform's supported opaque FD or Win32
+handle type.
 
 Do not add a persistent callback registry, per-frame compute scheduler, entity-based
-compute system, or general task graph. The application explicitly submits one
-bounded batch for a buffer handoff, then decides when to render or submit another
+compute system, or general task graph. The application explicitly submits bounded
+work from its update phase before rendering, then chooses when to submit another
 batch.
+
+## Vulkan compute submission
+
+`ResourceManager::createComputeProgram` creates an Engine-bound Vulkan compute
+pipeline from one validated SPIR-V compute stage. Compute programs have their own
+storage-buffer descriptor layout; they do not inherit graphics material or shadow
+bindings. `ComputeResources` binds same-Engine storage-buffer ranges by reflected
+GLSL instance name.
+
+`ComputeManager::submitWork(program, resources, callback)` records dispatches from
+one callback into one command buffer and submits them to the Engine's serialized
+graphics/compute queue. `ComputeEncoder::dispatch(x, y, z)` records the Vulkan
+workgroup counts selected by the application. A program may declare one push-constant
+block at offset zero; `ComputeEncoder::setPushConstants` copies bytes matching its
+reflected size before dispatch. The callback runs synchronously while the command
+buffer is recorded; its encoder is borrowed and cannot escape. A callback error
+discards the unsubmitted command buffer. The API returns a `CompletionPoint` after
+successful submission, not GPU completion.
+
+The Engine retains the program, bound buffers, descriptors and command resources
+through that completion point. A compute-write memory barrier orders each dispatch
+before later compute or graphics shader accesses on the same queue. Applications
+submit their compute update before `beginFrame`/`render`; this needs no CPU wait.
+The first version uses storage buffers, one optional push-constant block and
+application-selected dispatch counts.
 
 ## Current external-buffer behavior
 
@@ -108,12 +134,13 @@ smallest supported GPU-side handoff for the optional CUDA add-on. It preserves
 application-owned scheduling, avoids CPU copies and routine global waits, and defines
 failure and resource-retirement behavior. The later
 [compute integration task](../../development/tasks/compute-api.md) demonstrates
-multi-step application work using this handoff.
+per-frame application updates using this handoff.
 
 ## Build and capability boundary
 
 - With CUDA disabled, CMake does not discover the CUDA toolkit or add CUDA headers
   and libraries to Panda Core.
+- Vulkan compute dispatch remains available with CUDA disabled.
 - With CUDA enabled, runtime/device absence is reported by the optional add-on and
   does not make ordinary Vulkan rendering unavailable.
 - Unsupported external handle or usage combinations return `Unsupported`; there is

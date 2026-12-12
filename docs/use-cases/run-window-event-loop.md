@@ -30,13 +30,13 @@ provider is borrowed.
    the loop; otherwise it continues. The flag is observed after GLFW events are
    processed, so a close event handled in Step 3 is checked on the next
    iteration.
-2. **Check the render extent.** Before projection or frame work, an application
-   with an `Engine` reads `Window::getFramebufferExtent()`, a `glm::uvec2` whose
-   x component is width and y is height in pixels. If either
-   dimension is zero, it skips frame creation. Otherwise it calls
+2. **Check minimization.** Before projection or frame work, an application with
+   an `Engine` calls `Window::isMinimized()`. If it returns `true`, the application
+   skips frame creation. Otherwise it reads `Window::getFramebufferExtent()`, a
+   `glm::uvec2` whose x component is width and y is height in pixels. It calls
    `WindowRenderer::beginFrame()` and then `RenderFrame::render(view)`;
    `render(view)` still returns `FrameResult::Status::Suspended` if the extent
-   becomes zero between the query and image acquisition. [UC Render and
+   becomes zero between the queries and image acquisition. [UC Render and
    present an application view](render-view.md) describes other outcomes; [UC
    Suspend presentation and recreate the swapchain](recreate-swapchain.md)
    explains the extent and generation path.
@@ -63,16 +63,19 @@ sequenceDiagram
             A->>A: Leave loop
         else Continue
             alt Application renders
-                A->>W: Step 2 - getFramebufferExtent()
-                W->>G: Query framebuffer size
-                G-->>W: Extent
-                alt Extent is zero
+                A->>W: Step 2 - isMinimized()
+                W->>G: Query iconification and framebuffer size
+                G-->>W: Current window state
+                alt Window is minimized
                     Note over A,W: Skip projection and render work
                     A->>W: Step 3 - waitForInput()
                     W->>G: Wait for and process events
                     G-->>W: Events processed
                     W-->>A: Result<void>
-                else Extent is nonzero
+                else Window is available
+                    A->>W: Step 2 - getFramebufferExtent()
+                    W->>G: Query framebuffer pixels
+                    G-->>W: Extent
                     A->>C: Step 2 - beginFrame()
                     C-->>A: RenderFrame
                     A->>F: render(view)
@@ -126,7 +129,7 @@ swapchain if required; see [UC Suspend presentation and recreate the swapchain](
 |                    | Point and condition                                                                                                                        | Response                                                                                                            | Resulting state and next action                                                                                                                                                                 |
 |--------------------|--------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Variant&nbsp;1** | Step 1: `shouldClose()` returns `true` after an event was processed                                                                        | The application leaves the loop                                                                                     | The `Window` remains alive until its owner releases it; a close request alone does not destroy it                                                                                               |
-| **Variant&nbsp;2** | Step 2: the queried extent is zero, or `RenderFrame::render(view)` returns `Suspended` after a concurrent resize | Skip frame work and use `waitForInput()` in Step 3 | After an event wakes the wait, the next iteration checks close state and rechecks the extent before frame work; see [UC Suspend presentation and recreate the swapchain](recreate-swapchain.md) |
+| **Variant&nbsp;2** | Step 2: `isMinimized()` returns `true`, or `RenderFrame::render(view)` returns `Suspended` after a concurrent resize | Skip frame work and use `waitForInput()` in Step 3 | After an event wakes the wait, the next iteration checks close state and window state before frame work; see [UC Suspend presentation and recreate the swapchain](recreate-swapchain.md) |
 | **Error&nbsp;1**   | Step 2: `beginFrame()` or `RenderFrame::render(view)` returns an error | Propagate or handle the frame error as described by the [UC Render and present an application view](render-view.md) | No `FrameResult` is available for this iteration; the error's recovery rules determine whether the loop can continue |
 | **Error&nbsp;2**   | Step 3: `processInput()` or `waitForInput()` reports a GLFW event error                                                                    | Return or handle the `Error`; these operations report failures through `Result<void>`                               | Do not infer that a requested window change has taken effect; query current state before continuing                                                                                             |
 | **Error&nbsp;3**   | A size/minimized query or request reports an error; `setSize()` also rejects zero or dimensions above `INT_MAX`                            | Handle the returned error; invalid size returns `InvalidArgument` before a GLFW call                                | A failed query is distinct from a minimized result; resolve the cause before relying on observed state                                                                                          |

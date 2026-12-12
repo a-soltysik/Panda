@@ -30,6 +30,7 @@
 #include <panda/scene/Scene.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
+#include <panda/tools/Stopwatch.hpp>
 #include <panda/tools/gui/Window.hpp>
 #include <span>
 #include <tuple>
@@ -400,17 +401,18 @@ void animateWave(panda::scene::Scene& scene, std::span<const panda::scene::Entit
 
 void drawLoop(const SceneDemoState& demo)
 {
-    const auto start = std::chrono::steady_clock::now();
+    auto stopwatch = panda::tools::Stopwatch {};
+    stopwatch.start();
     const auto& renderer = demo.engine.getWindowRenderer();
     while (!demo.window.shouldClose())
     {
-        const auto extent = panda::expect(demo.window.getFramebufferExtent(), "Read framebuffer size");
-        if (extent.x == 0 || extent.y == 0)
+        if (panda::expect(demo.window.isMinimized(), "Check whether the window is minimized"))
         {
             panda::expect(panda::tools::Window::waitForInput(), "Wait while framebuffer is suspended");
             continue;
         }
-        const auto elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+        const auto extent = panda::expect(demo.window.getFramebufferExtent(), "Read framebuffer size");
+        const auto elapsed = stopwatch.elapsedSeconds();
         animateGroup(demo.scene, demo.animatedObjects.group, elapsed);
         animateWave(demo.scene, demo.animatedObjects.objects, elapsed);
         const auto aspect = static_cast<float>(extent.x) / static_cast<float>(extent.y);

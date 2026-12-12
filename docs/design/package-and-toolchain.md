@@ -220,11 +220,10 @@ derived world transforms.
 The [`application`](../../examples/application/README.md) example imports and
 persists a model using the same importer and scene file I/O libraries.
 
-When `PANDA_BUILD_CUDA=ON`, the same example switch also builds
-[`cuda_connection`](../../examples/cuda_connection/README.md). It links
-`Panda::Cuda` and an application-owned CUDA20 kernel; it is a runnable example,
-not a CTest case. With CUDA off, no CUDA toolkit or compiler is discovered for
-examples.
+When `PANDA_BUILD_CUDA=ON`, the compute example also includes its CUDA backend
+and application-owned CUDA20 kernel. It links `Panda::Cuda` and is a runnable
+example, not a CTest case. With CUDA off, no CUDA toolkit or compiler is
+discovered for examples.
 
 The optional Tools component provides the GLFW window wrapper and stateless camera
 construction helpers. Core has no dependency on Tools or a display. GLFW is discovered
@@ -396,10 +395,10 @@ The implemented `panda::cuda::queryAvailability()` reports `Available`,
 `NoDriver` or `NoDevice`; other Runtime initialization failures return an error
 with the native code. It may initialize and block. This query does not select a
 device, create a session, or establish Vulkan/CUDA interop. The
-[`cuda_connection` example](../../examples/cuda_connection/README.md) owns its
-kernel and plain-data C++20 boundary. Its CUDA target defaults to CMake's
-`native` architecture detection. Set `CMAKE_CUDA_ARCHITECTURES` (or `CUDAARCHS`)
-explicitly to build without detecting a GPU; CI uses architecture 89.
+[`compute` example](../../examples/compute/README.md) owns its CUDA kernel and
+plain-data C++20 boundary. Local fast and quality presets request `native`; direct
+CMake configurations use NVCC's compiler-selected default unless
+`CMAKE_CUDA_ARCHITECTURES` or `CUDAARCHS` overrides it. CI uses architecture 89.
 
 No owning STL containers, `std::function`, engine object graph, or exceptions cross
 the native adapter boundary. This is a source-level boundary using a compatible host

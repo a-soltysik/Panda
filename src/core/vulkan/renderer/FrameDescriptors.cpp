@@ -378,6 +378,8 @@ auto shaderStageFlag(ShaderStage stage) -> vk::ShaderStageFlags
         return vk::ShaderStageFlagBits::eVertex;
     case ShaderStage::Fragment:
         return vk::ShaderStageFlagBits::eFragment;
+    case ShaderStage::Compute:
+        return vk::ShaderStageFlagBits::eCompute;
     }
     return {};
 }

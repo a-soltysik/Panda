@@ -65,16 +65,28 @@ auto isApplicationDescriptor(const ShaderProgramDescriptor& descriptor) -> bool
            descriptor.kind == ShaderDescriptorKind::CombinedImageSampler;
 }
 
+auto nativeStage(ShaderStage stage) -> vk::ShaderStageFlagBits
+{
+    switch (stage)
+    {
+    case ShaderStage::Vertex:
+        return vk::ShaderStageFlagBits::eVertex;
+    case ShaderStage::Fragment:
+        return vk::ShaderStageFlagBits::eFragment;
+    case ShaderStage::Compute:
+        return vk::ShaderStageFlagBits::eCompute;
+    }
+    std::unreachable();
+}
+
 auto nativeBinding(const ShaderProgramDescriptor& descriptor) -> vk::DescriptorSetLayoutBinding
 {
-    const auto stages =
-        std::accumulate(descriptor.stageLayouts.begin(),
-                        descriptor.stageLayouts.end(),
-                        vk::ShaderStageFlags {},
-                        [](auto flags, const auto& stage) {
-                            return flags | (stage.stage == ShaderStage::Vertex ? vk::ShaderStageFlagBits::eVertex
-                                                                               : vk::ShaderStageFlagBits::eFragment);
-                        });
+    const auto stages = std::accumulate(descriptor.stageLayouts.begin(),
+                                        descriptor.stageLayouts.end(),
+                                        vk::ShaderStageFlags {},
+                                        [](auto flags, const auto& stage) {
+                                            return flags | nativeStage(stage.stage);
+                                        });
     const auto type = [&] {
         switch (descriptor.kind)
         {

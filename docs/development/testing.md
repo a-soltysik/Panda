@@ -12,8 +12,8 @@ Tools suites follow their selected targets. Standard full-test, fast and quality
 presets explicitly enable Tools and Scene. CUDA remains selected
 explicitly with `PANDA_BUILD_CUDA` so ordinary CPU test configurations need no
 toolkit. Core owns both mesh upload and shape generation. Internal Base tests can
-run with `PANDA_BUILD_ENGINE=OFF`. The CUDA connection is a runnable example, not a CTest case. With CUDA
-selected, unit cases run the real adapter and interop code against a controlled
+run with `PANDA_BUILD_ENGINE=OFF`. The compute demo is a runnable example, not a
+CTest case. With CUDA selected, unit cases run the real adapter and interop code against a controlled
 CUDA Runtime mock. An integration case calls the real Runtime through the public
 facade and can run without a usable device. Select execution through CTest
 labels; building system tests does not require running them.
