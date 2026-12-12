@@ -12,6 +12,7 @@ pick one by feature.
 | [Custom shader shadows](custom_shader_shadows/README.md) | Custom camera and shadow shader stages                                        |
 | [Offscreen rendering](offscreen_rendering/README.md)     | Render a view to an image and read pixels on the CPU                          |
 | [Selectable compute backend](compute/README.md)          | Shared application flow with Vulkan or optional CUDA updates before rendering |
+| [CPU physics prototype](physics/README.md)                | Fixed-step sphere contacts, kinematic motion and optional Scene binding        |
 | [Buffer allocation](buffer_allocation/README.md)         | Buffer usage, allocation and upload                                           |
 | [Error handling](error_handling/README.md)               | Panda result handling and diagnostics                                         |
 | [GPU particles](gpu_particles/README.md)                 | A larger GPU-driven rendering example                                         |
@@ -19,3 +20,6 @@ pick one by feature.
 The [compute example](compute/README.md) selects Vulkan or optional CUDA at runtime.
 Both implementations upload CPU particle state, update the same storage buffer, and
 render it live in a window. A system test covers CPU image readback.
+
+The [physics example](physics/README.md) uses the CPU-only `Panda::Physics` target
+and binds selected bodies to a render `Scene` through `Panda::PhysicsScene`.

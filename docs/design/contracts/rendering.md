@@ -570,9 +570,11 @@ color and intensity 3; spot 1024; point faces 512. Invalid requests, unsupported
 image dimensions or device array-layer limits return a clear error before
 publishing settings. No silent resolution reduction or shadow-light dropping. A
 one-pixel sampler footprint stays inside a guarded tile; clamps prevent PCF
-leakage across neighbors. Use 3x3 PCF; initial depth bias 0.0005 and normal
-offset 0.002 m are configurable starting values that require visual tuning, not
-verified quality claims. Each built-in light has optional `ShadowSettings`;
+leakage across neighbors. Use 3x3 PCF; depth bias defaults to 0.0005 and receiver
+normal offset defaults to 0.02 m. The directional default removes visible
+self-shadow bands on the dense sphere pool while retaining ground contact shadows;
+spot and point shadow quality still needs visual checks at representative ranges.
+Each built-in light has optional `ShadowSettings`;
 absence disables its shadows, while an unset resolution selects the type's
 default above. Directional lights also expose `shadowCoverageMeters`; spot and
 point projection use their existing outer cone and range. Compare quality by
