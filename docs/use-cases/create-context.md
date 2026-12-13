@@ -23,6 +23,16 @@ service getter is a fatal contract error; applications check `EngineFeatures` fi
 
 ## Preconditions
 
+Both creation functions require a Vulkan 1.3 loader and a device with the
+graphics/compute queues and core features described by the
+[UC Select a compatible Vulkan device](select-vulkan-device.md). The headless
+path needs no display or `WindowSurface`. Window-enabled creation additionally
+needs a live `WindowSurface` that supplies the required instance extensions; its
+device must support the requested presentation mode and windowed-rendering
+features in the [resource contract](../design/contracts/resources.md#frame-and-window-state).
+The provider may be application-defined; the GLFW wrapper is an optional
+`Panda::Window` target described in the [package specification](../design/package-and-toolchain.md).
+
 For `Engine::createWithSurface`, provide a live `WindowSurface` whose required
 instance extensions include `VK_KHR_surface` and the platform surface extension.
 Calls to the surface provider follow its thread requirements and happen outside
@@ -37,10 +47,11 @@ its callbacks.
    checks the validation layer when requested, resolves required instance
    extensions, and creates the instance. Window-enabled creation also creates a
    native `VkSurfaceKHR`; requested validation creates a debug messenger.
-3. **Select a device.** Panda selects a compatible physical device that supports
-   the requested window presentation mode, when a surface is present, and its
-   private graphics/compute and optional present queue families. It copies device
-   identity and driver diagnostics into `DeviceInfo`.
+3. **Select a device.** Panda runs the [UC Select a compatible Vulkan
+   device](select-vulkan-device.md) subflow to choose a physical device for the
+   Engine's graphics/compute work and, when windowed, the requested presentation
+   mode. The selection returns private queue-family indices and device
+   diagnostics for the remaining setup.
 4. **Resolve external-buffer support.** When requested, Panda checks platform
    external-memory support and optional timeline-semaphore export. Required
    memory support fails creation when unavailable; optional support leaves the
@@ -143,7 +154,8 @@ On failure, the caller receives an `Error` and no partially usable Engine.
 ## Related information
 
 - [Create and release a native window](create-window.md) explains the `WindowSurface` lifetime.
-- [Select a compatible Vulkan device](select-vulkan-device.md) explains capability and private queue-family selection.
+- The [package specification](../design/package-and-toolchain.md) describes the
+  optional `Panda::Window` target and application-provided `WindowSurface` boundary.
 - [Create and import an external buffer](create-external-buffer.md) explains optional export facilities.
 - [Collect paired CPU and GPU frame timings](collect-frame-timings.md) explains performance sampling.
 - [Rendering contract](../design/contracts/rendering.md#rendering-path) defines presentation modes and their pacing

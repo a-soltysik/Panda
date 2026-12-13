@@ -2,13 +2,12 @@
 
 ## Goal and boundary
 
-An application initializes a newly created `Texture` by copying a full image or
-one or more rectangles into it through an `UploadBatch`. The flow starts with a
-live `Engine` and a texture created by that Engine; it ends when the queue
-accepts the copies, the unsubmitted batch is cancelled, or an operation returns
-an error. Queue acceptance returns a `CompletionPoint`. The flow covers uploads
-to Panda's single-mip, single-layer 2D textures, not texture creation or later
-editing.
+An application initializes a newly created `Texture` through an `UploadBatch`.
+The flow starts with a live `Engine` and a texture created by that Engine; it
+ends when the queue accepts the copies, the unsubmitted batch is cancelled, or
+an operation returns an error. Queue acceptance returns a `CompletionPoint`.
+The flow covers 2D regions, supplied or generated mip chains, and cubemap faces;
+it does not cover texture creation or later editing.
 
 **Panda** validates the image-copy description, reserves the texture for one
 batch, snapshots source bytes, records the required image layouts and retains
@@ -30,17 +29,20 @@ ownership are described in [UC Upload bytes into a buffer](upload-buffer.md).
    The batch borrows the Engine and owns no GPU work until submission; batch
    creation and the shared submission queue are covered by
    [UC Upload bytes into a buffer](upload-buffer.md).
-2. **Validate and reserve the texture.** For a full upload, the application calls
-   `UploadBatch::write(texture, bytes, rowPitchBytes)`; for a partial upload, it
-   supplies a `TextureUploadRegion`. `UploadManager` checks the Engine, usage,
-   format, region and source layout. The first valid write reserves the texture
-   for this batch before staging begins. Further regions for that texture may be
-   added to the same batch.
-3. **Stage each region.** Snapshot bytes and append the region only after staging
-   succeeds; writes remain in call order.
+2. **Validate and reserve the texture.** The full-image overload writes a 2D
+   base level. The region overload selects a texel rectangle, mip level and
+   image layer; cubemap layers identify faces. `UploadManager` checks the Engine,
+   usage, format, subresource, region and source layout. The first valid write
+   reserves the texture for this batch before staging begins. Further valid
+   subresources or 2D single-level regions can be added to the same batch.
+3. **Stage each write.** For `SingleLevel`, `Supplied` and `Generate`, Panda
+   snapshots source bytes and appends the write only after staging succeeds.
+   `Generate` builds the 2D mip chain from its full base image. For
+   `GenerateSpecularEnvironment`, Panda retains each full face until all six are
+   present, then generates and stages the filtered chain as one addition.
 4. **Record and submit the copies.** `UploadManager` builds one `UploadCommand`.
-   It transitions each image from `UNDEFINED` to `TRANSFER_DST_OPTIMAL` before
-   its first region copy, records the copies, and transitions it to
+   It transitions copied mip/layer subresources from `UNDEFINED` to
+   `TRANSFER_DST_OPTIMAL` before their copies, then transitions them to
    `SHADER_READ_ONLY_OPTIMAL` after the batch's copies. `SubmissionQueue` submits
    the command using the shared Engine timeline; only an accepted queue submit
    commits the texture reservation and returns a `CompletionPoint`. See the
@@ -63,16 +65,21 @@ sequenceDiagram
     S->>U: Create batch from the existing upload service
     U-->>S: Batch implementation borrowing Engine
     S-->>A: Batch borrowing Engine
-    loop Full image or one region per write
+    loop Full mip/layer, cubemap face or 2D single-level region
         A->>B: Step 2 - write(texture, bytes, layout)
-        B->>U: Validate texture, usage, format and source layout
+        B->>U: Validate texture, usage, subresource, region and source layout
         U-->>B: Validated region and copy layout
         opt First write for this texture in the batch
             B->>T: Reserve texture for batch
             T-->>B: Reservation acquired
         end
-        Note over B,U: Step 3 - UC Snapshot caller bytes into batch-owned staging
-        B->>B: Append region in call order
+        alt GenerateSpecularEnvironment
+            B->>B: Step 3 - retain face until all six are present
+            B->>B: Generate and stage the full GGX mip chain
+        else SingleLevel, Supplied or Generate
+            Note over B,U: Step 3 - UC Snapshot caller bytes into batch-owned staging
+            B->>B: Append prepared subresources in call order
+        end
         B-->>A: Write accepted
     end
     A->>B: Step 4 - submit()
@@ -92,20 +99,31 @@ sequenceDiagram
 
 ## Notes
 
-**Full-image and region layouts.** The full-image overload uses the texture's
-entire extent at offset zero. `TextureUploadRegion::offset` is a signed
+**Regions and subresources.** `TextureUploadRegion::offset` is a signed
 `glm::ivec2`; `extent` is a `glm::uvec2`. Both are in texels, with x horizontal
-and y vertical. Negative offsets and empty extents are rejected. `rowPitchBytes`
-is the byte stride between source block rows; zero means
-tightly packed rows. A nonzero pitch must fit the copied row and be a multiple
-of the format's texel-block byte size, and the source span must contain all
-copied rows.
+and y vertical. `mipLevel` selects the mip, and `arrayLayer` selects the image
+layer. Cubemap faces use Vulkan layer order: +X, -X, +Y, -Y, +Z, -Z. The
+full-image overload writes the full base level of a 2D texture. Only a 2D
+`SingleLevel` texture accepts partial rectangles; mipmapped levels and cubemap
+faces must each be supplied in one full-level write. Empty, negative or
+out-of-bounds regions are rejected. `rowPitchBytes` is the byte stride between
+source pixel rows; zero means tightly packed. A nonzero pitch must fit the copied
+row and be a multiple of the pixel size, and the source span must contain every
+copied row.
+
+**Mip policies and cubemaps.** `SingleLevel` uploads mip 0; a cubemap needs one
+full write for each face. `Supplied` requires every mip of every image layer in
+the batch. `Generate` accepts one full base image for a 2D RGBA8/BGRA8 UNORM or
+sRGB texture and creates its 2D mip chain. `GenerateSpecularEnvironment` accepts
+six full mip-0 faces of a square `Rgba16Float` cubemap and generates its GGX
+roughness chain. A submitted supplied chain or cubemap cannot omit a required
+level or face.
 
 **Supported images.** Uploads require both transfer-destination and sampled
-usage. The public formats are `Rgba8Unorm`, `Rgba8Srgb`, `Bgra8Unorm` and
-`Bgra8Srgb`. Other formats, including BC1 and depth/stencil formats, are not
-accepted by the public texture API. The format's optimal-tiling transfer and
-sampled support is checked when the texture is created.
+usage. The public formats are `Rgba8Unorm`, `Rgba8Srgb`, `Bgra8Unorm`,
+`Bgra8Srgb` and `Rgba16Float`; cubemaps require `Rgba16Float`. The format's
+optimal-tiling transfer and sampled support is checked when the texture is
+created.
 
 **Reservation and immutability.** One unsubmitted batch reserves a texture and
 may add multiple regions. Destroying that batch before submission releases the
@@ -114,13 +132,13 @@ cannot be written again; publish a replacement texture to edit sampled contents.
 If a later region's staging fails, earlier accepted regions and their reservation
 remain in the batch.
 
-**Layout and contents.** The image is new and begins in `UNDEFINED`. The first
-region transitions the whole texture to transfer-destination layout; after all
-batch copies, Panda makes transfer writes visible and transitions the image to
-shader-read layout. Texels outside the uploaded regions remain undefined. A
-successful submit means the queue accepted these commands, not that the GPU has
-finished them. Engine retains the command, staging pages and destination until
-completion; see [UC Reclaim completed upload packets](reclaim-completed-uploads.md) and
+**Layout and contents.** The image is new and begins in `UNDEFINED`. Panda
+transitions copied subresources to transfer-destination layout around their
+copies, then makes transfer writes visible to shader reads. Texels outside an
+uploaded 2D single-level region remain undefined. A successful submit means the
+queue accepted these commands, not that the GPU has finished them. Engine
+retains the command, staging pages and destination until completion; see
+[UC Reclaim completed upload packets](reclaim-completed-uploads.md) and
 [UC Observe or wait for submitted GPU work](observe-completion.md).
 
 ## Variants and errors
@@ -128,11 +146,12 @@ completion; see [UC Reclaim completed upload packets](reclaim-completed-uploads.
 |                    | Point and condition                                                                                                                                         | Response                                                                                                                    | Resulting state and next action                                                                                                                                                       |
 |--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Variant&nbsp;1** | Before Step 4: the application destroys the unsubmitted batch                                                                                               | Cancel its queued writes and release staging pages and texture reservations without submitting GPU work                     | The texture can be reserved by a later batch; see [UC Snapshot caller bytes into batch-owned staging](snapshot-upload-staging.md) for page ownership                                  |
-| **Error&nbsp;1**   | Step 2: the texture is empty or foreign, usage lacks transfer-destination or sampled, the format is unsupported, or the region/pitch/source size is invalid | Return `InvalidArgument` or `Unsupported` before reserving the texture or staging this region                               | Earlier batch operations remain; correct the request and retry                                                                                                                        |
-| **Error&nbsp;2**   | Step 2: another batch already reserved the texture, or a prior submission marked it uploaded                                                                | Reject the write                                                                                                            | No region is appended; cancel the earlier unsubmitted batch before trying another, or create a replacement texture after upload                                                       |
+| **Error&nbsp;1**   | Step 2: the texture is empty or foreign, usage lacks transfer-destination or sampled, the format is unsupported, or the subresource/region/pitch/source size is invalid | Return `InvalidArgument` or `Unsupported` before reserving the texture or staging this write | Earlier batch operations remain; correct the request and retry |
+| **Error&nbsp;2**   | Step 2: another batch reserved the texture, it was already uploaded, or a mipmapped/cubemap write repeats a mip/layer | Reject the write | No write is appended; choose an unwritten mip/layer, use another 2D single-level region, cancel the other batch, or create a replacement after upload |
 | **Error&nbsp;3**   | Step 3: collection, staging allocation, mapped copy or cache flush fails                                                                                    | Return the error and do not append this region; see [first-region staging cleanup](#error-3---first-region-staging-failure) | If this was the first region, release its reservation; if earlier regions were accepted, keep their reservation and writes                                                            |
 | **Error&nbsp;4**   | Step 4: packet preparation or queue submission fails                                                                                                        | Return the error without a completion point; the batch retains its queued regions and reservation for a permitted retry     | Recoverable failures can be retried with the same batch; device loss does not promise recovery. See [UC Commit work to the Engine submission timeline](commit-context-submission.md) |
 | **Error&nbsp;5**   | Step 4: the batch contains no accepted writes                                                                                                               | Return `InvalidArgument`                                                                                                    | The batch remains valid; add a valid write or destroy it                                                                                                                              |
+| **Error&nbsp;6**   | Step 4: a supplied chain or cubemap is missing a required mip level or face                                                                                | Return `InvalidArgument` without submitting                                                                                | Accepted writes remain in the batch; add each missing full level/face and retry, or destroy the batch                                                                                |
 
 ### Error 3 - First-region staging failure
 
@@ -166,7 +185,8 @@ not itself retain the Engine or texture.
 **Cancelled or failed before submission.** No completion point is issued. An
 unsubmitted batch can be destroyed to release its staging pages and reservations;
 a failed submission keeps the batch available for a retry permitted by the
-returned error.
+returned error. An incomplete supplied chain or cubemap can accept its missing
+full-level writes before submission is retried.
 
 ## Related information
 
@@ -181,6 +201,8 @@ returned error.
   submitted packets retain and release texture and staging owners.
 - [UC Observe or wait for submitted GPU work](observe-completion.md) explains the
   returned completion token.
+- The [rendering contract](../design/contracts/rendering.md#built-in-materials)
+  defines supported texture mip policies and environment-map requirements.
 - [Allocation, uploads and resource lifetimes](../development/tasks/resource-lifetimes.md)
   records the accepted implementation scope and evidence.
 - [`vkCmdCopyBufferToImage`](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdCopyBufferToImage.html)
