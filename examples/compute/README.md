@@ -14,6 +14,10 @@ CUDA passes it to the kernel. CMake includes CUDA code only when `Panda::Cuda` i
 available. The compute system test separately verifies shader visibility and CPU
 image readback.
 
+The fast-preset commands below enable `Panda::Cuda` and compile its CUDA20 kernel,
+so they require a compatible CUDA Toolkit and NVCC. Use the development preset for
+a Vulkan-only build; it leaves CUDA disabled.
+
 ## Windows
 
 ```powershell

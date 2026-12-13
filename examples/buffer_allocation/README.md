@@ -21,7 +21,7 @@ Windows:
 
 ```powershell
 cmake --preset msvc-development
-cmake --build --preset msvc-development --target buffer_allocation
+cmake --build --preset msvc-development --target buffer_allocation --parallel
 .\build-msvc-development\examples\buffer_allocation\buffer_allocation.exe
 ```
 
@@ -29,6 +29,6 @@ Linux:
 
 ```sh
 cmake --preset gcc-development
-cmake --build --preset gcc-development --target buffer_allocation
+cmake --build --preset gcc-development --target buffer_allocation --parallel
 ./build-gcc-development-Linux/examples/buffer_allocation/buffer_allocation
 ```

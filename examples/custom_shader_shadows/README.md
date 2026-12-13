@@ -9,15 +9,15 @@ directory.
 ## Windows
 
 ```powershell
-cmake --preset msvc-fast
-cmake --build --preset msvc-fast --target custom_shader_shadows --parallel
-.\build-msvc-fast\examples\custom_shader_shadows\custom_shader_shadows.exe
+cmake --preset msvc-development
+cmake --build --preset msvc-development --target custom_shader_shadows --parallel
+.\build-msvc-development\examples\custom_shader_shadows\custom_shader_shadows.exe
 ```
 
 ## Linux
 
 ```sh
-cmake --preset gcc-fast
-cmake --build --preset gcc-fast --target custom_shader_shadows --parallel
-./build-gcc-fast-Linux/examples/custom_shader_shadows/custom_shader_shadows
+cmake --preset gcc-development
+cmake --build --preset gcc-development --target custom_shader_shadows --parallel
+./build-gcc-development-Linux/examples/custom_shader_shadows/custom_shader_shadows
 ```

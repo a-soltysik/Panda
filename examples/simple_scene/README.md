@@ -44,14 +44,14 @@ Windows (MSVC):
 
 ```powershell
 cmake --preset msvc-development
-cmake --build --preset msvc-development --target simple_scene
-./build-msvc-development/examples/simple_scene/simple_scene.exe
+cmake --build --preset msvc-development --target simple_scene --parallel
+.\build-msvc-development\examples\simple_scene\simple_scene.exe
 ```
 
 Linux (GCC):
 
 ```sh
 cmake --preset gcc-development
-cmake --build --preset gcc-development --target simple_scene
+cmake --build --preset gcc-development --target simple_scene --parallel
 ./build-gcc-development-Linux/examples/simple_scene/simple_scene
 ```

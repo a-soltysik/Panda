@@ -29,7 +29,7 @@ Windows (MSVC):
 ```powershell
 cmake --preset msvc-development
 cmake --build --preset msvc-development --target physics_demo --parallel
-./build-msvc-development/examples/physics/physics_demo.exe
+.\build-msvc-development\examples\physics\physics_demo.exe
 ```
 
 Linux (GCC):

@@ -52,14 +52,14 @@ Windows:
 
 ```powershell
 cmake --preset msvc-development
-cmake --build --preset msvc-development --target scene_demo
-./build-msvc-development/examples/scene_demo/scene_demo.exe
+cmake --build --preset msvc-development --target scene_demo --parallel
+.\build-msvc-development\examples\scene_demo\scene_demo.exe
 ```
 
 Linux:
 
 ```sh
 cmake --preset gcc-development
-cmake --build --preset gcc-development --target scene_demo
+cmake --build --preset gcc-development --target scene_demo --parallel
 ./build-gcc-development-Linux/examples/scene_demo/scene_demo
 ```

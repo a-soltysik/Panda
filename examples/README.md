@@ -1,7 +1,11 @@
 # Examples
 
 Each example is a small, runnable demonstration. Start with the first two, then
-pick one by feature.
+pick one by feature. Configure and build from the repository root with the
+Windows `msvc-development` or Linux `gcc-development` preset; each example page
+names its target. These presets build examples with CUDA disabled. The compute
+example uses the fast preset to include its optional CUDA backend; its page lists
+the required CUDA tools.
 
 | Example                                                  | What it shows                                                                 |
 |----------------------------------------------------------|-------------------------------------------------------------------------------|

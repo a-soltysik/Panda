@@ -1,39 +1,43 @@
 # Package and toolchain contract
 
-Accepted package specification. Toolchains are candidates until the required probes
-pass; [the plan](../development/PLAN.md) records implementation progress.
+Panda is a source package with static CMake libraries. Its public headers and
+target-selection rules are listed here. The package does not provide an install or
+export workflow, a binary SDK or a stable binary ABI.
 
 ## Source package first
 
-Start with CPM and ordinary `add_subdirectory` consumption of static libraries.
-Defer a prebuilt SDK, stable binary ABI, engine DLL/plugin distribution, and an
-install/export package. Source consumption satisfies the initial integration goal
-without adding a second distribution workflow. Static Panda libraries do not imply
-static linking of every OS/driver/dependency library.
+Panda can be added with ordinary `add_subdirectory` or CPM. Static Panda libraries
+do not imply static linking of every OS, driver or dependency library.
 
-| Target                 | Public entry point                                         | Build selection                         |
-|------------------------|------------------------------------------------------------|-----------------------------------------|
-| `Panda::Panda`         | `panda/Panda.hpp`, `panda/Stopwatch.hpp`, engine, geometry and math headers | `PANDA_BUILD_ENGINE` |
-| `Panda::Scene`         | `panda/scene/Scene.hpp`                                    | `PANDA_BUILD_SCENE`                     |
-| `Panda::Import`        | `panda/import/Importer.hpp`                                | `PANDA_BUILD_IMPORT`, requires Scene    |
-| `Panda::SceneFileIO`   | `panda/scene/SceneFile.hpp`                                | `PANDA_BUILD_SCENE_FILE_IO`, requires Import |
-| `Panda::Tools`         | `panda/tools/camera/Navigation.hpp`, `panda/tools/debug/Draw.hpp` | `PANDA_BUILD_TOOLS`                     |
-| `Panda::Window`        | `panda/tools/gui/Window.hpp`                               | `PANDA_BUILD_WINDOW`                    |
-| `Panda::Cuda`          | `panda/cuda/Cuda.hpp`                                      | `PANDA_BUILD_CUDA`                      |
-| `Panda::All`           | Configured production targets; no umbrella header          | Always available as an interface target |
+| Target                | Public headers                                                                                    | Selection and conditions                                                                  |
+|-----------------------|---------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| `Panda::Panda`        | `panda/Panda.hpp`, `panda/Stopwatch.hpp`, engine, geometry and math headers                       | `PANDA_BUILD_ENGINE=ON` (default); requires Vulkan 1.3 development files and shader tools |
+| `Panda::Scene`        | `panda/scene/Scene.hpp` and related scene headers                                                 | `PANDA_BUILD_SCENE=ON`; requires `PANDA_BUILD_ENGINE=ON`                                  |
+| `Panda::Import`       | `panda/import/Importer.hpp`                                                                       | `PANDA_BUILD_IMPORT=ON`; requires Scene                                                   |
+| `Panda::SceneFileIO`  | `panda/scene/SceneFile.hpp`                                                                       | `PANDA_BUILD_SCENE_FILE_IO=ON`; requires Import and Scene                                 |
+| `Panda::Tools`        | `panda/tools/camera/Navigation.hpp`, `panda/tools/debug/Draw.hpp`, `panda/tools/image/Writer.hpp` | `PANDA_BUILD_TOOLS=ON`; platform-neutral, requires Engine                                 |
+| `Panda::Window`       | `panda/tools/gui/Window.hpp`                                                                      | `PANDA_BUILD_WINDOW=ON`; requires Engine and GLFW                                         |
+| `Panda::Cuda`         | `panda/cuda/Cuda.hpp`, `CudaSession.hpp`, `SharedCudaBuffer.hpp`                                  | `PANDA_BUILD_CUDA=ON`; requires Engine and the CUDA Toolkit                               |
+| `Panda::Physics`      | `panda/physics/PhysicsWorld.hpp`, `FixedStepAccumulator.hpp`                                      | `PANDA_BUILD_PHYSICS=ON`; CPU-only and configures without Engine, Vulkan or CUDA          |
+| `Panda::PhysicsScene` | `panda/physics/SceneBinding.hpp`                                                                  | Available when Physics and Scene are enabled; there is no separate selection option       |
+| `Panda::All`          | No umbrella header; CMake interface target                                                        | Available in a normal source build; links only production targets already enabled         |
 
-Core, Tools, the CUDA availability facade and the first CPU identity/transform
-slice of Scene are implemented. Scene starts
-empty and provides runtime handles, scene-lifetime object IDs, names, TRS hierarchy,
+Module headers live under `include/<module>/panda` and are exposed by their
+corresponding target. Internal Base support has no public target. Geometry and math
+are part of Core; there is no separate Geometry target or build switch.
+
+Scene provides runtime handles, scene-lifetime object IDs, names, TRS hierarchy,
 cached world matrices, perspective and orthographic cameras, directional lights,
-and render-view snapshots. Optional Import and SceneFileIO provide model import
-and portable scene files. Physics remains planned.
-The C++ scene API lives in `panda::scene`, including `Scene`, `Entity`, `ObjectId`,
-`MeshInstance`, `PerspectiveCamera`, `OrthographicCamera` and `DirectionalLight`.
+and render-view snapshots. The C++ scene API lives in `panda::scene`, including
+`Scene`, `Entity`, `ObjectId`, `MeshInstance`, `PerspectiveCamera`,
+`OrthographicCamera` and `DirectionalLight`.
+Optional Import and SceneFileIO provide model import and portable scene files.
+Physics provides the CPU simulation module; `Panda::PhysicsScene` binds it to
+Scene when both targets are enabled.
 Shared renderer resources and math remain in `panda`; `Panda::Scene` is the CMake
 target name.
-Engine defaults to ON to retain the full source build. Core owns the mesh data,
-CPU math, primitive generators and the monotonic `panda::Stopwatch`; there is no separate Geometry target or build
+Engine defaults to ON. Core owns mesh data, CPU math, primitive generators and
+the monotonic `panda::Stopwatch`; there is no separate Geometry target or build
 switch. The internal Base library provides common errors and diagnostics through
 Core; consumers do not select or link Base separately. With `PANDA_BUILD_ENGINE=OFF`,
 the Core APIs and GLM are omitted, along with Vulkan, GLFW, shader tools and CUDA
@@ -42,17 +46,18 @@ usable public target and trigger no discovery of their exclusive dependencies.
 Scene, Tools, Window and CUDA publicly depend on Core. Dear ImGui is a Core
 dependency; `EngineOptions::enableImGui` opts into its context and rendering
 overlay. Window input stays behind the `WindowSurface` hooks, and Core does not
-depend on GLFW. `Panda::Tools` provides scene-independent camera and debug-draw
-utilities. `Panda::Window` is the optional static GLFW window wrapper and remains
-usable without Scene or the ImGui feature.
+depend on GLFW. `Panda::Tools` provides scene-independent camera, debug-draw and
+image-writing utilities; it does not provide the window wrapper. `Panda::Window`
+is the optional static GLFW wrapper and is usable without Scene or Tools. The
+`Panda::WindowGuiBackend` alias is an implementation dependency linked privately
+by `Panda::Window`; consumers link `Panda::Window`.
 
-`Panda::Cuda` is an optional static module with a C++23 availability query and a
-private C++20 Runtime adapter for device matching and importing one Panda-owned
-dedicated external buffer. Cross-API synchronization remains planned.
-`Panda::All` is an interface convenience that links every production target enabled
-by the current configuration. It does not enable modules or discover dependencies.
-Applications can start with `Panda::All` and later link specific targets; their
-transitive requirements already provide the lower-level libraries.
+`Panda::Cuda` provides device matching, external-buffer import and timeline
+handoff. Its engine-facing API uses C++23 while a private C++20 Runtime adapter
+isolates CUDA headers and native types. See the [compute contract](contracts/compute.md)
+for the supported handoff and its device requirements. `Panda::All` does not
+enable modules or discover dependencies; applications can later replace it with
+specific targets whose transitive requirements provide lower-level libraries.
 Production libraries follow module responsibilities, not unit-test boundaries.
 Tests can supply mock object files for individual implementations while linking
 the same module archives as applications;
@@ -71,28 +76,45 @@ headers under `include/core/panda`, with implementations under `src/core` and
 has no Vulkan dependency, while `panda/vulkan/Error.hpp` owns Vulkan error conversion.
 Compiled targets are linked once through the normal target graph; Core and add-ons
 do not embed their objects.
-Introduce examples, engine tests, and
-benchmark directories when their contents exist, not as empty design scaffolding.
 Never include `legacy/` in new targets. `.agents/` is maintenance infrastructure,
 not part of the runtime package.
 
 ## Build configuration
 
-Module selection switches use `PANDA_BUILD_<MODULE>`. Engine defaults to ON to
-preserve the complete source build; implemented add-on switches default to OFF.
-Geometry and math are part of Core and have no separate switches. The remaining
-build defaults are:
+The module options in the target table are the supported selection switches.
+`PANDA_BUILD_ENGINE` defaults to ON; all other module options default to OFF.
+Physics can be selected without Engine. Geometry and math are part of Core and
+have no separate switches. Common package-level options include:
 
-- `PANDA_BUILD_EXAMPLES`, `PANDA_BUILD_TESTS`, `PANDA_BUILD_BENCHMARKS`, `PANDA_BUILD_DOCS`.
-- `PANDA_ENABLE_SHADER_RELOAD`, `PANDA_ENABLE_UNITY`.
+- `PANDA_BUILD_EXAMPLES`, `PANDA_BUILD_TESTS`, `PANDA_BUILD_BENCHMARKS`,
+  `PANDA_BUILD_DOCS` and `PANDA_BUILD_DOC_CHECKS`.
+- `PANDA_ENABLE_SHADER_RELOAD`, `PANDA_ENABLE_STACKTRACE` and `PANDA_ENABLE_UNITY`.
 
-Functional documentation uses the opt-in `PANDA_BUILD_DOC_CHECKS` switch and
-`panda_check_diagrams` target. The `docs-checks` preset instead selects
-`PANDA_DOCS_ONLY` to configure only that tooling, without a C++ compiler or engine
-dependencies. Node.js/npm are required only for these checks; their parser packages
-are pinned and installed in the build directory. See
+Coverage, sanitizers and static-analysis switches are documented in the
+[quality policy](../development/quality.md).
+
+`PANDA_BUILD_EXAMPLES=ON` enables Engine, Tools, Window, Scene, Physics, Import and
+SceneFileIO. It does not enable CUDA or benchmarks. With CUDA left off, the compute
+example contains its Vulkan backend only. `PANDA_BUILD_BENCHMARKS=ON` enables
+Window but requires Tools and Engine; it does not enable Tools automatically.
+`PANDA_BUILD_TESTS=ON` adds tests for selected targets without enabling modules.
+Test presets select their own modules explicitly. `PANDA_BUILD_CUDA` remains
+explicit, so a CPU-only configuration does not discover the CUDA Toolkit.
+
+`PANDA_BUILD_DOC_CHECKS` adds the functional-documentation syntax target.
+The `docs-checks` preset sets `PANDA_DOCS_ONLY` to configure that tooling without
+a C++ compiler or engine dependencies. Node.js/npm are required only for these
+checks; their parser packages are pinned and installed in the build directory. See
 [functional documentation](../development/functional-documentation.md#maintenance-and-review)
-for local commands and check scope. `PANDA_BUILD_DOCS` remains the Doxygen API target.
+for local commands and check scope.
+
+`PANDA_BUILD_DOCS=ON` adds the `panda_docs` Doxygen target. It documents the public
+header sets from enabled targets listed in `docs/api/CMakeLists.txt`; the
+`gcc-docs` preset builds Base, Core and Scene headers. HTML is written to
+`<build-dir>/docs/api/generated/html/`. The Quality workflow uploads that directory
+as the [`panda-api-docs` artifact](../../.github/workflows/quality.yml). Generated
+HTML is build output and does not belong in the source tree. API documentation and
+functional-documentation checks are separate targets.
 
 Warnings-as-errors, clang-tidy, cppcheck and clang-format checks are independently
 selectable. They default to ON for top-level Panda development and OFF when Panda
@@ -102,21 +124,57 @@ is included by an application. The quality build enables all four.
 presets enable this mode; local quality presets retain integrated analysis. An example
 requested with a disabled required module fails configuration clearly.
 
-`PANDA_BUILD_TESTS=ON` builds tests for the selected targets and does not enable
-Tools or the engine. Full test, fast and quality presets select their intended
-modules explicitly. `PANDA_BUILD_CUDA` stays explicit so CPU test configurations
-need no toolkit discovery. `PANDA_BUILD_TOOLS` defaults to OFF. CTest labels select
-execution levels independently of which suites are built. `PANDA_BUILD_BENCHMARKS`
-requires Tools for its window.
+CTest labels select execution levels independently of which suites are built. The
+[test guide](../development/testing.md) owns test commands and preset definitions;
+the [benchmark guide](../development/benchmarking.md) owns benchmark use.
 
-An external CMake application adds Panda through CPM or `add_subdirectory`
-and links Core for rendering, CPU math and shape generators. The
-[direct rendering example](../../examples/simple_scene/README.md) shows the
-public rendering calls without CUDA or Scene.
+For `add_subdirectory`, place a Panda source checkout next to the consumer and add
+it before linking the application. Omit `PANDA_BUILD_WINDOW` and `Panda::Window`
+for a Core-only consumer. The window target uses the public `Panda::Window` API;
+GLFW and `Panda::WindowGuiBackend` remain private dependencies.
 
 ```cmake
-target_link_libraries(my_application PRIVATE Panda::Panda)
+set(PANDA_BUILD_ENGINE ON)
+set(PANDA_BUILD_TOOLS OFF)
+set(PANDA_BUILD_WINDOW ON)
+set(PANDA_BUILD_CUDA OFF)
+set(PANDA_BUILD_SCENE OFF)
+set(PANDA_BUILD_PHYSICS OFF)
+set(PANDA_BUILD_IMPORT OFF)
+set(PANDA_BUILD_SCENE_FILE_IO OFF)
+
+add_subdirectory("../Panda" panda)
+add_executable(my_application main.cpp)
+target_link_libraries(my_application PRIVATE Panda::Panda Panda::Window)
 ```
+
+With CPM.cmake already included, the same source package can be added at an
+immutable revision. This example uses a full commit ID for repeatable checkout;
+review a different full commit ID before updating it.
+
+```cmake
+CPMAddPackage(
+        NAME Panda
+        GITHUB_REPOSITORY a-soltysik/Panda
+        GIT_TAG b1aad6fcdf85c5d64c621a5f0760e933fcdff17e
+        OPTIONS
+        "PANDA_BUILD_ENGINE ON"
+        "PANDA_BUILD_TOOLS OFF"
+        "PANDA_BUILD_WINDOW ON"
+        "PANDA_BUILD_CUDA OFF"
+        "PANDA_BUILD_SCENE OFF"
+        "PANDA_BUILD_PHYSICS OFF"
+        "PANDA_BUILD_IMPORT OFF"
+        "PANDA_BUILD_SCENE_FILE_IO OFF"
+)
+add_executable(my_application main.cpp)
+target_link_libraries(my_application PRIVATE Panda::Panda Panda::Window)
+```
+
+The [direct rendering example](../../examples/simple_scene/README.md) shows the
+public rendering calls without CUDA or Scene. For wider application integration,
+the [application example](../../examples/application/README.md) demonstrates
+Scene, Import and SceneFileIO.
 
 `Panda::Panda` supplies the engine, mesh contract, transforms, projections and
 shape generators. Common error and diagnostic support arrives through the internal
@@ -196,14 +254,12 @@ the build directory when replacing its recorded toolchain/SDK installation.
 ### Examples
 
 [`buffer_allocation`](../../examples/buffer_allocation/README.md) demonstrates
-headless Engine-owned allocation, Buffer diagnostics and RAII shutdown through the public
-API. It uses Core only and submits no GPU work.
+headless Engine-owned allocation, Buffer diagnostics and RAII shutdown through the
+public API. It uses Core only and submits no GPU work.
 
-`PANDA_BUILD_EXAMPLES` (OFF by default) implicitly enables `Panda::Panda`,
-`Panda::Tools`, `Panda::Scene`, `Panda::Import` and `Panda::SceneFileIO`, so every
-non-CUDA example is built without individually selecting its required components.
-It also adds the headless `buffer_allocation`,
-`error_handling` and `offscreen_rendering` examples. [`simple_scene`](../../examples/simple_scene/README.md)
+`PANDA_BUILD_EXAMPLES` (OFF by default) enables Engine, Tools, Window, Scene,
+Physics, Import and SceneFileIO so the in-tree examples can build together. It does
+not enable CUDA or benchmarks. [`simple_scene`](../../examples/simple_scene/README.md)
 creates a local Window without an OpenGL context, then a Vulkan Engine borrowing
 that window. It creates and uploads standard cube geometry, then passes camera and
 draw data to the renderer each frame. The renderer uses Core only; no scene or ECS
@@ -222,12 +278,13 @@ persists a model using the same importer and scene file I/O libraries.
 
 When `PANDA_BUILD_CUDA=ON`, the compute example also includes its CUDA backend
 and application-owned CUDA20 kernel. It links `Panda::Cuda` and is a runnable
-example, not a CTest case. With CUDA off, no CUDA toolkit or compiler is
-discovered for examples.
+example, not a CTest case. With CUDA off, the Vulkan backend remains available and
+CMake does not discover the CUDA Toolkit or enable the CUDA language.
 
-The optional Tools component provides the GLFW window wrapper and stateless camera
-construction helpers. Core has no dependency on Tools or a display. GLFW is discovered
-only when Tools is enabled. An Engine-off build needs no window-system packages,
+Tools provides platform-neutral camera construction, debug drawing and image
+writing. The separate Window target provides the GLFW wrapper. Core has no
+dependency on either add-on or on a display. GLFW is discovered only when Window
+is enabled. A Core-off build needs no window-system packages,
 Vulkan SDK or shader tools. An engine build requires Vulkan development headers
 and the loader link library.
 It also requires `glslc` and `spirv-val` to compile the built-in Vulkan 1.3 shaders,
@@ -242,9 +299,9 @@ It imposes no common application-lifetime interface.
 
 ### Window wrapper
 
-The implemented `Panda::Tools` target is selected by `PANDA_BUILD_TOOLS` (OFF by
-default). Tests do not enable it implicitly; full test presets select it explicitly.
-Its window API is in
+The optional `Panda::Window` target is selected by `PANDA_BUILD_WINDOW` (OFF by
+default). It is separate from the platform-neutral Tools target. Tests do not enable
+it implicitly; full test presets select it explicitly. Its API is in
 [`panda/tools/gui/Window.hpp`](../../include/tools/panda/tools/gui/Window.hpp).
 `Window::create` returns a move-only owner through `std::expected`; recoverable
 errors own the operation, description and native GLFW status. Size/minimization
@@ -268,18 +325,18 @@ destruction. This wrapper does not create Vulkan surfaces or implement rendering
 
 ### Accepted dependencies
 
-| Role            | Accepted choice         | Exposure                                                                                                          |
-|-----------------|-------------------------|-------------------------------------------------------------------------------------------------------------------|
-| Vulkan binding  | Vulkan-Hpp              | Public values, flags and borrowed `vk` handles; private `vk::raii` owners                                         |
-| Shader metadata | SPIRV-Reflect           | Private shader-load validation                                                                                    |
-| Windowing       | GLFW                    | Private window/input implementation                                                                               |
-| Engine math     | GLM                     | Public value types with a documented layout/configuration contract                                                |
-| Scene parser    | nlohmann/json           | Private to SceneFileIO; see the [scene specification](contracts/scene.md#persistence-import-and-tools) |
-| Image codec     | `stb_image` / `stb_image_write` | Private to Import image decoding and Tools image writing, with a restricted feature set          |
-| Model import    | Assimp                  | Private to `Panda::Import`; default Assimp importers                                                                   |
-| GUI             | Dear ImGui               | Core context and Vulkan overlay; opt-in per Engine, with platform input behind `WindowSurface`                 |
-| Physics         | Panda code              | No external physics engine                                                                                        |
-| GPU allocation  | Panda code              | No VMA; limited allocation design in the resource contract                                                        |
+| Role            | Accepted choice                 | Exposure                                                                                               |
+|-----------------|---------------------------------|--------------------------------------------------------------------------------------------------------|
+| Vulkan binding  | Vulkan-Hpp                      | Public values, flags and borrowed `vk` handles; private `vk::raii` owners                              |
+| Shader metadata | SPIRV-Reflect                   | Private shader-load validation                                                                         |
+| Windowing       | GLFW                            | Private window/input implementation                                                                    |
+| Engine math     | GLM                             | Public value types with a documented layout/configuration contract                                     |
+| Scene parser    | nlohmann/json                   | Private to SceneFileIO; see the [scene specification](contracts/scene.md#persistence-import-and-tools) |
+| Image codec     | `stb_image` / `stb_image_write` | Private to Import image decoding and Tools image writing, with a restricted feature set                |
+| Model import    | Assimp                          | Private to `Panda::Import`; default Assimp importers                                                   |
+| GUI             | Dear ImGui                      | Core context and Vulkan overlay; opt-in per Engine, with platform input behind `WindowSurface`         |
+| Physics         | Panda code                      | No external physics engine                                                                             |
+| GPU allocation  | Panda code                      | No VMA; limited allocation design in the resource contract                                             |
 
 A JSON parser does not imply automatic serialization of C++
 objects. Support libraries do not implement lighting, shadows, AA, or simulation.
@@ -338,7 +395,7 @@ global handedness/depth macros. The accepted
 types and compatible configuration; implementation probes must check those layouts.
 Do not silently accept ABI-changing consumer macros.
 
-The source build pins GLFW `3.4` (when Tools is enabled), GLM `1.0.3`, and
+The source build pins GLFW `3.4` (when Window is enabled), GLM `1.0.3`, and
 GoogleTest/gMock `1.18.0` (when tests are enabled) through CPM. When Tools or
 Import is enabled, it fetches stb commit `9600522de53973336fa033a289858a4354cbb04c`
 (`stb_image` 2.32 and `stb_image_write` 1.18). Import uses `stb_image` for model
@@ -391,58 +448,67 @@ Keep the engine-facing facade and native adapter separate:
   target uses CUDA20 and the same supported host compiler family, through narrow
   application-owned declarations shared with its C++23 code.
 
-The implemented `panda::cuda::queryAvailability()` reports `Available`,
-`NoDriver` or `NoDevice`; other Runtime initialization failures return an error
-with the native code. It may initialize and block. This query does not select a
-device, create a session, or establish Vulkan/CUDA interop. The
+`panda::cuda::queryAvailability()` reports `Available`, `NoDriver` or `NoDevice`;
+other Runtime initialization failures return an error with the native code. It may
+initialize and block. The query only reports runtime availability; `CudaSession`
+matches a CUDA device to the selected Vulkan device, and `SharedCudaBuffer` imports
+and synchronizes an external buffer. The
 [`compute` example](../../examples/compute/README.md) owns its CUDA kernel and
-plain-data C++20 boundary. Local fast and quality presets request `native`; direct
-CMake configurations use NVCC's compiler-selected default unless
-`CMAKE_CUDA_ARCHITECTURES` or `CUDAARCHS` overrides it. CI uses architecture 89.
+plain-data C++20 boundary.
 
 No owning STL containers, `std::function`, engine object graph, or exceptions cross
 the native adapter boundary. This is a source-level boundary using a compatible host
 compiler/runtime, not a universal C ABI or plugin interface.
 
-Use `CUDA::cudart_static` behind the optional adapter, explicit initialization,
-and no direct eager link to `CUDA::cuda_driver`. Do not initialize CUDA from global
-constructors. Avoiding a shared cudart dependency **does not itself prove** startup
-without an NVIDIA driver: the unavailable-driver probe must establish that behavior.
-Do not silently introduce a plugin loader if the simple approach fails.
+The optional module links `CUDA::cudart_static`; do not initialize CUDA from global
+constructors or add a direct eager link to `CUDA::cuda_driver`. Runtime/device
+absence is reported by the optional module and does not disable ordinary Vulkan
+rendering.
 
-CUDA OFF skips toolkit discovery entirely. CUDA ON can use `FindCUDAToolkit` without
-enabling the CUDA language, as documented by
+`PANDA_BUILD_CUDA=ON` uses `FindCUDAToolkit` without enabling the CUDA language,
+as documented by
 [CMake](https://cmake.org/cmake/help/latest/module/FindCUDAToolkit.html).
-Application kernel targets must use compatible toolkit/runtime linkage. Panda cannot
-guarantee startup for arbitrary additional CUDA-dependent libraries linked by an app.
+The Panda module itself needs the toolkit but not NVCC; an application `.cu` target
+needs NVCC and a host compiler supported by that toolkit. CUDA OFF skips toolkit
+discovery. Panda cannot guarantee startup for arbitrary additional CUDA-dependent
+libraries linked by an application.
 
-## Candidate toolchains
+## Build requirements and tested configurations
 
-These are **probe candidates**, not minimum supported versions or successful builds.
-Use one exact host toolchain per build and reuse it as NVCC's host compiler.
+The source requires CMake 3.28 or newer. The checked-in presets use Ninja; other
+CMake generators can be selected by a consumer. Engine targets request C++23 and
+require a Vulkan 1.3 development SDK, `glslc` and `spirv-val` at build time. The
+runtime needs the Vulkan loader and a compatible driver, but not the shader tools.
+Window requires GLFW and the development files for the selected platform backend.
+Physics is CPU-only and does not require Vulkan, a display or CUDA. CUDA requires
+the CUDA Toolkit only when `PANDA_BUILD_CUDA` is enabled. An application-owned
+CUDA kernel also requires NVCC.
 
-| Job                       | Initial candidate                                                       | Language modes                                           |
-|---------------------------|-------------------------------------------------------------------------|----------------------------------------------------------|
-| Windows x64               | Windows 11; VS 2022 Build Tools, MSVC 19.38/STL; CUDA 13.4 when enabled | Engine C++23 feature set; native adapter and `.cu` C++20 |
-| Linux x64                 | Ubuntu 24.04; GCC 16/libstdc++ 14; CUDA 13.4 when enabled               | Engine C++23; adapter/NVCC C++20                         |
-| Additional Linux analysis | Clang 22 with the same libstdc++ 14; CUDA OFF initially                 | Non-unity C++23 analysis/build                           |
+The workflows exercise these configurations. They are tested combinations, not
+minimum compiler or standard-library versions and not a promise for every version
+of each toolchain.
 
-CMake 3.28 or newer and Ninja are the initial build-tool candidates. A newer Vulkan
-SDK may build a Vulkan 1.3-targeted engine; unchecked newer API use must not silently
-raise the runtime requirement. Pin exact SDK/toolchain patches in foundation evidence,
-not a moving "latest" CI download.
+| Environment | CI toolchain selection | Scope |
+| --- | --- | --- |
+| Ubuntu 26.04 | GCC 16; CMake 4.4.3; Ninja 1.13.2; Vulkan 1.4.341.0 development files | CPU tests, coverage and C++ quality; CUDA test jobs add Toolkit 13.4.92 |
+| Ubuntu 26.04 | Clang 22; CMake 4.4.3; Ninja 1.13.2 | CPU tests; CUDA analysis adds Toolkit 13.4.92 |
+| Windows Server 2025 | MSVC; CMake 4.4.3; Ninja 1.13.2; Vulkan SDK 1.4.341.0 | CPU tests and C++ quality; CUDA test jobs add Toolkit 13.4.92 |
 
-Before freezing a toolchain, check NVIDIA host-compiler support and standard-library
-requirements against the exact toolkit release, then compile/link/run the probe.
-[Linux support](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html#host-compiler-support-policy),
-[Windows support](https://docs.nvidia.com/cuda/cuda-installation-guide-microsoft-windows/index.html#system-requirements).
+The workflows and exact CI tool selections are in the
+[test workflow](../../.github/workflows/tests.yml),
+[quality workflow](../../.github/workflows/quality.yml) and
+[setup action](../../.github/actions/setup/action.yml). The Windows MSVC build was
+also checked with toolset 19.51.36260. CI installs CUDA 13.4.92 for the GCC and
+MSVC host configurations. These build and test jobs do not prove CUDA/Vulkan
+handoff behavior on every GPU; hardware requirements and evidence are owned by the
+[compute contract](contracts/compute.md). The hosted coverage job uses Mesa
+lavapipe for its Vulkan system path.
 
-Older MSVC toolsets may need `/std:c++latest` for C++23 facilities. Check the actual
-CMake-generated flags/feature macros without propagating that mode to NVCC. Probe
-`std::expected` and its used operations and the other library facilities Panda uses;
-do not assume complete C++23 support or require modules/C++26 features.
-[MSVC STL history](https://github.com/microsoft/STL/wiki/VS-2022-Changelog),
-[libstdc++ status](https://gcc.gnu.org/onlinedocs/libstdc++/manual/status.html).
+The C++23 library must provide the facilities used by the engine. CMake probes
+`std::stacktrace` when stack traces are enabled; ordinary compilation checks the
+other used language and library features. For exact preset definitions and test
+commands, see the [quality policy](../development/quality.md) and
+[test guide](../development/testing.md).
 
 ## Dependency pins and notices
 
@@ -463,27 +529,3 @@ reference pin is not evidence that a version is appropriate today.
 
 No Panda license is selected by this contract. The maintainer chooses that before
 public release, separately from preserving third-party notices.
-
-## Package verification
-
-Run each check in the task that introduces the relevant capability; foundation
-work does not require an unimplemented renderer.
-
-1. Build the core with add-ons OFF and CUDA absent: no CUDA discovery or legacy
-   includes. Verify package use in a real application during integration.
-2. Compile the used C++23 facilities and C++20 adapter with one host toolchain;
-   compile/link a minimal NVCC CUDA20 producer across a plain-data boundary.
-3. Inspect actual compiler commands, host identity, STL/runtime settings, and
-   Debug/Release linkage; no unsupported-compiler bypass flags.
-4. Start a CUDA-enabled sample without an available CUDA driver/device and keep
-   rendering when CUDA is optional. Test both OS paths and process library dependencies;
-   an explicitly required CUDA case fails clearly.
-5. Compile the public headers with GLM and ordinary Vulkan-Hpp; check any
-   application-specific Hpp configuration before claiming it is supported.
-6. Render embedded built-in/application shaders from another working directory with
-   the compiler absent at runtime; verify include-triggered shader rebuilding.
-7. Check optional-module isolation, ordinary/unity builds, and target-scoped diagnostics.
-
-These probes do not replace the later GPU interop proof. Failure reopens the affected
-candidate before dependent expansion; it does not authorize silently lowering all
-of Panda to C++20 or requiring a second host compiler.
