@@ -43,11 +43,13 @@ enum class TextureMipPolicy : std::uint8_t
 {
     /// Allocate only the base level.
     SingleLevel,
-    /// Allocate and upload every level in the full chain.
+    /// Allocate a full mip chain and upload every level of every image layer.
     Supplied,
-    /// Generate 2D mip levels by downsampling RGBA8/BGRA8 UNORM or sRGB images.
+    /// Generate a full 2D mip chain from its base image by downsampling
+    /// RGBA8/BGRA8 UNORM or sRGB formats.
     Generate,
-    /// Generate cubemap roughness mips with GGX specular environment filtering.
+    /// Generate cubemap roughness mips from six full base-level faces using GGX filtering.
+    /// Requires a square Rgba16Float CubeMap and nonzero specularEnvironmentSamplesPerTexel.
     GenerateSpecularEnvironment,
 };
 
@@ -56,7 +58,8 @@ enum class TextureType : std::uint8_t
 {
     /// A two-dimensional image with one array layer.
     Texture2D,
-    /// A square, six-face linear HDR image; uploads use Vulkan cube-face layer order.
+    /// A square, six-face linear Rgba16Float image; uploads use Vulkan cube-face
+    /// layer order.
     CubeMap,
 };
 
@@ -108,7 +111,7 @@ inline constexpr auto defaultSpecularEnvironmentSamplesPerTexel = std::uint32_t 
 class TextureResource;
 }
 
-/// @brief Creation parameters for one optimal-tiled, single-layer 2D image.
+/// @brief Creation parameters for one fixed-size, optimal-tiled 2D image or cubemap.
 struct TextureDesc
 {
     /// Nonzero extent in texels; x is width and y is height.
@@ -119,7 +122,8 @@ struct TextureDesc
     TextureUsage usage {TextureUsage::None};
     /// Single level by default; supplied and generated policies allocate the full mip chain.
     TextureMipPolicy mipPolicy {TextureMipPolicy::SingleLevel};
-    /// GGX importance samples per output texel; used only by GenerateSpecularEnvironment.
+    /// Nonzero GGX importance samples per output texel for GenerateSpecularEnvironment;
+    /// defaults to 128.
     std::uint32_t specularEnvironmentSamplesPerTexel {detail::defaultSpecularEnvironmentSamplesPerTexel};
     /// How UV coordinates outside [0,1] are handled on both axes.
     TextureAddressMode addressMode {TextureAddressMode::Repeat};

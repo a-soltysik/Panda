@@ -1,48 +1,52 @@
 # Resource and frame contract
 
-Accepted specification for ownership, allocation, frames and failure handling.
-Implementation and device evidence follow [the plan](../../development/PLAN.md).
+This contract owns resource lifetime, publication, allocation, upload,
+synchronization and failure boundaries.
 
 ## Ownership
 
-- `Engine` is the concrete, move-only API entry point and shutdown owner. It
-  creates headless or window-enabled state through static functions; a window
-  renderer and performance manager exist only when their features are available.
-  Engine outlives scenes, resource handles, upload batches, and optional modules
-  using it.
-- `Engine` owns only a `unique_ptr<Impl>`. `Engine::Impl` directly owns its service
-  implementations and a heap-stable
-  `DeviceContext` containing only Vulkan loader, instance/surface, device handles
-  and diagnostics. Services borrow their concrete dependencies; the temporary
-  `EngineCreateInfo` is used only during creation.
+- `Engine` is the concrete, move-only shutdown owner for headless or window-enabled
+  state. It must remain alive while its resource handles, upload batches and borrowed
+  services are used. A CPU-only `Scene` can exist without an Engine; any Engine-created
+  handles it stores still require their Engine to remain alive.
+- Operations on one Engine are serialized. Resource handles remain bound to their
+  creating Engine; equal device IDs do not make resources from separate Engines
+  interchangeable.
 - Moving Engine preserves its heap-owned state, service addresses, resource
   handles and issued completion points. Borrowed service references remain usable
   while the moved-to Engine lives; they do not outlive that owner.
 - A scene owns its entities and components. An entity reference contains scene
   identity and a generation-aware identifier; copying it does not keep an entity alive.
-- Meshes, textures, and materials use shareable owning value handles. Standard
-  reference counting is acceptable; a bespoke smart-pointer framework is not a goal.
+- GPU resource handles own shared resource state but do not extend Engine lifetime.
 - Frame preparation/submission retains the resources it needs until their final GPU
   use completes. Removing an entity changes future frames, not already submitted work.
-- Do not expose long-lived raw pointers into relocatable component storage.
 
 The normal application owner establishes a clear RAII shutdown order. Callers release
 their Panda handles before Engine destruction; they do not manually destroy Vulkan
 objects in dependency order. Engine destruction drains submitted work and may wait
-for it; per-object destruction must not turn into a global device idle.
+for it; per-object destruction must not turn into a global device idle. Destroying
+Engine with an unsubmitted upload batch or live Buffer, Texture, Mesh or OffscreenTarget
+is a checked fatal contract violation.
 
 ## Lifetime is not synchronization
 
 A shared handle prevents premature destruction. It does not make concurrent writes
-safe. Renderer-owned camera, transform, light, and material parameter data must use
-frame-safe storage or an equivalent proven update policy.
+safe. Renderer-owned camera, transform, light and material data must use frame-safe
+storage or an equivalent update policy.
 
-An external-memory handle grants another API access to the same allocation; it does
-not order GPU reads and writes. The external-buffer API provides an explicit
-CUDA/Vulkan timeline handoff, but importing a buffer alone does not make it ready for
-cross-API computation. The [compute contract](compute.md) defines the handoff and
-resource requirements. CPU updates and uploads also require an explicit
-staging/visibility policy; mapping memory does not permit overwriting data still in use.
+A `CompletionPoint` is an opaque, Engine-scoped value on the graphics/compute queue.
+The Engine issues it only after the queue accepts a submission; observing it complete
+means queue work through that value finished. A timeout is not completion. Empty or
+foreign-Engine tokens are invalid, a token remains valid across an Engine move, and
+it can only be used while its Engine is alive. It owns neither the Engine nor the
+resources used by the submission. Queue completion does not mean that a swapchain
+image finished presentation: presentation fences retire each image independently.
+
+External-memory handles grant another API access to an allocation but do not order
+GPU reads and writes. The [compute contract](compute.md) owns external-buffer
+ownership and timeline handoff. CPU updates and uploads also need an explicit
+staging and visibility policy; mapping memory does not permit overwriting data still
+in use.
 
 ## Frame contexts and retirement
 
@@ -56,7 +60,8 @@ not displayed. Track actual use, not only the last presentation.
 
 Avoid routine `vkDeviceWaitIdle`, `vkQueueWaitIdle`, or CUDA stream/device-wide CPU
 waits in rendering and interop. Administrative operations may block when documented.
-The completion model is specified below and in the compute contract.
+See the [completion model](#lifetime-is-not-synchronization) and the
+[compute contract](compute.md) for cross-API ordering.
 
 ## Mutation and replacement
 
@@ -75,8 +80,9 @@ Failure before publication keeps the previous valid state. This is not a promise
 that GPU work already submitted can be rolled back. Swapchain recreation has a
 separate failure rule below; it cannot promise that an obsolete surface remains usable.
 
-Shared material changes affect all users. Applications clone a material explicitly
-when private parameters are needed; per-instance tint is not a material clone.
+Changing a scene's registered material affects every object that uses its ID.
+Applications clone it when they need private parameters; per-instance tint does
+not create another material.
 
 ## Errors
 
@@ -149,292 +155,40 @@ Asynchronous GPU errors can be discovered after a successful enqueue. No general
 device-loss recovery or rollback system is required in the first version. Failure
 must still avoid an infinite wait on work that was never submitted or signaled.
 
-## Handles and API boundary
-
-The table describes public API behavior. Implemented declarations are documented in
-their public headers; entries without public declarations remain planned contracts.
-
-| Type/operation | Semantics |
-|---|---|
-| `Engine::create(EngineOptions) -> Result<Engine>` | Creates a headless Engine with stable, heap-owned state; operations are serialized. |
-| `Engine::createWithSurface(WindowSurface&, EngineOptions) -> Result<Engine>` | Creates a window-enabled Engine; the borrowed surface and native window outlive it. |
-| `Engine::getDeviceInfo() -> DeviceInfo` | Copies device identity and driver diagnostics. Queue-family indices and optional-feature flags are not part of DeviceInfo. |
-| `Engine::getFeatures() -> EngineFeatures` | Copies the effective window, validation, performance and external-export feature state. |
-| `Engine::getResourceManager() -> const ResourceManager&` | Borrows creation operations for buffers, textures, meshes and offscreen targets. |
-| `Engine::getSubmissionManager() -> const SubmissionManager&` | Borrows upload-batch creation and completion observation operations. |
-| `Engine::getOffscreenRenderer() -> const OffscreenRenderer&` | Borrows the renderer for explicit target-based rendering and pixel readback. |
-| `Engine::getWindowRenderer() -> const WindowRenderer&` | Borrows the window renderer; `expect` fails if Engine has no window surface. |
-| `Engine::getPerformanceManager() -> PerformanceManager&` | Borrows frame timing queries and samples; `expect` fails when sampling is not active. |
-| `Engine::getExternalBufferManager() -> ExternalBufferManager&` | Borrows external-buffer creation and GPU ownership handoffs; unsupported operations return `Unsupported`. |
-| `Buffer`, `Texture`, `Mesh`, `OffscreenTarget`                                                     | Copyable typed handles around shared resource state; empty handles are detectable and rejected where a resource is required                                       |
-| `ResourceManager::createBuffer(BufferDesc) -> Result<Buffer>`                                      | Fixed byte size and creation usage; never implicitly resize an existing Buffer                                                                                    |
-| `ExternalBufferManager::createBuffer(BufferDesc) -> Result<ExternalBuffer>`                        | Creates a device-local dedicated allocation and exports its memory handle plus an optional paired timeline-semaphore handle                                       |
-| `ExternalBufferManager::releaseToExternal(const Buffer&) -> Result<ExternalTimelineValue>`         | Submits a Vulkan ownership release and signals the paired timeline semaphore                                                                                      |
-| `ExternalBufferManager::acquireFromExternal(const Buffer&, ExternalTimelineValue) -> Result<void>` | Waits on the external timeline value and queues the Vulkan ownership acquire                                                                                      |
-| `ExternalBuffer`                                                                                   | Owns the Vulkan buffer, allocation handle and optional paired timeline-semaphore handle; handles alone do not synchronize access                                  |
-| `CudaSession::importBuffer(ExternalBuffer) -> Result<SharedCudaBuffer>`                            | `Panda::Cuda` imports and maps a matching-device allocation once and imports its optional paired semaphore; it does not submit compute or synchronize with Vulkan |
-| `CudaSession::close() -> Result<void>`                                                             | Releases the session only after all `SharedCudaBuffer` owners are gone                                                                                            |
-| `ResourceManager::createTexture(TextureDesc) -> Result<Texture>`                                   | Optimal-tiled 2D image with one mip and layer, sample count one, and undefined initial contents                                                                   |
-| `ResourceManager::createOffscreenTarget(OffscreenTargetDesc) -> Result<OffscreenTarget>`           | Single-sample RGBA8 sRGB color target for offscreen rendering and explicit readback                                                                               |
-| `ResourceManager::createMesh(MeshDesc) -> Result<Mesh>`                                            | Fixed vertex storage and optional 16- or 32-bit index storage; does not submit work                                                                               |
-| `UploadBatch::write(Buffer, offset, span<const byte>) -> Result<void>`                             | Copies the caller's bytes into owned staging before returning; validates destination bounds and transfer usage                                                    |
-| `UploadBatch::write(Mesh, vertexBytes, indexBytes) -> Result<void>`                                | Snapshots the complete mesh payload; a failed call queues none of that mesh's buffers                                                                             |
-| `UploadBatch::write(Texture, span<const byte>, rowPitchBytes) -> Result<void>`                     | Copies a full texture using tightly packed rows when pitch is zero                                                                                                |
-| `UploadBatch::write(Texture, span<const byte>, TextureUploadRegion) -> Result<void>`               | Copies one validated region; multiple regions for one texture must use the same batch                                                                             |
-| `UploadBatch::submit() -> Result<CompletionPoint>`                                                 | Submits on the same graphics/compute queue; no CPU wait for completion                                                                                            |
-| `SubmissionManager::poll(CompletionPoint) -> Result<bool>`                                         | Reports GPU completion or failure; not a presentation/display timestamp                                                                                           |
-| `SubmissionManager::wait(CompletionPoint, timeout) -> Result<WaitStatus>`                          | Explicit administrative wait; timeout is distinct from completion and backend failure                                                                             |
-
-Materials are planned context-bound resources with shared ownership. Empty material
-handles must be detectable and rejected where a material is required; their public
-creation and access API will be designed during implementation. See the
-[material contract](rendering.md#programs-materials-and-application-resources).
-
-`EngineFeatures::externalBufferExportEnabled` is `true` only when Engine enabled
-external-memory export. It does not guarantee every requested usage can be
-exported; `ExternalBufferManager::createBuffer` checks the actual usage.
-`externalSemaphoreExportEnabled` separately reports opaque timeline-semaphore
-export. A buffer created without that capability has no semaphore handle, and
-handoff requests return `Unsupported`. `DeviceInfo` contains no queue-family
-indices: Panda does not expose the native device or queue needed to act on them.
-
-`EngineOptions::enableValidation` enables the installed Khronos validation layer and
-registers a `VK_EXT_debug_utils` callback that routes diagnostics to the Panda logger.
-It does not depend on Vulkan-layer environment variables. Requesting validation when
-the layer or debug-utils extension is unavailable returns an `Unsupported` error.
-
-`Result<T>` means `std::expected<T, Error>`, not another result framework.
-`CompletionPoint` is an opaque Engine identity plus a committed value from its
-`SubmissionQueue`. That queue owns one Vulkan timeline semaphore whose increasing
-integer counter orders all submissions sent through it, including upload, frame
-and presentation-recovery work. Each accepted submission signals the next value;
-when the counter reaches N, queue work through that signal is complete. The counter
-covers queue work only. Window-enabled Engine use of swapchain images is tracked
-separately by per-image present fences. A default token means no submitted work;
-empty and foreign tokens are rejected by poll/wait. Moving Engine preserves its
-issued tokens and the addresses of its borrowed service objects. A moved-from
-Engine is valid only for destruction, another move and `isValid()`; service getters
-fail through the checked contract. `getWindowRenderer()` also fails when no window
-renderer was created, and `getPerformanceManager()` fails when sampling is inactive.
-Service references must not outlive the moved-to Engine.
-No public API lets a caller signal it, fabricate future values, or use it after
-Engine destruction. `Error` has an action category, owned message, optional native
-backend status and source location; it does not retain references to temporary strings.
-
-Keep `BufferDesc` small: byte size, usage flags and memory intent. The ordinary
-native extension uses Vulkan-Hpp usage flags rather than inventing a complete mirror
-of Vulkan. Meshes and
-textures provide higher-level factories. No public general-purpose memory mapper
-is needed initially: uploads handle CPU writes; a test/readback helper can explicitly
-wait, invalidate and copy results. Exported buffers use a separate factory, not an
-option that changes ordinary buffer behavior.
-
-The implemented `BufferDesc` provides byte size, `BufferUsage` and `BufferMemory`
-intent. `BufferUsage` supports `TransferSource` for readback/copy operations,
-`TransferDestination` for uploads and `Storage` for external compute access; these
-may be combined. `None` and unknown bits are rejected. `ResourceManager::createBuffer` creates ordinary, non-exportable buffers
-with undefined initial bytes. `ExternalBufferManager::createBuffer` is a separate
-operation that requires external-memory support and always uses device-local memory.
-`Device` requires
-device-local memory; `Upload` requires host visibility and prefers coherence;
-`Readback` requires host visibility and prefers caching. These intents grant no
-CPU mapping or GPU access permission.
-
-`ResourceManager::createBuffer` creates the native buffer, queries its ordinary and
-dedicated requirements, allocates from the Engine's pool and binds at that range's
-offset. Failure publishes no handle. A last `Buffer` release destroys the native
-buffer before returning its range. The pool and device remain stable when Engine
-moves; destroying Engine with live Buffer, Texture or Mesh owners is a checked fatal violation.
-Upload submissions retain their staging, destination buffers and command pools
-until confirmed completion. Engine drains these internal owners before checking
-for remaining external resource owners. Unsubmitted upload batches still borrow
-Engine and must be destroyed before it.
-
-`TextureDesc::extent` is a `glm::uvec2` in texels (`x` width, `y` height), its
-format is `PixelFormat`, and its usage is `TextureUsage`. `PixelFormat` currently
-supports `Rgba8Unorm`, `Rgba8Srgb`, `Bgra8Unorm` and `Bgra8Srgb`, the formats used
-by Panda's public upload and material paths. `TextureUsage` supports
-`TransferDestination` and `Sampled`; texture uploads require both. `None` and
-unknown formats or usage bits are rejected. Formats such as BC1 and depth/stencil,
-and uses such as input attachments, are not part of the public texture catalog.
-Renderer-owned attachments keep their native Vulkan formats and usages private.
-`OffscreenTargetDesc::extent` and
-`ImageReadback::extent` use the same x/y order in pixels. `Texture::getExtent()`
-and `OffscreenTarget::getExtent()` return zero components for empty handles.
-`TextureUploadRegion` uses a signed `glm::ivec2` texel offset and an unsigned
-`glm::uvec2` texel extent; negative offsets are rejected before native copy
-recording. Texture creation fixes optimal tiling, one mip, one array layer and
-one sample, with undefined initial
-contents. Because each texture owns a default image view, usage must include at least
-one supported view-capable bit. `ResourceManager::createTexture` checks optimal-tiling
-format/usage support and the requested extent against the physical device before
-creating the image. It then queries ordinary and dedicated requirements, requests
-device-local memory from the image partition of the Engine pool and binds the image
-at that range's offset. Failure publishes no handle.
-A successful creation also gives the texture one internal default 2D image view
-spanning its sole mip and layer. The public catalog contains color formats, so the
-view selects color. The Texture retains the view and destroys it before the image.
-A last `Texture` release destroys the image before returning its range. Upload
-requires both transfer-destination and sampled usage. It accepts the four public
-RGBA/BGRA formats and snapshots source bytes into owned staging. Source row pitch
-is a byte stride between rows; zero means tightly packed. A texture can be
-published by one batch only, while that batch may write multiple regions. After submit,
-the image transitions from undefined to transfer destination and then shader-read
-layout. Texels not covered by the supplied regions remain undefined. Published sampled
-textures are immutable; edits publish a replacement handle.
-
-`MeshDesc` gives a nonzero vertex count and byte stride, plus an optional nonzero
-index count and `MeshIndexType` (`UInt16` or `UInt32`). `ResourceManager::createMesh` derives
-the byte sizes, creates device-local vertex and optional index buffers with transfer
-destination usage, and publishes one copyable `Mesh` only after all buffers are
-ready. If index-buffer creation fails, the unpublished vertex buffer is released.
-`Mesh` exposes counts, stride and byte sizes, but not its component buffers or native
-Vulkan handles. `UploadBatch::write` requires exactly the described number of vertex
-and index bytes; pass an empty index span for a non-indexed mesh. The call snapshots
-both buffers into owned staging as one logical write. If either staging allocation
-fails, no part of that mesh write is queued and earlier batch writes remain intact.
-The API does not define vertex attributes or inspect index values; pipeline layout
-and draw validation belong to rendering.
-
-The Vulkan device and native resource handles remain private to the backend.
-Descriptor and pipeline interfaces belong to the later frame-rendering task.
-Selected-device diagnostics are available through `Engine::getDeviceInfo()` without
-exposing a device object.
-
-Engine identity is checked when combining handles. External-buffer handoff checks
-origin through the owning memory pool, so equal device UUIDs do not make
-buffers from separate Engines interchangeable. Handles do not extend Engine
-lifetime; external owners must be released before Engine destruction. Its destructor
-drains internal in-flight retention before checking that requirement. Violating the
-ownership order or encountering unsafe teardown is fatal with diagnostics rather than
-use-after-free or an unbounded silent wait.
-
-Use standard `shared_ptr` for resource state, not a public smart-pointer hierarchy.
-Capture strong handles and callback state in each submitted work packet. The last
-CPU release schedules native destruction on the current context execution thread, never calls
-device idle. Reclamation requires both no owners and completion of all submitted
-uses. Reference counting does not authorize concurrent resource mutation; version one
-requires creation, mutation, native access, and final release on the serialized
-context execution thread. A quiescent context may move to another thread; windowed
-operations still follow the window provider's thread requirements (GLFW uses the
-main thread).
-
 ## Allocation, uploads, and descriptors
 
-Use an internal allocator with an address-ordered free list, aligned first-fit
-placement, and adjacent-free-range coalescing. No relocation, aliasing, sparse
-resources, defragmenter, residency manager, or allocator plugin API in version one.
+Public fields, supported values and overload behavior are documented with their
+Doxygen declarations. This section keeps the guarantees that span resource flows.
 
-- Separate pools by Vulkan memory type and by buffers versus optimal-tiled images.
-  Do not support linear-tiled images initially; this avoids mixed-resource granularity
-  bookkeeping without ignoring Vulkan alignment requirements.
-- Lazily allocate 8 MiB host-visible blocks (including host-visible device-local
-  types) and 64 MiB other ordinary blocks, capped against the selected heap size
-  and maximum single-allocation size. Requests larger than half a block use a dedicated
-  allocation. Honor required or preferred dedicated allocations reported by Vulkan.
-  If a new pool block cannot be allocated, try one exact-size dedicated allocation;
-  then return the allocation error. Failed mapping of a large host-visible block
-  permits the same single smaller attempt; device loss stops immediately.
-  No live-resource eviction or repeated allocation guessing.
-- Keep allocation count and committed/live/pending-retirement bytes visible in
-  diagnostics. Check reported limits and integer/alignment overflow. Retain at most
-  one empty ordinary block per pool; release other empty blocks after retirement.
-  Empty cached blocks may also be released to satisfy allocation-count or heap
-  budgets. Counters report committed blocks and reserved live/retiring ranges,
-  including alignment padding, rather than only application payload sizes.
-  The submission layer retains resource owners until their use completes;
-  releasing the retained owners triggers ordinary resource/allocator RAII cleanup.
-  Pending-retirement accounting belongs to that layer, not an allocation-owner
-  state that ordinary callers must manage.
-- Persistently map host-visible blocks. Prefer coherent memory, but support explicit
-  flush/invalidate. Separate independently reusable slices on non-coherent atom
-  boundaries and keep rounded operations inside the mapped allocation.
-- Keep transient parameter data associated with the frame slot that uses it, and
-  reuse it only after that slot's final completion point. Choose the smallest
-  ownership-safe representation for the first renderer; do not mandate a general
-  linear arena or growth policy before representative frame workloads exist. Measure
-  allocation count, CPU cost and high-water bytes before adding one. Explicit upload
-  batches retain their staging pages through completion; adding a page must preserve
-  in-flight data rather than wrap around it.
-- Exportable buffers use dedicated allocations and are never suballocated from an
-  ordinary shared block; the [compute contract](compute.md#current-external-buffer-behavior)
-  owns the interop rules.
+GPU resource factories publish an owner only after required native objects are ready.
+Failure releases unpublished temporary state. Replacement is
+transactional: prepare the replacement before publication, and keep the previous
+state when preparation fails.
 
-Every successfully created Engine initializes one graphics/compute `SubmissionQueue`
-and constructs an empty `UploadManager` before their consumers. Timeline-semaphore
-creation failure therefore fails Engine creation and preserves the native error.
-The empty manager allocates no staging memory or offscreen execution resources;
-those resources are created only when upload or rendering work is requested.
-Buffer uploads use the same submission clock as presentation, including when Engine
-has no window. `SubmissionManager::createUploadBatch` creates a batch from the
-already initialized manager and queue. `write` snapshots nonempty caller bytes
-into a persistently mapped, pooled staging page owned by the batch, validates
-Engine, transfer-destination usage and destination bounds, then flushes
-noncoherent memory. Writes share the current page when its remaining capacity and
-alignment permit; otherwise the batch adds a page large enough for the write.
-Buffer copies do not impose an artificial four-byte restriction. Texture source
-offsets are conservatively aligned to four bytes and the format's texel-block byte
-size.
+An unsubmitted `UploadBatch` owns its staged writes and destination handles. Each
+write snapshots caller data before returning; a failed write leaves earlier batch
+writes unchanged. A mesh payload is queued as one logical write, so failure queues
+neither its vertex nor index data. A successful `submit` consumes the batch after
+queue acceptance and issues a `CompletionPoint`; recoverable failure publishes no
+point and leaves the batch available to retry. The Engine retains command resources,
+staging and destination owners until confirmed completion. Published sampled
+textures are immutable; updates publish replacement handles.
 
-A batch records writes in insertion order. Conservative memory barriers order each
-copy after earlier queue consumers/copies and make transfers visible to later GPU
-consumers and host readback. Queue order alone is not a memory barrier. `submit`
-prepares command resources and the retention-list node before calling Vulkan;
-success consumes the public batch and issues a CompletionPoint. Failure publishes
-no point and leaves earlier writes and their staging pages available for retry,
-except a lost device stops new work. Caller data may be released after `write`,
-staging only after completion.
-
-Engine reclaims confirmed packets during poll/wait, frame attempts, buffer
-creation and later upload activity; shutdown drains their last committed point.
-Timeout or a failed counter query keeps retention intact. Reclamation destroys
-command pools before dropping buffer owners. Internal upload statistics report
-pending batches and reserved pending/peak staging bytes. Staging pages are shared
-within one explicit batch and retained through its completion. Cancellation or
-confirmed completion releases the batch's pages through ordinary RAII and the memory
-pool; pages are not cached for reuse by later batches. Cross-batch page caches and
-general frame-local arenas are deferred until representative workloads can be
-measured. The first renderer must associate any transient parameter data with a safe
-frame slot. Explicit batch writes may allocate metadata and additional native buffers
-when another page is needed.
-
-Renderer parameter edits update CPU state, then copy a snapshot into the next safe
-frame slot. A host-visible allocation is not permission to modify an in-flight slot.
-
-Renderer-owned depth, MSAA, offscreen color and shadow attachments belong to frame
-slots and are reused only after slot completion. Swapchain images belong to their
-swapchain generation. Track layout and source stage/access per image mip/layer range,
-including upload, mip generation, attachment writes, sampling and presentation.
-Only new/discarded contents may transition from UNDEFINED; ownership/lifetime is
-not a substitute for image barriers. No general transient-image aliasing graph is
-needed. The [rendering specification](rendering.md) defines formats and attachment use.
-
-Start with descriptor pools owned by frame slots, without update-after-bind or
-bindless descriptors. Cache identical binding sets within a frame; reset/repopulate
-after slot completion, growing pools by chunks when capacity is insufficient.
-Descriptors do not own their buffers/images: the frame packet separately retains
-them. Material edits and shader replacement never rewrite an in-flight set.
-Persistent descriptors used inside an application callback belong to its retained
-state; their mutation and last-use rules remain the application's responsibility.
-Measure descriptor CPU cost before introducing persistent engine descriptor caches.
-
-Normative constraints: [Vulkan memory allocation](https://docs.vulkan.org/spec/latest/chapters/memory.html),
-[memory requirements](https://docs.vulkan.org/refpages/latest/refpages/source/VkMemoryRequirements.html),
-[dedicated requirements](https://docs.vulkan.org/refpages/latest/refpages/source/VkMemoryDedicatedRequirements.html),
-[descriptor pools](https://docs.vulkan.org/refpages/latest/refpages/source/VkDescriptorPoolCreateInfo.html).
-The pool algorithm and sizes above are Panda design choices, not Vulkan prescriptions.
+Renderer parameter changes are copied into a frame slot that is safe to reuse.
+In-flight frame data is never overwritten. Descriptor sets do not own their buffers
+or images; submitted work retains the resources it references until completion.
+Image layouts and visibility are tracked per mip and layer. A transition from
+`UNDEFINED` is valid only when the previous contents are being discarded.
 
 ## Frame and window state
 
 Two frame slots each own command pools/buffers, descriptor pools, transient
 parameter storage, optional timestamp query pools, and retained work packets.
-Frame-local data is reusable only after the slot's final `CompletionPoint`, defined
-by the Engine submission queue. The first renderer chooses a minimal
-safe representation; a general arena is added only if representative measurements
-justify it. Explicit upload staging remains owned by its batch and submission until
-completion. Cross-API work uses its external timeline semaphore and CUDA stream;
-it is not represented by Engine `CompletionPoint`s. The
-[compute handoff task](../../development/tasks/gpu-handoff.md) defines that ordering.
+Frame-local data is reusable only after its slot has completed. Explicit upload
+staging remains owned by its batch and submission until completion. Cross-API work
+uses its external timeline semaphore and CUDA stream; it is not represented by Engine
+`CompletionPoint`s. The [compute contract](compute.md) defines external ownership and
+handoff ordering.
 
 When a mesh frame changes the output configuration, wait for both slots of its
 executor before replacing shared attachment and pipeline state. Prepare every
@@ -530,21 +284,11 @@ References: [presentation semaphore lifetime](https://docs.vulkan.org/guide/late
 [unused-image release](https://docs.vulkan.org/refpages/latest/refpages/source/vkReleaseSwapchainImagesKHR.html),
 [swapchain creation](https://docs.vulkan.org/refpages/latest/refpages/source/VkSwapchainCreateInfoKHR.html).
 
-## Required evidence
+## Verification
 
-- Delete an entity and release its last application resource handle while frames are in flight.
-- Edit shared and cloned materials without overwriting a preceding frame's data.
-- Repeatedly resize/minimize/restore and recreate GPU resources; release imported
-  CUDA buffers only after their last use is established by the handoff contract.
-- Shut down with pending uploads and frame work, then with external work after the
-  handoff task defines its retirement point.
-- Exercise failed creation and failed replacement without leaking handles or publishing invalid state.
-- Run GPU validation and inspect retirement/completion ordering; CPU tests alone cannot establish it.
-- Check allocator split/coalesce/alignment/overflow and failed growth without Vulkan;
-  verify actual memory types, atom boundaries, dedicated requirements and allocation
-  counts on GPU. Record peak retained staging/descriptor capacity.
-- Verify swapchain-maintenance availability on Windows and Linux; inject post-acquire
-  abort and present/recreate failure paths, not only successful resize.
+Recurring checks for resource lifetime, allocation, synchronization and failure
+paths are defined in [quality](../../development/quality.md#tests-and-evidence).
+Record run-specific results with the change or CI history.
 
 References: [Vulkan synchronization examples](https://docs.vulkan.org/guide/latest/synchronization_examples.html),
 [buffer destruction requirements](https://docs.vulkan.org/refpages/latest/refpages/source/vkDestroyBuffer.html),

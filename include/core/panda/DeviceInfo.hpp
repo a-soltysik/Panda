@@ -10,6 +10,7 @@
 namespace panda
 {
 /// @brief Selected device and driver diagnostics.
+/// Does not expose Vulkan handles, queue-family indices or Engine feature state.
 struct DeviceInfo
 {
     /// Vulkan physical-device name.

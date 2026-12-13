@@ -1,28 +1,10 @@
 # Scene, assets, and tools contract
 
-Specification for optional scenes, transforms, persistence, import and tools.
-Implementation follows [the plan](../../development/PLAN.md).
-Applications may supply render data directly without a scene, tools or ECS. The
-optional `Panda::Scene` module supports rapid prototyping and runs without the GUI;
-it builds on the renderer's direct interface. A newly constructed `Scene` starts empty. The
-current implementation provides runtime handles, 64-bit object IDs, names,
-transform hierarchy, mesh associations with tint and registered materials,
-perspective and orthographic cameras, lights, and optional scene-wide environment
-lighting and skybox handles. `Scene::createRenderView()` copies these into a
-snapshot for the direct renderer. Core provides CPU geometry helpers; applications
-own GPU uploads.
-
-## Empty scene and application setup
-
-Creating a Scene adds no entities, camera, light, or GPU resources. The application
-creates entities and attaches the components it needs with `createEntity()`,
-`setCamera()` or `setOrthographicCamera()`, `setActiveCamera()`, and
-`setLight()`. It owns geometry creation and mesh upload, then attaches
-the resulting handles with `setMesh()`. The application creates and uploads
-environment cubemaps, then sets scene-wide IBL and skybox handles with
-`Scene::setEnvironment()` and `Scene::setSkybox()`. `Scene::createRenderView()`
-copies them into each snapshot; direct renderer users can still configure a
-`RenderView` themselves. See the [rendering contract](rendering.md#rendering-path).
+Contract for optional Scene, transforms, persistence, import and tools.
+Applications can provide renderer input directly without `Scene`, `Tools` or ECS.
+`Panda::Scene` supplies an optional CPU-side scene model over that interface;
+snapshots copy scene data into renderer input. Core supplies geometry helpers, and
+applications own GPU uploads.
 
 ## Entities and transforms
 
@@ -178,31 +160,24 @@ rules are specified in the rendering contract.
 
 ## First useful scene
 
-Constructing a `Scene` adds no entities. An application creates a camera entity, attaches
-a perspective or orthographic lens, selects it, and creates any light entities it
-wants. The `scene_demo` example places its camera at (7, 5, 9) and explicitly adds
-a shadowed directional light, an unshadowed directional fill, and shadowed point
-and spot lights. Scene does not create GPU resources; the application can
-create a ground with Core's plane geometry helper and attach its uploaded mesh.
+A `Scene` starts empty. Create an entity, attach a perspective or orthographic camera
+with `Scene::setCamera()` or `Scene::setOrthographicCamera()`, select it with
+`Scene::setActiveCamera()`, and add lights with `Scene::setLight()`. Create and upload
+meshes through Core, attach them with `Scene::setMesh()`, and call
+`Scene::createRenderView()` to build the renderer snapshot. After uploading environment
+cubemaps, applications may set scene-wide lighting and skybox handles with
+`Scene::setEnvironment()` and `Scene::setSkybox()`.
 
-Cube is centered at the origin with side length 1 m. Plane lies in XZ, faces +Y and
-has side length 1 m. Sphere has radius 0.5 m; its longitude segments and latitude
-rings are selected when CPU geometry is created. Reuse the resulting geometry or
-mesh rather than rebuilding it every frame. Applications may cache and share
-uploaded primitive meshes while keeping each object's entity and transform
-independent. An inward-visible domain uses the already agreed Back face state.
+The [scene_demo example](../../../examples/scene_demo/README.md) shows this Scene API
+with independently transformed objects. The shorter [simple_scene example](../../../examples/simple_scene/README.md)
+shows the direct-renderer route without Scene. The application owns the loop and any
+physics or compute stepping; rendering reports a submitted completion point or an
+explicit skipped-frame status.
 
-The application owns the loop; event processing does not secretly step physics or
-compute. Rendering returns a submitted completion point or an explicit skipped-frame
-status. No application subclass or game lifecycle callbacks are required.
-This optional scene is a convenience route; applications can instead provide draw
-data directly through the renderer interface.
-
-Scene API verification: stale/cross-scene handles, duplicate stable IDs, scene moves,
-parent cycles, subtree deletion, cached world updates, negative/nonuniform scale,
-keep-world shear rejection and failure atomicity, invalid floats/quaternions/scale,
-perspective and orthographic camera projection, and an explicitly composed lit-cube
-integration example. CPU tests establish algebra/lifecycle, not visual GPU correctness.
+Core geometry helpers create a centered unit cube, an XZ plane with one-meter sides
+facing +Y, and a sphere of radius 0.5 m. Choose sphere tessellation when creating CPU
+geometry, then reuse the geometry or uploaded mesh rather than rebuilding it each
+frame. An inward-visible domain uses `RenderFace::Back`.
 
 ## GPU clouds and simulation domains
 
@@ -235,23 +210,9 @@ rules in the [physics contract](physics.md).
 
 ## Import and asset references
 
-Import is an optional adapter that normalizes supported source data into Panda
-meshes, materials, textures, and scene nodes. Vulkan does not parse glTF or OBJ.
-
-Prefer glTF/GLB for interchange. Plan runtime support for static OBJ/MTL and selected
-Assimp-supported formats such as FBX, STL, and PLY, with a tested subset rather than
-a claim that every source feature is supported. Report unsupported features and
-lossy conversion instead of silently presenting a perfect-import claim.
-
-Start with a blocking import API. An asynchronous asset manager, cooked-asset
-database, and streaming system are not required for the first version. Built-in
-primitives and shaders must not depend on the importer.
-
-Use explicit asset roots and portable relative references rather than process
-working-directory assumptions. Texture caching accounts for usage/color space;
-the same source file used as color and as linear data cannot be conflated blindly.
-Retaining CPU mesh data is a documented option, not a hidden permanent duplicate.
-Importer mapping and path validation policy are specified below.
+Import is an optional blocking adapter for static assets. The single import and
+path contract is in [Import adapter](#import-adapter); built-in primitives and
+shaders do not depend on it.
 
 ## Persistence boundary
 
@@ -301,17 +262,10 @@ the model file's directory, still bounded by that root. Cache images by canonica
 path plus color/data usage and sampler policy. CPU mesh retention defaults off;
 `retainCpuMesh=true` is explicit and reports its memory cost.
 
-The importer must expose a selector for each returned resource along with its
-source file. A GLB with two meshes needs two distinct mesh selectors. A texture
-selector must distinguish usage and sampler differences. One import of a model
-can produce all handles referenced by its selectors. The JSON reader rebuilds
-the saved hierarchy. Instantiate the source
-tree when inserting a model for the first time. See the
-[static asset import task](../../development/tasks/asset-import.md).
+The importer exposes a selector for each returned resource and its source file. A GLB with multiple meshes needs distinct mesh selectors; texture selectors distinguish usage and sampler differences. One model import produces the handles addressed by its selectors. The JSON reader rebuilds the saved hierarchy. When inserting a model for the first time, instantiate its source tree.
 
 Import enables the formats provided by Assimp's default import configuration.
-Panda converts supported static content from those formats. The initial verification
-focuses on static glTF/GLB 2.0 with nodes, transforms, indexed
+Panda converts supported static content from those formats. The checked static-content subset covers glTF/GLB 2.0 with nodes, transforms, indexed
 triangle meshes, UV0, vertex colors and core metallic/roughness material;
 OBJ+MTL with basic diffuse/color/normal conversion; FBX static meshes/materials;
 STL/PLY static geometry with available color. Triangulate polygons and generate
@@ -323,8 +277,7 @@ material state; packed metallic B/roughness G/occlusion R follow the renderer
 contract. Unsupported animations, skins, morphs, cameras, importer-specific lights,
 extra UV sets, exotic material extensions and embedded behavior produce structured
 warnings. `strict=true` turns lossy/unsupported warnings into an import error.
-Do not advertise an entire Assimp extension list as tested support. Actual import
-tests must include representative files and round-trip material/culling captures.
+Do not advertise an entire Assimp extension list as tested support.
 
 ### ImGui and prototype utilities
 
@@ -354,6 +307,12 @@ resources from inside a draw callback. Shared material edits affect all users un
 the application explicitly clones a material. Physics-sensitive edits follow the
 body authority rules in the [physics contract](physics.md). No reflection system,
 general editor framework or automatic serialization is implied.
+
+## Verification
+
+Recurring scene, import and persistence checks are defined in
+[quality](../../development/quality.md#tests-and-evidence). Record actual runs and
+environment-specific results with the change or CI history.
 
 References: [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html),
 [Assimp](https://github.com/assimp/assimp).

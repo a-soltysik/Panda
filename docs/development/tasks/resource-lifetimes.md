@@ -12,7 +12,9 @@ Interface: Buffer/Texture/Mesh handles, UploadBatch and context-scoped Completio
 
 Paths: `../../../include/core/panda`, `src/core/vulkan/resources/`, `tests/cases/unit/`, `tests/cases/system/`,
 `tests/gpu/` and directly affected documentation.
-Specifications: [Ownership, allocation and completion](../../design/contracts/resources.md#handles-and-api-boundary).
+Specifications: [Ownership](../../design/contracts/resources.md#ownership),
+[completion](../../design/contracts/resources.md#lifetime-is-not-synchronization) and
+[allocation and uploads](../../design/contracts/resources.md#allocation-uploads-and-descriptors).
 
 Implement the CPU allocation algorithm first, then GPU allocation/upload, then
 retirement and in-flight replacement. Verify each boundary before expanding.

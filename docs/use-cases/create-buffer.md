@@ -188,7 +188,7 @@ byte-for-byte restoration of pool caches, nor recover a lost device.
 
 - [Ownership](../design/contracts/resources.md#ownership),
   [lifetime versus synchronization](../design/contracts/resources.md#lifetime-is-not-synchronization),
-  and [handle boundary](../design/contracts/resources.md#handles-and-api-boundary)
+  and [allocation and uploads](../design/contracts/resources.md#allocation-uploads-and-descriptors)
   define the shared guarantees.
 - [UC Reclaim completed upload packets](reclaim-completed-uploads.md) explains the
   shared collection performed before this allocation.

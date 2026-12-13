@@ -61,7 +61,7 @@ semaphore, a GPU-updated integer counter. Each accepted queue submission signals
 the next value, and a point is complete when the counter reaches or exceeds its
 value. Upload and presentation submissions share this counter. WindowPresentation
 completion is tracked separately, so this result does not mean a frame is
-displayed. See the [completion-point contract](../design/contracts/resources.md#handles-and-api-boundary).
+displayed. See the [completion-point contract](../design/contracts/resources.md#lifetime-is-not-synchronization).
 
 **Token lifetime.** `CompletionPoint` is copyable but retains neither the Engine
 nor resources. The owning Engine state must outlive its use, and moving an Engine
@@ -96,7 +96,7 @@ submitted work and its retained upload owners.
   submission produces a `CompletionPoint`.
 - [UC Reclaim completed upload packets](reclaim-completed-uploads.md) explains the
   staging, destination and command owners released after completion is observed.
-- [Handles and API boundary](../design/contracts/resources.md#handles-and-api-boundary)
+- [Completion and presentation retirement](../design/contracts/resources.md#lifetime-is-not-synchronization)
   defines token identity, moving Engine and the `poll()`/`wait()` result contract.
 - [Frame and window state](../design/contracts/resources.md#frame-and-window-state)
   explains why GPU completion and presentation completion are separate.

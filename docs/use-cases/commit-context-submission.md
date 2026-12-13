@@ -6,7 +6,7 @@
 queue and signals its timeline semaphore on every accepted submission. Its
 monotonically increasing counter orders those submissions in queue order. It does
 not track presentation-engine use of swapchain images; per-image present fences
-track that separately. The [CompletionPoint contract](../design/contracts/resources.md#handles-and-api-boundary)
+track that separately. The [CompletionPoint contract](../design/contracts/resources.md#lifetime-is-not-synchronization)
 defines when a counter value confirms completed queue work. This UC starts
 when a caller has prepared queue work and ends when `vkQueueSubmit2` accepts it or
 returns an error.
@@ -78,7 +78,7 @@ presentation-engine references.
   acquire waits, render-finished signals and presentation use.
 - [UC Observe or wait for submitted GPU work](observe-completion.md) defines the
   public completion-token behavior.
-- [Handles and API boundary](../design/contracts/resources.md#handles-and-api-boundary)
+- [Completion and presentation retirement](../design/contracts/resources.md#lifetime-is-not-synchronization)
   defines `CompletionPoint` identity and the relationship between its value and
   completed queue work.
 - [Frame and window state](../design/contracts/resources.md#frame-and-window-state)

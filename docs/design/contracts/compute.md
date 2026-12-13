@@ -1,10 +1,8 @@
 # Compute and external buffer contract
 
-This contract defines application-owned Vulkan compute and optional CUDA
-interoperability. The [plan](../../development/PLAN.md) tracks implementation and
-proof; the [handoff task](../../development/tasks/gpu-handoff.md) owns the CUDA
-single-buffer submission path, and the [compute integration task](../../development/tasks/compute-api.md)
-demonstrates both backends in an application workload.
+This contract owns application-submitted Vulkan compute and optional CUDA
+interoperability. Applications retain control of algorithms, schedules and
+cross-API access.
 
 ## Responsibility boundary
 
@@ -20,6 +18,8 @@ is an optional add-on that matches a CUDA device to the selected Vulkan device a
 imports a compatible buffer. Other adapters may use the same external-buffer
 contract when their import API accepts the platform's supported opaque FD or Win32
 handle type.
+Panda does not expose native Vulkan device or queue handles; applications submit
+work through its services and use `DeviceInfo` for identity and diagnostics.
 
 Do not add a persistent callback registry, per-frame compute scheduler, entity-based
 compute system, or general task graph. The application explicitly submits bounded
@@ -112,15 +112,10 @@ device-wide wait. Its result carries both the signal value and callback enqueue
 result. A callback error does not cancel the signal: the application must still
 queue `acquireFromExternal` with that value before acting on the callback error.
 Submissions for a shared buffer must be serialized and use the next release value.
-Wait or signal API failures are returned as operation errors; a failed signal faults
-that imported handoff so it cannot be resubmitted unsafely. GPU-side data ordering
-still requires hardware proof in the [handoff task](../../development/tasks/gpu-handoff.md).
+Wait or signal failures return operation errors; a failed signal faults that handoff
+so it cannot be resubmitted unsafely.
 
 ## Required synchronization contract
-
-Memory sharing and lifetime are not synchronization. Keeping a buffer alive does
-not order its producers and consumers, and CPU call order does not order work on
-different GPU queues or APIs.
 
 Before any external backend writes a buffer, all earlier Vulkan readers and writers
 must complete and the required memory visibility and queue-family ownership must be
@@ -128,13 +123,6 @@ established. Before Vulkan reads it again, the external write must complete and 
 results must be visible to Vulkan. The reverse direction is required when Vulkan
 writes data later consumed by the external backend. Rendering includes every pass
 that reads the resource, including shadows.
-
-The [external handoff task](../../development/tasks/gpu-handoff.md) proves the
-smallest supported GPU-side handoff for the optional CUDA add-on. It preserves
-application-owned scheduling, avoids CPU copies and routine global waits, and defines
-failure and resource-retirement behavior. The later
-[compute integration task](../../development/tasks/compute-api.md) demonstrates
-per-frame application updates using this handoff.
 
 ## Build and capability boundary
 
@@ -147,6 +135,12 @@ per-frame application updates using this handoff.
   no silent host-copy fallback or runtime device migration.
 - Sharing buffers is the initial scope. External images, device groups and a
   generic render hardware interface are out of scope.
+
+## Verification
+
+Recurring dispatch and external-handoff checks are defined in
+[quality](../../development/quality.md#tests-and-evidence). Record actual runs and
+hardware/environment-specific results with the change or CI history.
 
 ## References
 

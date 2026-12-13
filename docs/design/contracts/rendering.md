@@ -1,7 +1,6 @@
 # Rendering and shader contract
 
-Accepted specification for rendering, materials, shader interfaces and procedural draws. The behavior and layouts define
-requirements; implementation follows [the plan](../../development/PLAN.md).
+This contract owns render output, built-in materials, shader interfaces and draw behavior.
 
 ## Rendering path
 
@@ -16,7 +15,7 @@ shader array. Any practical budget or device limit is explicit and validated.
 The intended path uses HDR intermediate lighting, tone mapping, and SDR output. Depth follows the
 accepted [camera contract](scene.md#transforms-and-camera-conventions). The exact formats, tone-mapping operator and
 presentation/color-space handling are specified in the first-version renderer contract below.
-Built-in Lit materials support opt-in [image-based lighting](../../development/tasks/environment-lighting.md)
+Built-in Lit materials support opt-in [image-based lighting](#built-in-materials)
 from an application-supplied environment. Its intensity is independent of fallback ambient fill and scales diffuse
 and specular environment lighting without changing direct lights or the separately selected skybox. Direct shadow
 maps attenuate direct lights. Dynamic screen-space ambient occlusion estimates local visibility in indirect
@@ -24,7 +23,7 @@ environment lighting, while roughness-aware specular occlusion reduces reflectio
 screen-space approximations, not full visibility for every environment direction; full environment-map shadows are
 outside this renderer contract. `RenderView::environmentIntensity` is finite, nonnegative and defaults to 1.0.
 `RenderView::screenSpaceOcclusionEnabled` defaults to true and disables only dynamic screen-space AO when false;
-material occlusion maps remain active. See the [environment lighting quality task](../../development/tasks/environment-lighting-quality.md).
+material occlusion maps remain active. The screen-space limits of this approximation are part of this contract.
 
 A view can independently select a linear HDR cubemap as its skybox. Sample it
 using the camera orientation and ignore camera translation. Draw it behind
@@ -149,8 +148,21 @@ defaults to 1, must be finite, and is clamped to [0,1] when uploaded. The shader
 screen-space AO can further reduce environment lighting and can be disabled independently. A missing map is equivalent
 to white.
 
-Shader program, material parameters, and pipeline/render state are separate concepts. Editing a color is not a reason to
-compile a pipeline. Sharing a material shares its parameters; cloning is explicit.
+Lit uses direct GGX/Smith/Schlick metallic-roughness lighting with dielectric F0 0.04
+and Lambert diffuse. Unlit uses base color and emission without light evaluation.
+The emissive factor multiplies an optional sRGB emissive map (alpha is ignored) and
+is added before tone mapping; it affects neither other surfaces nor shadows.
+
+The default is `MaterialModel::Lit`, white base color, black emission, metallic 0, roughness 1,
+normal scale 1, occlusion strength 1, `AlphaMode::Opaque` with cutoff 0.5, and
+`RenderFace::Front`. Reject non-finite material values; clamp metallic, roughness and occlusion
+strength to [0,1] when uploaded. A normal map needs UVs and tangents; otherwise it
+is ignored with a warning and the interpolated mesh normal is used.
+
+Shader program identity, material values and pipeline/render state are separate
+concepts. Editing a color does not compile a pipeline. `RenderView` carries material
+values; scene objects refer to a registered value by ID, and applications clone it
+explicitly when private parameters are needed.
 
 ## Alpha and face selection
 
@@ -166,8 +178,15 @@ order-independent transparency, refraction, or colored transparent shadows. GPU 
 back to the CPU to sort them. Applications may supply a GPU sorting/custom rendering path when needed.
 
 `RenderFace::Front`, `Back`, and `Both` are ordinary material render state, not a separate hierarchy of material
-classes. Face culling and shading-normal orientation are distinct: the built-in shader must handle the selected
-back-facing surfaces consistently, including normal mapping. The tangent/sign convention is below.
+classes. Face culling and shading-normal orientation are distinct. Lit shading flips the
+normal for rendered back faces in `RenderFace::Back` and `RenderFace::Both` modes
+before forming the tangent-space bitangent. Tangent handedness is stored in
+`tangent.w`; the bitangent is `cross(N,T) * tangent.w * sign(det(model))` after
+normal-matrix transformation and tangent orthogonalization. Negative world
+determinants reverse front-face winding in camera and shadow passes. Apply the
+Vulkan Y correction once in projection; with a positive-height viewport,
+counterclockwise front-face state represents outward-wound positive-determinant
+meshes.
 
 An inward-visible domain uses an ordinary cube with back-face rendering. Negative scale is not the substitute. By
 default the domain may receive particle shadows but does not cast shadows, so a visualization helper does not darken its
@@ -246,12 +265,12 @@ Optional development hot reload compiles and validates a replacement before publ
 program. Changed descriptor/block layouts must not reinterpret old material or buffer memory silently.
 
 Panda uses SPIRV-Reflect to check descriptors, push constants, and block layouts when programs load/reload. Reflection
-is not SPIR-V validation; use `spirv-val`in the shader build/reload tooling. Neither infers read/write hazards, CPU
-padding correctness, or an algorithm's meaning. Verify host/shader layout with explicit tests.
+is not SPIR-V validation; use `spirv-val` in the shader build/reload workflow.
+Reflection does not infer read/write hazards, CPU padding correctness or algorithm
+meaning. Applications own member layout. The [quality policy](../../development/quality.md#tests-and-evidence)
+defines checks for Panda-owned shader blocks.
 
-The standard draw interface separates renderer-owned data from application shader resources. Choose descriptor sets,
-bindings and packing when implementing each interface; group resources by use and update frequency where useful.
-Independent Vulkan compute programs are not forced into a material descriptor layout.
+The standard draw interface separates renderer-owned data from application shader resources. Independent Vulkan compute programs do not use material descriptor layouts.
 
 For built-in and application graphics shaders, GLSL layout qualifiers are the source of truth for descriptor set and
 binding numbers and vertex input locations. Write these numbers in GLSL and use SPIR-V reflection in C++ to construct
@@ -413,15 +432,14 @@ plane or clip-space eye plane uses the full viewport rectangle. Reject misses an
 write the projected hit depth. Use the hit position and normal for lighting and
 shadow lookup. The sphere surface determines occlusion in all views, including all
 six point-light faces. Do not force early fragment tests that bypass shader depth.
-Measure its depth cost and include enlarged silhouette captures. The baseline uses
+The baseline uses
 normal fragment shading frequency; MSAA does not guarantee sample-shaded analytic
 edges. See
-[reference projection](#reference-sphere-projection-and-tests).
+[reference projection](#reference-sphere-projection).
 
 ## First-version renderer contract
 
-Byte layouts and behavior are contractual, subject to implementation probes;
-public API names and signatures are selected during implementation.
+The renderer ABI and behavior below describe the current implementation. Public headers define exact names and signatures.
 
 ### Draw interface and explicit host/shader layout
 
@@ -434,13 +452,12 @@ submission before returning. It owns no ECS entity and does not serialize a
 view. Both routes use the [frame](resources.md#frame-and-window-state) protocol
 and require a valid camera.
 
-Standard GPU blocks use 32-bit floats/uints, column-major matrices and the
-chosen uniform or storage buffer layout. Define concrete bindings and packing
-alongside the implemented renderer; verify host and shader offsets, strides and
-device alignment. Reject incompatible reflected interfaces and retain resources
-until GPU use completes. Do not require unused bindings or dummy resources
-before their rendering paths exist. Runtime descriptor arrays and
-update-after-bind are not required for the standard graphics path.
+Standard GPU blocks use 32-bit floats/uints, column-major matrices and the chosen
+uniform or storage-buffer layout. The layouts below define current bindings and
+packing. Reject incompatible reflected interfaces and retain resources until GPU use
+completes. Do not require unused bindings or dummy resources before their rendering
+paths exist. Runtime descriptor arrays and update-after-bind are not required for the
+standard graphics path.
 
 Frame data provides camera transforms, position, exposure, ambient light and the
 counts needed by the active pass. Shadow passes use the light view's transforms
@@ -467,16 +484,12 @@ Scene point lights use the entity's world position; directional and spot lights
 also use its local -Z direction transformed by the world rotation. Light range
 and cone shape do not scale with the entity.
 
-Material data provides linear base color and emissive, metallic, roughness,
-occlusion strength, normal scale and alpha cutoff. Built-in default: tint white,
-emissive black, metallic 0, roughness 1, occlusion strength 1, normal scale 1,
-cutoff 0.5. Clamp validated metallic/roughness/strength to [0,1] and reject
-non-finite inputs. A missing texture uses a semantic neutral value.
+Material parameter defaults, validation and neutral texture values are defined in
+[built-in materials](#built-in-materials). The renderer packs those values into the
+shader record below.
 
 Draw data supplies a full model matrix, inverse-transpose normal transform and
-linear tint. Select separate pipeline variants for single meshes and instanced
-meshes before the draw; the first renderer needs only the single-mesh variant.
-The instanced path reads per-instance data without a CPU update per vertex. The
+linear tint. Select compatible pipelines for single-mesh and instanced draws before submission. The instanced path reads per-instance data without a CPU update per vertex. The
 standard CPU geometry helper stores `MeshVertex` records with a 64-byte stride:
 position at offset 0, normal at 12, UV at 24, tangent at 32 and linear vertex
 color at 48 (white by default). This convenience format is not required for
@@ -485,23 +498,7 @@ A nonempty layout requires Position; semantics must be unique, use their defined
 float format, fit within the stride and not overlap. An empty layout creates
 upload-only storage.
 
-The current built-in renderer consumes Position for every draw, Normal for Lit
-materials, Tangent when a usable Lit normal map is set, and optional Color for either
-material model; a missing vertex color contributes white. It selects a compatible
-pipeline from the material model, layout stride, consumed attribute offsets, face mode
-and model determinant sign.
-`RenderFace::Front`, `Back` and `Both` select the visible side (s); negative
-determinants reverse the pipeline's front-face winding in both camera and shadow
-passes. Lit shading flips the normal for rendered back faces in `Back` and `Both`
-modes. Base-color, metallic-roughness, emissive and occlusion maps consume `TexCoord0`; a normal
-map consumes `TexCoord0` and `Tangent` when both are present. Without those maps, UV
-and tangent data are not required. A missing mesh normal remains a clear preflight
-error for Lit materials.
-Keep unused attributes out of vertex data. The current Unlit material uses base
-color and emission without light evaluation. Emission only changes the surface's
-own color; it does not illuminate other surfaces or create a bloom halo.
-Procedural clouds without a vertex binding and instance-driven data remain outside
-this implementation slice.
+The built-in renderer consumes Position for every draw, Normal for Lit materials, Tangent when a usable Lit normal map is set, and optional Color for either model; missing vertex color contributes white. Base-color, metallic-roughness, emissive and occlusion maps consume TexCoord0; a normal map also requires Tangent. Without those maps, UV and tangent data are not required. A missing mesh normal is a preflight error for Lit materials.
 
 Current material parameters use one 64-byte std430 storage-buffer record per
 draw: metallic at offset 0, roughness at 4, the Lit flag at 8, `RenderFace` at
@@ -515,33 +512,9 @@ host/shader record layout synchronized.
 
 ### Materials, faces, and output
 
-Built-in Lit uses a direct-light GGX/Smith/Schlick metallic/roughness BRDF with
-dielectric F0=0.04, Lambert diffuse and material maps. It uses the supplied
-environment for indirect lighting, or the simple ambient term when no
-environment is supplied. Unlit uses base color and emission. Base color multiplies texture, material tint,
-instance tint and vertex color (white when absent). The linear emissive factor
-multiplies an optional sRGB emissive texture; its alpha is ignored. Emission is
-added before tone mapping in both Lit and Unlit shading, but does not affect other
-surfaces or the shadow pass. Base-color and emissive textures decode sRGB to
-linear. Metallic/roughness, normal and occlusion textures decode linear. Metallic/roughness
-texture uses B/G channels, occlusion R, and tangent-space normal XYZ. Normal-map XY
-is multiplied by `normalScale` before tangent-to-world conversion. A normal map ignored
-for a missing UV or tangent leaves the interpolated mesh normal unchanged. Missing
-metallic/roughness uses (1,1,1), missing occlusion
-uses white, and a missing emissive texture uses white (the default emissive factor
-is black, so default emission remains black). Import computes missing normals and
-tangents where UVs allow; if
-UV/tangents are unusable it disables the normal map with a warning. Tangent `.w`
-is handedness and bitangent is `cross(N,T)*tangent.w*sign(det(model))` after
-normal-matrix transform and tangent orthogonalization. For a rendered back face,
-flip N before forming the bitangent. The projection applies the Vulkan Y flip
-once; with the positive-height viewport, counterclockwise front-face state
-represents the outward-wound positive-determinant meshes used by Panda's geometry
-helpers. A negative world determinant reverses front-face state in camera and
-shadow passes. Face mode controls culling independently of the corrected
-shading normal.
-
-Use `R16G16B16A16_SFLOAT` HDR color and MSAA resolve attachments, checking
+Material behavior and face handling are defined in [built-in materials](#built-in-materials)
+and [alpha and face selection](#alpha-and-face-selection). The first-version output
+path uses `R16G16B16A16_SFLOAT` HDR color and MSAA resolve attachments, checking
 required format/sample/usage support. Prefer `D32_SFLOAT` camera/shadow depth,
 allow `D16_UNORM` if sampled-depth/attachment capabilities support it, and
 report the effective format. If no required HDR/depth format is usable, fail
@@ -603,7 +576,7 @@ replacement. Warmup covers known scene program and state combinations; first use
 outside warmup is reported. Cache correctness never substitutes for the actual
 key or shader-interface validation.
 
-### Reference sphere projection and tests
+### Reference sphere projection
 
 In the GPU vertex stage, project the eight corners and near-plane-clipped edges
 of each sphere's conservative view-space AABB, clamp the resulting screen rect
@@ -612,25 +585,17 @@ the view origin lies inside the sphere, use the full viewport rect. The fragment
 ray tests both sphere roots and writes the nearest positive hit within the
 pass's near/far clip range; misses discard. This applies to
 orthographic/perspective camera and directional/spot/point shadow views. A
-radius-zero slot discards. Verify the bound against a tessellated sphere across
-off-axis, near-clipped and inside cases; do not rely on the old center-plane
-square. The example's projection runs entirely on the GPU.
+radius-zero slot discards. The conservative bound covers off-axis, near-clipped and
+camera-inside cases; it does not rely on the old center-plane square. The example
+projection runs entirely on the GPU.
 
-Acceptance requires reflected offset/stride tests, CPU projection/decomposition
-tests, a GPU first cube with shadow, each light type, 65 lights with an enlarged
-budget, camera/shadow alpha agreement, back-face/negative-scale/tangent checks,
-tone-map and color-space captures, format/MSAA/AF fallback, wrong-cache
-rejection, custom resource/shadow reload rejection, and sphere-versus-mesh depth
-captures. Use RenderDoc traces and timestamps to verify draws and transitions.
 
-## Required evidence
 
-Test color-only/textured/instanced tint equivalence, color-space handling,
-negative scale, both-sided normals, alpha clipping in camera and shadow passes,
-and light counts above legacy fixed limits. Capture directional/spot/point
-shadows, AA mode fallback, mip transitions, and custom-shader layout rejection.
-Measure actual draw and submission counts for a GPU cloud rather than judging
-performance visually.
+## Verification
+
+Recurring checks for shader layouts, material behavior, output color and GPU
+rendering are defined in [quality](../../development/quality.md#tests-and-evidence).
+Record run-specific results with the change or CI history.
 
 References:
 [Vulkan versions](https://docs.vulkan.org/guide/latest/versions.html),
