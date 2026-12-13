@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <panda/rendering/PerformanceManager.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <vector>
@@ -37,8 +38,14 @@ public:
     [[nodiscard]] auto takeAvailableSamples() -> Result<std::vector<FramePerformanceSample>>;
     [[nodiscard]] auto recordStart(std::size_t slotIndex, vk::CommandBuffer command) -> Result<void>;
     void recordEnd(std::size_t slotIndex, vk::CommandBuffer command) const;
+    void recordShadowEnd(std::size_t slotIndex, vk::CommandBuffer command) const;
     void markSubmitted(std::size_t slotIndex, CompletionPoint submissionPoint) noexcept;
     void recordCpuFrameDuration(std::size_t slotIndex, std::chrono::nanoseconds duration) noexcept;
+    void recordCpuPresentDuration(std::size_t slotIndex, std::chrono::nanoseconds duration) noexcept;
+    void recordCpuFrameSlotWaitDuration(std::size_t slotIndex, std::chrono::nanoseconds duration) noexcept;
+    void recordCpuWindowWaitDurations(std::size_t slotIndex,
+                                      std::chrono::nanoseconds acquire,
+                                      std::chrono::nanoseconds imageWait) noexcept;
 
 private:
     struct QuerySlot
@@ -48,6 +55,10 @@ private:
         CompletionPoint submissionPoint;
         std::uint64_t frameIndex {0};
         std::chrono::nanoseconds cpuFrameDuration {};
+        std::optional<std::chrono::nanoseconds> cpuPresentDuration;
+        std::optional<std::chrono::nanoseconds> cpuFrameSlotWaitDuration;
+        std::optional<std::chrono::nanoseconds> cpuAcquireDuration;
+        std::optional<std::chrono::nanoseconds> cpuImageWaitDuration;
     };
 
     struct ReadySample
@@ -59,8 +70,10 @@ private:
     [[nodiscard]] auto collect(std::size_t slotIndex) -> Result<bool>;
     [[nodiscard]] auto isSubmissionComplete(const QuerySlot& slot) -> Result<bool>;
     [[nodiscard]] auto collectCompleted(QuerySlot& slot) -> Result<bool>;
+    [[nodiscard]] auto makeSample(const QuerySlot& slot, const std::array<std::uint64_t, 6>& values) const
+        -> Result<FramePerformanceSample>;
     [[nodiscard]] auto readReadyTimestamps(const QuerySlot& slot)
-        -> Result<std::optional<std::array<std::uint64_t, 4>>>;
+        -> Result<std::optional<std::array<std::uint64_t, 6>>>;
     [[nodiscard]] auto collectAvailableSamples() -> Result<void>;
     [[nodiscard]] auto duration(std::uint64_t start, std::uint64_t end) const -> Result<std::chrono::nanoseconds>;
 

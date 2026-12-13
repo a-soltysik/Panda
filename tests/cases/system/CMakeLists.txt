@@ -1,4 +1,17 @@
 if(TARGET Panda::Window)
+    if(PANDA_BUILD_BENCHMARKS)
+        panda_add_test(panda_system_benchmark_reference system
+            SOURCES BenchmarkReference.cpp
+                "${PROJECT_SOURCE_DIR}/benchmarks/src/VulkanSmokeRunBackend.cpp"
+                "${PROJECT_SOURCE_DIR}/benchmarks/src/ParticleScene.cpp"
+                "${PROJECT_SOURCE_DIR}/benchmarks/src/ReferenceGeometry.cpp"
+            INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/benchmarks/src"
+            LIBRARIES Panda::Panda Panda::Tools Panda::Window)
+        panda_add_shaders(panda_system_benchmark_reference
+            NAMESPACE demo::particle_shader
+            SOURCE_ROOT "${PROJECT_SOURCE_DIR}/examples/gpu_particles"
+            SOURCES particle.vert particle.frag)
+    endif()
     panda_add_test(panda_system_application_startup system
         SOURCES ApplicationStartup.cpp
         HEADERS "${PROJECT_SOURCE_DIR}/tests/support/GlfwTestSupport.hpp"

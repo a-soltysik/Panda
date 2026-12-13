@@ -3,6 +3,7 @@ panda_add_component(panda_core
         INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/core"
         SOURCES
         Panda.cpp
+        Stopwatch.cpp
         Camera.cpp
         Material.cpp
         Projection.cpp
@@ -81,6 +82,7 @@ panda_add_component(panda_core
         vulkan/resources/TextureResource.cpp
         vulkan/resources/OffscreenTargetResource.cpp
         PUBLIC_HEADERS
+        panda/Stopwatch.hpp
         panda/resources/Buffer.hpp
         panda/compute/ComputeProgram.hpp
         panda/compute/ComputeResources.hpp

@@ -3,6 +3,7 @@
 #include <imgui.h>
 #include <vulkan/vulkan_core.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -11,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <panda/EngineOptions.hpp>
+#include <panda/Stopwatch.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/FrameResult.hpp>
@@ -128,6 +130,7 @@ WindowPresentation::WindowPresentation(const WindowPresentationCreateInfo& info)
       _requestedPresentationMode {info.presentationMode},
       _lastPresentationMode {info.presentationMode},
       _submissions {info.submissions},
+      _performance {info.performance},
       _textureFilteringPreset {info.textureFilteringPreset},
       _guiOverlay {info.guiOverlay}
 {
@@ -415,16 +418,15 @@ auto WindowPresentation::submitAcquiredCaptureFrame(const AcquiredImage& acquire
     {
         return std::unexpected {waited.error()};
     }
-    const auto output = makeWindowCaptureOutput(image, activeGeneration().extent, activeGeneration().format);
     auto submissionValue = std::uint64_t {};
-    const auto capture =
-        presentation::WindowCaptureRequest {.view = request.view,
-                                            .target = request.target,
-                                            .output = output,
-                                            .acquire = *_acquireSemaphores.at(slotIndex),
-                                            .finished = *image.renderFinished,
-                                            .submittedValue = submissionValue,
-                                            .submittedPerformanceSlot = request.submittedPerformanceSlot};
+    const auto capture = presentation::WindowCaptureRequest {
+        .view = request.view,
+        .target = request.target,
+        .output = makeWindowCaptureOutput(image, activeGeneration().extent, activeGeneration().format),
+        .acquire = *_acquireSemaphores.at(slotIndex),
+        .finished = *image.renderFinished,
+        .submittedValue = submissionValue,
+        .submittedPerformanceSlot = request.submittedPerformanceSlot};
     const auto rendered = request.rendering.renderWithCapture(capture);
     if (!rendered)
     {
@@ -434,7 +436,10 @@ auto WindowPresentation::submitAcquiredCaptureFrame(const AcquiredImage& acquire
     _execution->setLastCompletion(slotIndex, submissionValue);
     image.initialized = true;
     _nextSlot = (_nextSlot + 1) % _acquireSemaphores.size();
-    return presentFrame(acquired, submissionValue, rendered->effectiveSampleCount, rendered->effectiveAnisotropy);
+    auto frameResult = FrameResult {.completion = {},
+                                    .effectiveSampleCount = rendered->effectiveSampleCount,
+                                    .effectiveAnisotropy = rendered->effectiveAnisotropy};
+    return presentFrame(acquired, submissionValue, frameResult, request.submittedPerformanceSlot);
 }
 
 auto WindowPresentation::executeAcquiredFrame(std::size_t slotIndex,
@@ -479,10 +484,10 @@ auto WindowPresentation::submitAcquiredFrame(const AcquiredImage& acquired,
     {
         submittedPerformanceSlot = slotIndex;
     }
-    return presentFrame(acquired,
-                        *completion,
-                        _execution->getSampleCount(view),
-                        _execution->getEffectiveAnisotropy(view));
+    auto frameResult = FrameResult {.completion = {},
+                                    .effectiveSampleCount = _execution->getSampleCount(view),
+                                    .effectiveAnisotropy = _execution->getEffectiveAnisotropy(view)};
+    return presentFrame(acquired, *completion, frameResult, submittedPerformanceSlot);
 }
 
 auto WindowPresentation::nonReadyFrameResult(AcquiredImage::Status status) -> std::optional<FrameResult>
@@ -587,6 +592,8 @@ auto WindowPresentation::acquireFrame(std::size_t slotIndex) -> std::expected<Ac
     }
     static constexpr auto timeoutNanoseconds = std::uint64_t {1'000'000'000};
     auto index = std::numeric_limits<std::uint32_t>::max();
+    auto stopwatch = Stopwatch {};
+    stopwatch.start();
     const auto result =
         _device.getDispatcher()->vkAcquireNextImageKHR(static_cast<VkDevice>(*_device),
                                                        static_cast<VkSwapchainKHR>(*activeGeneration().swapchain),
@@ -594,6 +601,7 @@ auto WindowPresentation::acquireFrame(std::size_t slotIndex) -> std::expected<Ac
                                                        static_cast<VkSemaphore>(*_acquireSemaphores.at(slotIndex)),
                                                        VkFence {},
                                                        &index);
+    _acquireDuration = stopwatch.elapsedAs<std::chrono::nanoseconds>();
     return interpretAcquiredImage(static_cast<vk::Result>(result), index);
 }
 
@@ -627,14 +635,14 @@ auto WindowPresentation::interpretAcquiredImage(vk::Result result, std::uint32_t
 
 auto WindowPresentation::waitImage(std::size_t slotIndex, std::uint32_t index) -> std::expected<void, Error>
 {
+    _imageWaitDuration = {};
     auto& image = activeGeneration().images.at(index);
     if (!image.presentPending)
     {
         return {};
     }
-    static constexpr auto timeoutNanoseconds = std::uint64_t {10'000'000'000};
     const auto fence = *image.presentFence;
-    const auto waited = _device.waitForFences(fence, vk::True, timeoutNanoseconds);
+    const auto waited = waitImageFence(fence);
     if (waited != vk::Result::eSuccess)
     {
         const auto cleanup = abortAcquire({.slotIndex = slotIndex, .imageIndex = index});
@@ -648,6 +656,16 @@ auto WindowPresentation::waitImage(std::size_t slotIndex, std::uint32_t index) -
     }
     image.presentPending = false;
     return {};
+}
+
+auto WindowPresentation::waitImageFence(vk::Fence fence) -> vk::Result
+{
+    static constexpr auto timeoutNanoseconds = std::uint64_t {10'000'000'000};
+    auto stopwatch = Stopwatch {};
+    stopwatch.start();
+    const auto waited = _device.waitForFences(fence, vk::True, timeoutNanoseconds);
+    _imageWaitDuration = stopwatch.elapsedAs<std::chrono::nanoseconds>();
+    return waited;
 }
 
 auto WindowPresentation::submitRecordedFrame(std::size_t slotIndex, const SwapchainImage& image)
@@ -776,16 +794,23 @@ auto WindowPresentation::queuePresent(const SwapchainImage& image, std::uint32_t
 
 auto WindowPresentation::presentFrame(const AcquiredImage& acquired,
                                       std::uint64_t completion,
-                                      SampleCount sampleCount,
-                                      float effectiveAnisotropy) -> std::expected<FrameResult, Error>
+                                      FrameResult& frameResult,
+                                      const std::optional<std::size_t>& performanceSlot)
+    -> std::expected<FrameResult, Error>
 {
+    auto stopwatch = Stopwatch {};
+    stopwatch.start();
     const auto presented = queuePresent(activeGeneration().images.at(acquired.index), acquired.index);
+    const auto duration = stopwatch.elapsedAs<std::chrono::nanoseconds>();
+    if (_performance != nullptr && performanceSlot)
+    {
+        _performance->recordCpuPresentDuration(*performanceSlot, duration);
+        _performance->recordCpuWindowWaitDurations(*performanceSlot, _acquireDuration, _imageWaitDuration);
+    }
     if (presented == vk::Result::eSuccess || presented == vk::Result::eSuboptimalKHR ||
         presented == vk::Result::eErrorOutOfDateKHR || presented == vk::Result::eErrorSurfaceLostKHR)
     {
-        const auto frameResult = FrameResult {.completion = _submissions.getPoint(completion),
-                                              .effectiveSampleCount = sampleCount,
-                                              .effectiveAnisotropy = effectiveAnisotropy};
+        frameResult.completion = _submissions.getPoint(completion);
         return finishSuccessfulPresent(acquired, presented, frameResult);
     }
     if (presented == vk::Result::eErrorDeviceLost)

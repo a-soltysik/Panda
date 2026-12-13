@@ -460,9 +460,12 @@ auto encodeOrigin(const ::panda::detail::SceneAssetOrigin& origin, const std::fi
     };
 }
 
-auto encodeAssets(const SceneAssets& assets, const std::filesystem::path& root) -> Result<Json>
+auto encodeAssets(const SceneAssets& assets,
+                  const std::filesystem::path& root,
+                  std::map<std::uint64_t, AssetId>& canonicalIds) -> Result<Json>
 {
     auto entries = Json::array();
+    auto sourceIds = std::map<std::pair<std::filesystem::path, std::string>, AssetId> {};
     for (const auto& asset : assets)
     {
         const auto* origin = getOrigin(asset.resource);
@@ -472,12 +475,58 @@ auto encodeAssets(const SceneAssets& assets, const std::filesystem::path& root) 
                 makeError(ErrorCode::NotSerializable,
                           "Scene asset " + std::to_string(asset.id.getValue()) + " has no portable source")};
         }
+        const auto key = std::pair {origin->file.lexically_normal(), origin->selector};
+        const auto [source, inserted] = sourceIds.try_emplace(key, asset.id);
+        canonicalIds.emplace(asset.id.getValue(), source->second);
+        if (!inserted)
+        {
+            continue;
+        }
         entries.push_back({
-            {"id", asset.id},
+            {"id", source->second},
             {"source", encodeOrigin(*origin, root)}
         });
     }
     return entries;
+}
+
+void remapAssetId(std::optional<AssetId>& id, const std::map<std::uint64_t, AssetId>& canonicalIds)
+{
+    if (id)
+    {
+        id = canonicalIds.at(id->getValue());
+    }
+}
+
+void remapAssetId(AssetId& id, const std::map<std::uint64_t, AssetId>& canonicalIds)
+{
+    id = canonicalIds.at(id.getValue());
+}
+
+void remapAssetIds(SceneDocument& document, const std::map<std::uint64_t, AssetId>& canonicalIds)
+{
+    remapAssetId(document.skyboxAssetId, canonicalIds);
+    if (document.environment)
+    {
+        remapAssetId(document.environment->diffuseIrradianceAssetId, canonicalIds);
+        remapAssetId(document.environment->specularRadianceAssetId, canonicalIds);
+    }
+    for (auto& material : document.materials)
+    {
+        remapAssetId(material.baseColorTextureAssetId, canonicalIds);
+        remapAssetId(material.metallicRoughnessTextureAssetId, canonicalIds);
+        remapAssetId(material.emissiveTextureAssetId, canonicalIds);
+        remapAssetId(material.normalTextureAssetId, canonicalIds);
+        remapAssetId(material.occlusionTextureAssetId, canonicalIds);
+        remapAssetId(material.shaderProgramAssetId, canonicalIds);
+    }
+    for (auto& object : document.objects)
+    {
+        if (object.mesh)
+        {
+            remapAssetId(object.mesh->assetId, canonicalIds);
+        }
+    }
 }
 
 using ImportedModels = std::map<std::filesystem::path, import::ImportedAsset>;
@@ -630,13 +679,16 @@ auto detail::encodeSceneFile(const Scene& scene, const std::filesystem::path& pa
         {
             return std::unexpected {snapshot.error()};
         }
-        const auto assets = encodeAssets(snapshot->assets, sceneDirectory(path));
+        auto canonicalIds = std::map<std::uint64_t, AssetId> {};
+        auto assets = encodeAssets(snapshot->assets, sceneDirectory(path), canonicalIds);
         if (!assets)
         {
             return std::unexpected {assets.error()};
         }
-        auto json = sceneJson(snapshot->document);
-        json["assets"] = *assets;
+        auto document = snapshot->document;
+        remapAssetIds(document, canonicalIds);
+        auto json = sceneJson(document);
+        json["assets"] = std::move(*assets);
         return json.dump(2);
     }
     catch (const std::exception& error)

@@ -3,6 +3,7 @@
 #include <chrono>
 #include <nlohmann/json.hpp>  // IWYU pragma: keep
 #include <nlohmann/json_fwd.hpp>
+#include <optional>
 #include <panda/EngineOptions.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
@@ -45,18 +46,26 @@ TEST(BenchmarkReport, SerializesSchemaMetadataAndPerFrameCpuAndGpuStatistics)
     run.frameSamples = {
         {.frameIndex = 7,
          .cpuFrameDuration = std::chrono::nanoseconds {150},
-         .gpuExecutionDuration = std::chrono::nanoseconds {100}},
+         .gpuExecutionDuration = std::chrono::nanoseconds {100},
+         .cpuPresentDuration = std::chrono::nanoseconds {30},
+         .cpuFrameSlotWaitDuration = std::chrono::nanoseconds {12},
+         .cpuAcquireDuration = std::nullopt,
+         .cpuImageWaitDuration = std::nullopt,
+         .gpuShadowDuration = std::chrono::nanoseconds {40},
+         .gpuCameraAndOutputDuration = std::chrono::nanoseconds {60}},
         {.frameIndex = 8,
          .cpuFrameDuration = std::chrono::nanoseconds {250},
-         .gpuExecutionDuration = std::chrono::nanoseconds {200}}
+         .gpuExecutionDuration = std::chrono::nanoseconds {200},
+         .cpuPresentDuration = std::nullopt,
+         .cpuFrameSlotWaitDuration = std::nullopt,
+         .cpuAcquireDuration = std::nullopt,
+         .cpuImageWaitDuration = std::nullopt}
     };
     report.runs.push_back(std::move(run));
 
     const auto json = nlohmann::json::parse(panda_bench::serialize(report));
 
-    EXPECT_EQ(json.at("schemaVersion"), 10);
-    EXPECT_EQ(json.at("profile").at("name"), "smoke");
-    EXPECT_EQ(json.at("profile").at("version"), 7);
+    EXPECT_EQ(json.at("profile"), "smoke");
     EXPECT_EQ(json.at("workload"), "renderStaticColoredScene");
     EXPECT_EQ(json.at("code").at("revision"), "123456789abc");
     EXPECT_FALSE(json.at("code").contains("dirtyAtConfigure"));
@@ -84,24 +93,91 @@ TEST(BenchmarkReport, SerializesSchemaMetadataAndPerFrameCpuAndGpuStatistics)
     EXPECT_EQ(json.at("runs").at(0).at("cpuFrameDurationStatistics").at("p95Nanoseconds"), 250);
     EXPECT_EQ(json.at("runs").at(0).at("gpuExecutionDurationStatistics").at("p50Nanoseconds"), 100);
     EXPECT_EQ(json.at("runs").at(0).at("gpuExecutionDurationStatistics").at("p95Nanoseconds"), 200);
+    EXPECT_EQ(json.at("runs").at(0).at("gpuShadowDurationStatistics").at("p95Nanoseconds"), 40);
+    EXPECT_EQ(json.at("runs").at(0).at("gpuCameraAndOutputDurationStatistics").at("p95Nanoseconds"), 60);
     EXPECT_EQ(json.at("runs").at(0).at("frameSamples").size(), 2U);
     EXPECT_EQ(json.at("runs").at(0).at("frameSamples").at(0).at("cpuFrameDurationNanoseconds"), 150);
     EXPECT_EQ(json.at("runs").at(0).at("frameSamples").at(0).at("gpuExecutionDurationNanoseconds"), 100);
+    EXPECT_EQ(json.at("runs").at(0).at("frameSamples").at(0).at("cpuPresentDurationNanoseconds"), 30);
+    EXPECT_EQ(json.at("runs").at(0).at("frameSamples").at(0).at("cpuFrameSlotWaitDurationNanoseconds"), 12);
+    EXPECT_TRUE(json.at("runs").at(0).at("frameSamples").at(1).at("cpuPresentDurationNanoseconds").is_null());
     EXPECT_EQ(json.at("outcome").at("status"), "complete");
+}
+
+TEST(BenchmarkReport, AggregatesSamplesAndKeepsWorstRunSeparate)
+{
+    auto report = panda_bench::Report {};
+    auto first = panda_bench::RunReport {};
+    first.frameSamples = {
+        {.frameIndex = 0,
+         .cpuFrameDuration = std::chrono::nanoseconds {10},
+         .gpuExecutionDuration = std::chrono::nanoseconds {100},
+         .cpuPresentDuration = std::nullopt,
+         .cpuFrameSlotWaitDuration = std::nullopt,
+         .cpuAcquireDuration = std::nullopt,
+         .cpuImageWaitDuration = std::nullopt},
+        {.frameIndex = 1,
+         .cpuFrameDuration = std::chrono::nanoseconds {20},
+         .gpuExecutionDuration = std::chrono::nanoseconds {200},
+         .cpuPresentDuration = std::nullopt,
+         .cpuFrameSlotWaitDuration = std::nullopt,
+         .cpuAcquireDuration = std::nullopt,
+         .cpuImageWaitDuration = std::nullopt}
+    };
+    auto second = panda_bench::RunReport {};
+    second.frameSamples = {
+        {.frameIndex = 0,
+         .cpuFrameDuration = std::chrono::nanoseconds {30},
+         .gpuExecutionDuration = std::chrono::nanoseconds {50},
+         .cpuPresentDuration = std::nullopt,
+         .cpuFrameSlotWaitDuration = std::nullopt,
+         .cpuAcquireDuration = std::nullopt,
+         .cpuImageWaitDuration = std::nullopt}
+    };
+    report.runs = {first, second, panda_bench::RunReport {}};
+    const auto json = nlohmann::json::parse(panda_bench::serialize(report));
+    const auto& aggregate = json.at("aggregate");
+    EXPECT_EQ(aggregate.at("pooledCpuFrameDurationStatistics").at("sampleCount"), 3);
+    EXPECT_EQ(aggregate.at("pooledCpuFrameDurationStatistics").at("p50Nanoseconds"), 20);
+    EXPECT_EQ(aggregate.at("worstRunCpuP95Nanoseconds"), 30);
+    EXPECT_EQ(aggregate.at("worstRunGpuP95Nanoseconds"), 200);
+    const auto empty = nlohmann::json::parse(panda_bench::serialize(panda_bench::Report {}));
+    EXPECT_TRUE(empty.at("aggregate").at("worstRunCpuP95Nanoseconds").is_null());
+    EXPECT_TRUE(empty.at("aggregate").at("pooledGpuExecutionDurationStatistics").is_null());
+}
+
+TEST(BenchmarkReport, DoesNotPoolRunsWithDifferentEffectiveSettings)
+{
+    auto first = panda_bench::RunReport {};
+    first.framebufferWidth = 1920;
+    first.frameSamples = {
+        {.frameIndex = 0,
+         .cpuFrameDuration = std::chrono::nanoseconds {10},
+         .gpuExecutionDuration = std::chrono::nanoseconds {20},
+         .cpuPresentDuration = std::nullopt,
+         .cpuFrameSlotWaitDuration = std::nullopt,
+         .cpuAcquireDuration = std::nullopt,
+         .cpuImageWaitDuration = std::nullopt}
+    };
+    auto second = first;
+    second.framebufferWidth = 1280;
+    auto report = panda_bench::Report {};
+    report.runs = {first, second};
+    const auto json = nlohmann::json::parse(panda_bench::serialize(report));
+    EXPECT_TRUE(json.at("aggregate").is_null());
+    EXPECT_EQ(json.at("runs").size(), 2U);
 }
 
 TEST(BenchmarkReport, RecordsTheParticleWorkloadAndRequestedCount)
 {
     auto report = panda_bench::Report {};
     report.profileName = "gpu-particles";
-    report.profileVersion = 1;
     report.workloadName = "renderGpuParticles";
     report.requestedParticleCount = 100'000;
 
     const auto json = nlohmann::json::parse(panda_bench::serialize(report));
 
-    EXPECT_EQ(json.at("profile").at("name"), "gpu-particles");
-    EXPECT_EQ(json.at("profile").at("version"), 1);
+    EXPECT_EQ(json.at("profile"), "gpu-particles");
     EXPECT_EQ(json.at("workload"), "renderGpuParticles");
     EXPECT_EQ(json.at("settings").at("requestedParticleCount"), 100'000);
 }

@@ -2,7 +2,7 @@
 
 #include <gmock/gmock.h>
 
-#include <panda/tools/Stopwatch.hpp>
+#include <panda/Stopwatch.hpp>
 
 namespace panda::test
 {
@@ -12,7 +12,7 @@ class StopwatchMock
 {
 public:
     MOCK_METHOD(void, start, (), ());
-    MOCK_METHOD(panda::tools::Stopwatch::Duration, elapsed, (), (const));
+    MOCK_METHOD(panda::Stopwatch::Duration, elapsed, (), (const));
     MOCK_METHOD(float, elapsedSeconds, (), (const));
     MOCK_METHOD(float, deltaSeconds, (), ());
 };

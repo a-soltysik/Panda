@@ -569,7 +569,7 @@ protected:
                                       const VkAllocationCallbacks*,
                                       VkQueryPool* output) {
                     EXPECT_EQ(info->queryType, VK_QUERY_TYPE_TIMESTAMP);
-                    EXPECT_EQ(info->queryCount, 2U);
+                    EXPECT_EQ(info->queryCount, 3U);
                     *output = queryPool;
                     return success;
                 });
@@ -1922,9 +1922,10 @@ TEST_F(ContextResourcesIntegration, HeadlessOffscreenSubmissionProducesPairedTim
     EXPECT_CALL(vulkan, vkResetCommandPool(device, commandPools.front(), 0)).WillOnce(Return(success));
     EXPECT_CALL(vulkan, vkBeginCommandBuffer(commandBuffers.front(), NotNull())).WillOnce(Return(success));
     EXPECT_CALL(vulkan, vkCmdPipelineBarrier2(commandBuffers.front(), NotNull()));
-    EXPECT_CALL(vulkan, vkCmdResetQueryPool(commandBuffers.front(), offscreenQueryPool, 0, 2));
+    EXPECT_CALL(vulkan, vkCmdResetQueryPool(commandBuffers.front(), offscreenQueryPool, 0, 3));
     EXPECT_CALL(vulkan, vkCmdWriteTimestamp2(commandBuffers.front(), _, offscreenQueryPool, 0));
     EXPECT_CALL(vulkan, vkCmdWriteTimestamp2(commandBuffers.front(), _, offscreenQueryPool, 1));
+    EXPECT_CALL(vulkan, vkCmdWriteTimestamp2(commandBuffers.front(), _, offscreenQueryPool, 2));
     EXPECT_CALL(vulkan, vkCmdBeginRendering(commandBuffers.front(), NotNull()));
     EXPECT_CALL(vulkan, vkCmdEndRendering(commandBuffers.front()));
     EXPECT_CALL(vulkan, vkEndCommandBuffer(commandBuffers.front())).WillOnce(Return(success));
@@ -1945,7 +1946,7 @@ TEST_F(ContextResourcesIntegration, HeadlessOffscreenSubmissionProducesPairedTim
             *value = 1;
             return success;
         });
-    EXPECT_CALL(vulkan, vkGetQueryPoolResults(device, offscreenQueryPool, 0, 2, _, NotNull(), _, _))
+    EXPECT_CALL(vulkan, vkGetQueryPoolResults(device, offscreenQueryPool, 0, 3, _, NotNull(), _, _))
         .WillOnce([](VkDevice,
                      VkQueryPool,
                      std::uint32_t,
@@ -1954,7 +1955,7 @@ TEST_F(ContextResourcesIntegration, HeadlessOffscreenSubmissionProducesPairedTim
                      void* output,
                      VkDeviceSize,
                      VkQueryResultFlags) {
-            const auto values = std::array<std::uint64_t, 4> {100, 1, 140, 1};
+            const auto values = std::array<std::uint64_t, 6> {100, 1, 100, 1, 140, 1};
             const auto valueOutput = std::span {static_cast<std::uint64_t*>(output), values.size()};
             std::ranges::copy(values, valueOutput.begin());
             return success;

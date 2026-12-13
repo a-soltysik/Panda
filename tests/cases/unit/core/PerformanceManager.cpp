@@ -75,7 +75,7 @@ protected:
                                        const VkAllocationCallbacks*,
                                        VkQueryPool* output) {
                 EXPECT_EQ(info->queryType, VK_QUERY_TYPE_TIMESTAMP);
-                EXPECT_EQ(info->queryCount, 2U);
+                EXPECT_EQ(info->queryCount, 3U);
                 if (result == success)
                 {
                     *output = handle;
@@ -103,8 +103,8 @@ protected:
                     vkGetQueryPoolResults(_,
                                           handle,
                                           0,
-                                          2,
-                                          sizeof(std::array<std::uint64_t, 4>),
+                                          3,
+                                          sizeof(std::array<std::uint64_t, 6>),
                                           _,
                                           sizeof(std::uint64_t) * 2,
                                           resultFlags))
@@ -116,7 +116,8 @@ protected:
                                        void* output,
                                        VkDeviceSize,
                                        VkQueryResultFlags) {
-                std::memcpy(output, values.data(), sizeof(std::array<std::uint64_t, 4>));
+                const auto expanded = std::array {values[0], values[1], values[0], values[1], values[2], values[3]};
+                std::memcpy(output, expanded.data(), sizeof(expanded));
                 return result;
             });
     }
@@ -186,20 +187,24 @@ TEST_F(PerformanceManagerTest, CreatesTwoTimestampPoolsAndRecordsFrameMarkers)
     ASSERT_TRUE(manager.initialize());
     auto* const commandHandle = static_cast<VkCommandBuffer>(command);
 
-    EXPECT_CALL(vulkan, vkCmdResetQueryPool(commandHandle, pool0, 0, 2));
-    EXPECT_CALL(
-        vulkan,
-        vkCmdWriteTimestamp2(commandHandle,
-                             static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eColorAttachmentOutput),
-                             pool0,
-                             0));
-    EXPECT_CALL(
-        vulkan,
-        vkCmdWriteTimestamp2(commandHandle,
-                             static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eColorAttachmentOutput),
-                             pool0,
-                             1));
+    EXPECT_CALL(vulkan, vkCmdResetQueryPool(commandHandle, pool0, 0, 3));
+    EXPECT_CALL(vulkan,
+                vkCmdWriteTimestamp2(commandHandle,
+                                     static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eAllCommands),
+                                     pool0,
+                                     0));
+    EXPECT_CALL(vulkan,
+                vkCmdWriteTimestamp2(commandHandle,
+                                     static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eAllCommands),
+                                     pool0,
+                                     1));
+    EXPECT_CALL(vulkan,
+                vkCmdWriteTimestamp2(commandHandle,
+                                     static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eAllCommands),
+                                     pool0,
+                                     2));
     ASSERT_TRUE(manager.recordStart(0, command));
+    manager.recordShadowEnd(0, command);
     manager.recordEnd(0, command);
     markSubmitted(manager, 0);
 }
@@ -211,6 +216,9 @@ TEST_F(PerformanceManagerTest, ConvertsReadyTicksToNanosecondsAndLatestDoesNotCo
     ASSERT_TRUE(manager.initialize());
     markSubmitted(manager, 0);
     manager.recordCpuFrameDuration(0, std::chrono::nanoseconds {15});
+    manager.recordCpuPresentDuration(0, std::chrono::nanoseconds {7});
+    manager.recordCpuFrameSlotWaitDuration(0, std::chrono::nanoseconds {3});
+    manager.recordCpuWindowWaitDurations(0, std::chrono::nanoseconds {4}, std::chrono::nanoseconds {5});
     expectResults(pool0, {20, 1, 30, 1});
 
     const auto latest = manager.getLatestSample();
@@ -220,6 +228,10 @@ TEST_F(PerformanceManagerTest, ConvertsReadyTicksToNanosecondsAndLatestDoesNotCo
     EXPECT_EQ(latestSample.frameIndex, 0U);
     EXPECT_EQ(latestSample.cpuFrameDuration, std::chrono::nanoseconds {15});
     EXPECT_EQ(latestSample.gpuExecutionDuration, std::chrono::nanoseconds {25});
+    EXPECT_EQ(latestSample.cpuPresentDuration, std::chrono::nanoseconds {7});
+    EXPECT_EQ(latestSample.cpuFrameSlotWaitDuration, std::chrono::nanoseconds {3});
+    EXPECT_EQ(latestSample.cpuAcquireDuration, std::chrono::nanoseconds {4});
+    EXPECT_EQ(latestSample.cpuImageWaitDuration, std::chrono::nanoseconds {5});
     const auto repeated = manager.getLatestSample();
     ASSERT_TRUE(repeated);
     ASSERT_TRUE(repeated->has_value());
@@ -235,6 +247,97 @@ TEST_F(PerformanceManagerTest, ConvertsReadyTicksToNanosecondsAndLatestDoesNotCo
     const auto empty = manager.takeNextSample();
     ASSERT_TRUE(empty);
     EXPECT_FALSE(empty->has_value());
+}
+
+TEST_F(PerformanceManagerTest, ReusedSlotDoesNotRetainEarlierCpuWaitMeasurements)
+{
+    expectPools();
+    auto manager = makeManager();
+    ASSERT_TRUE(manager.initialize());
+    markSubmitted(manager, 0);
+    manager.recordCpuPresentDuration(0, std::chrono::nanoseconds {7});
+    manager.recordCpuFrameSlotWaitDuration(0, std::chrono::nanoseconds {3});
+    manager.recordCpuWindowWaitDurations(0, std::chrono::nanoseconds {4}, std::chrono::nanoseconds {5});
+    expectResults(pool0, {20, 1, 30, 1});
+    const auto first = manager.takeNextSample();
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(first->has_value());
+    markSubmitted(manager, 0);
+    expectResults(pool0, {40, 1, 50, 1});
+    const auto sample = manager.takeNextSample();
+    ASSERT_TRUE(sample);
+    ASSERT_TRUE(sample->has_value());
+    EXPECT_FALSE(sample->value().cpuPresentDuration);
+    EXPECT_FALSE(sample->value().cpuFrameSlotWaitDuration);
+    EXPECT_FALSE(sample->value().cpuAcquireDuration);
+    EXPECT_FALSE(sample->value().cpuImageWaitDuration);
+}
+
+TEST_F(PerformanceManagerTest, SeparatesShadowAndCameraTimings)
+{
+    expectPools();
+    auto manager = makeManager();
+    ASSERT_TRUE(manager.initialize());
+    markSubmitted(manager, 0);
+    EXPECT_CALL(vulkan,
+                vkGetQueryPoolResults(_,
+                                      pool0,
+                                      0,
+                                      3,
+                                      sizeof(std::array<std::uint64_t, 6>),
+                                      _,
+                                      sizeof(std::uint64_t) * 2,
+                                      resultFlags))
+        .WillOnce([](VkDevice,
+                     VkQueryPool,
+                     std::uint32_t,
+                     std::uint32_t,
+                     std::size_t,
+                     void* output,
+                     VkDeviceSize,
+                     VkQueryResultFlags) {
+            const auto values = std::array<std::uint64_t, 6> {20, 1, 24, 1, 30, 1};
+            std::memcpy(output, values.data(), sizeof(values));
+            return success;
+        });
+    const auto sample = manager.takeNextSample();
+    ASSERT_TRUE(sample);
+    ASSERT_TRUE(sample->has_value());
+    EXPECT_EQ(sample->value().gpuShadowDuration, std::chrono::nanoseconds {10});
+    EXPECT_EQ(sample->value().gpuCameraAndOutputDuration, std::chrono::nanoseconds {15});
+    EXPECT_EQ(sample->value().gpuExecutionDuration, std::chrono::nanoseconds {25});
+}
+
+TEST_F(PerformanceManagerTest, WaitsForTheShadowMarkerBeforeReturningASample)
+{
+    expectPools();
+    auto manager = makeManager();
+    ASSERT_TRUE(manager.initialize());
+    markSubmitted(manager, 0);
+    EXPECT_CALL(vulkan,
+                vkGetQueryPoolResults(_,
+                                      pool0,
+                                      0,
+                                      3,
+                                      sizeof(std::array<std::uint64_t, 6>),
+                                      _,
+                                      sizeof(std::uint64_t) * 2,
+                                      resultFlags))
+        .WillOnce([](VkDevice,
+                     VkQueryPool,
+                     std::uint32_t,
+                     std::uint32_t,
+                     std::size_t,
+                     void* output,
+                     VkDeviceSize,
+                     VkQueryResultFlags) {
+            const auto values = std::array<std::uint64_t, 6> {20, 1, 24, 0, 30, 1};
+            std::memcpy(output, values.data(), sizeof(values));
+            return unavailable;
+        });
+    const auto sample = manager.takeNextSample();
+    ASSERT_TRUE(sample);
+    EXPECT_FALSE(sample->has_value());
 }
 
 TEST_F(PerformanceManagerTest, ReusedQuerySlotWaitsForItsNewSubmissionBeforeReadingOldAvailability)
@@ -253,8 +356,8 @@ TEST_F(PerformanceManagerTest, ReusedQuerySlotWaitsForItsNewSubmissionBeforeRead
                 vkGetQueryPoolResults(_,
                                       pool0,
                                       0,
-                                      2,
-                                      sizeof(std::array<std::uint64_t, 4>),
+                                      3,
+                                      sizeof(std::array<std::uint64_t, 6>),
                                       _,
                                       sizeof(std::uint64_t) * 2,
                                       resultFlags))
@@ -267,7 +370,7 @@ TEST_F(PerformanceManagerTest, ReusedQuerySlotWaitsForItsNewSubmissionBeforeRead
                      void* output,
                      VkDeviceSize,
                      VkQueryResultFlags) {
-            const auto values = std::array<std::uint64_t, 4> {10, 1, 20, 1};
+            const auto values = std::array<std::uint64_t, 6> {10, 1, 10, 1, 20, 1};
             std::memcpy(output, values.data(), sizeof(values));
             return success;
         })
@@ -279,7 +382,7 @@ TEST_F(PerformanceManagerTest, ReusedQuerySlotWaitsForItsNewSubmissionBeforeRead
                      void* output,
                      VkDeviceSize,
                      VkQueryResultFlags) {
-            const auto values = std::array<std::uint64_t, 4> {30, 1, 50, 1};
+            const auto values = std::array<std::uint64_t, 6> {30, 1, 30, 1, 50, 1};
             std::memcpy(output, values.data(), sizeof(values));
             return success;
         });
@@ -289,19 +392,17 @@ TEST_F(PerformanceManagerTest, ReusedQuerySlotWaitsForItsNewSubmissionBeforeRead
     ASSERT_TRUE(oldSample->has_value());
     EXPECT_EQ(oldSample->value_or(panda::FramePerformanceSample {}).frameIndex, 0U);
 
-    EXPECT_CALL(vulkan, vkCmdResetQueryPool(static_cast<VkCommandBuffer>(command), pool0, 0, 2));
-    EXPECT_CALL(
-        vulkan,
-        vkCmdWriteTimestamp2(static_cast<VkCommandBuffer>(command),
-                             static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eColorAttachmentOutput),
-                             pool0,
-                             0));
-    EXPECT_CALL(
-        vulkan,
-        vkCmdWriteTimestamp2(static_cast<VkCommandBuffer>(command),
-                             static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eColorAttachmentOutput),
-                             pool0,
-                             1));
+    EXPECT_CALL(vulkan, vkCmdResetQueryPool(static_cast<VkCommandBuffer>(command), pool0, 0, 3));
+    EXPECT_CALL(vulkan,
+                vkCmdWriteTimestamp2(static_cast<VkCommandBuffer>(command),
+                                     static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eAllCommands),
+                                     pool0,
+                                     0));
+    EXPECT_CALL(vulkan,
+                vkCmdWriteTimestamp2(static_cast<VkCommandBuffer>(command),
+                                     static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eAllCommands),
+                                     pool0,
+                                     2));
     ASSERT_TRUE(manager.recordStart(0, command));
     manager.recordEnd(0, command);
     markSubmitted(manager, 0);

@@ -3,13 +3,11 @@ if(PANDA_BUILD_TOOLS)
         camera/Navigation.cpp
         debug/Draw.cpp
         image/StbImageWriter.cpp
-        image/Writer.cpp
-        Stopwatch.cpp)
+        image/Writer.cpp)
     set(panda_tools_public_headers
         panda/tools/camera/Navigation.hpp
         panda/tools/debug/Draw.hpp
-        panda/tools/image/Writer.hpp
-        panda/tools/Stopwatch.hpp)
+        panda/tools/image/Writer.hpp)
 
     panda_add_component(panda_tools
         ALIAS Panda::Tools

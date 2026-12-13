@@ -16,6 +16,7 @@
 #include <iostream>
 #include <memory>
 #include <panda/Engine.hpp>
+#include <panda/Stopwatch.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/diagnostics/Logger.hpp>
@@ -36,7 +37,6 @@
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/SubmissionManager.hpp>
 #include <panda/submission/UploadBatch.hpp>
-#include <panda/tools/Stopwatch.hpp>
 #include <panda/tools/gui/Window.hpp>
 #include <string>
 #include <tuple>
@@ -365,7 +365,7 @@ void run(const panda::tools::Window& window, const panda::Engine& engine)
     const auto meshes = createMeshes(engine);
     auto demo = Demo {};
     setupDemo(demo, meshes);
-    auto stopwatch = panda::tools::Stopwatch {};
+    auto stopwatch = panda::Stopwatch {};
     stopwatch.start();
     while (!window.shouldClose())
     {

@@ -27,6 +27,7 @@
 namespace panda::detail
 {
 class TextureResource;
+class PerformanceManagerImpl;
 }
 
 namespace panda::core::vulkan::renderer
@@ -39,6 +40,7 @@ struct MeshRendererCreateInfo
     vk::PhysicalDevice physicalDevice;
     const vk::raii::Device& device;
     resources::MemoryPool& pool;
+    ::panda::detail::PerformanceManagerImpl* performance;
     vk::Extent2D extent;
     vk::Format colorFormat;
     std::size_t frameCount;
@@ -67,7 +69,7 @@ public:
     [[nodiscard]] auto getSampleCount() const noexcept -> vk::SampleCountFlagBits;
     [[nodiscard]] auto getEffectiveAnisotropy(TextureFilteringPreset preset) const noexcept -> float;
     [[nodiscard]] auto getResolvedColorView(std::size_t frameIndex) const -> vk::ImageView;
-    void record(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
+    void record(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view, std::size_t performanceSlot);
     void markSubmitted(std::size_t frameIndex) noexcept;
 
 private:
@@ -156,6 +158,7 @@ private:
     vk::PhysicalDevice _physicalDevice;
     const vk::raii::Device& _device;
     resources::MemoryPool& _pool;
+    ::panda::detail::PerformanceManagerImpl* _performance;
     std::size_t _frameCount;
     std::uint32_t _maxLights;
     std::shared_ptr<TextureFilteringPreset> _textureFilteringPreset;

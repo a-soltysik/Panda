@@ -1,7 +1,7 @@
 #include <chrono>
-#include <panda/tools/Stopwatch.hpp>
+#include <panda/Stopwatch.hpp>
 
-namespace panda::tools
+namespace panda
 {
 void Stopwatch::start()
 {
@@ -15,7 +15,7 @@ auto Stopwatch::elapsed() const -> Duration
 
 auto Stopwatch::elapsedSeconds() const -> float
 {
-    return std::chrono::duration<float> {elapsed()}.count();
+    return elapsedAs<std::chrono::duration<float>>().count();
 }
 
 auto Stopwatch::deltaSeconds() -> float

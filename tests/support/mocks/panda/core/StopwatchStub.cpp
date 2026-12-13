@@ -1,9 +1,9 @@
-#include <panda/tools/Stopwatch.hpp>
+#include <panda/Stopwatch.hpp>
 
 #include "ScopedMock.hpp"
-#include "panda/tools/StopwatchMock.hpp"
+#include "panda/core/StopwatchMock.hpp"
 
-namespace panda::tools
+namespace panda
 {
 // Link-time replacements must keep the production member signatures.
 // NOLINTBEGIN(readability-convert-member-functions-to-static)

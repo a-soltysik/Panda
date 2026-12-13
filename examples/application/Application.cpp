@@ -7,11 +7,11 @@
 #include <glm/ext/vector_uint2.hpp>
 #include <iostream>
 #include <panda/Engine.hpp>
+#include <panda/Stopwatch.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/RenderFrame.hpp>
 #include <panda/scene/Scene.hpp>
 #include <panda/scene/SceneFile.hpp>
-#include <panda/tools/Stopwatch.hpp>
 #include <panda/tools/gui/Window.hpp>
 #include <span>
 #include <utility>
@@ -71,7 +71,7 @@ public:
 private:
     void runFrames()
     {
-        auto stopwatch = tools::Stopwatch {};
+        auto stopwatch = Stopwatch {};
         stopwatch.start();
         while (!_window.shouldClose())
         {
@@ -79,7 +79,7 @@ private:
         }
     }
 
-    void processFrame(tools::Stopwatch& stopwatch)
+    void processFrame(Stopwatch& stopwatch)
     {
         expect(_window.processInput(), "Poll window input");
         if (expect(_window.isMinimized(), "Check whether the window is minimized"))

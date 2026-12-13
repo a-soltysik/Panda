@@ -7,9 +7,9 @@
 #include <exception>
 #include <expected>
 #include <filesystem>
+#include <panda/Stopwatch.hpp>
 #include <panda/diagnostics/HostInfo.hpp>
 #include <panda/diagnostics/Logger.hpp>
-#include <panda/tools/Stopwatch.hpp>
 #include <panda_bench/Arguments.hpp>
 #include <panda_bench/Report.hpp>
 #include <panda_bench/Revision.hpp>
@@ -35,15 +35,12 @@ namespace panda_bench
 {
 namespace
 {
-constexpr auto gpuParticleProfileVersion = std::uint32_t {1};
-
 auto makeProfileReport(const Options& options) -> Report
 {
     auto report = Report {};
     report.profileName = options.profile;
     if (options.profile == "gpu-particles")
     {
-        report.profileVersion = gpuParticleProfileVersion;
         report.workloadName = "renderGpuParticles";
         report.requestedParticleCount = options.particleCount;
     }
@@ -82,7 +79,7 @@ auto executeRuns(const Options& options, Report& report) -> bool
         auto run = RunReport {};
         run.runIndex = static_cast<std::uint32_t>(index + 1);
         auto backend = VulkanSmokeRunBackend {};
-        auto stopwatch = panda::tools::Stopwatch {};
+        auto stopwatch = panda::Stopwatch {};
         const auto execution = SmokeRun {
             SmokeRunContext {
                              .options = options,

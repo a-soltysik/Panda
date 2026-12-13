@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <expected>
 #include <optional>
+#include <panda/Stopwatch.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/SampleCount.hpp>
@@ -22,24 +23,13 @@ namespace panda
 {
 namespace
 {
-auto startCpuFrameTimer(const detail::PerformanceManagerImpl* performance)
-    -> std::optional<std::chrono::steady_clock::time_point>
-{
-    if (performance != nullptr)
-    {
-        return std::chrono::steady_clock::now();
-    }
-    return std::nullopt;
-}
-
 void recordCpuFrameDuration(detail::PerformanceManagerImpl* performance,
-                            const std::optional<std::chrono::steady_clock::time_point>& frameStart,
+                            const Stopwatch& stopwatch,
                             const std::optional<std::size_t>& submittedPerformanceSlot)
 {
-    if (performance != nullptr && frameStart && submittedPerformanceSlot)
+    if (performance != nullptr && submittedPerformanceSlot)
     {
-        const auto duration =
-            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - *frameStart);
+        const auto duration = stopwatch.elapsedAs<std::chrono::nanoseconds>();
         performance->recordCpuFrameDuration(*submittedPerformanceSlot, duration);
     }
 }
@@ -101,7 +91,8 @@ void OffscreenRenderer::discardImGuiDrawData() const noexcept
 
 auto OffscreenRenderer::renderFrame(const RenderView& view, const OffscreenTarget& target) const -> Result<FrameResult>
 {
-    const auto frameStart = startCpuFrameTimer(_performance);
+    auto frameStart = Stopwatch {};
+    frameStart.start();
     auto submittedPerformanceSlot = std::optional<std::size_t> {};
     const auto& targetResource = detail::OffscreenTargetResource::getResource(target);
     if (!targetResource || !targetResource->belongsTo(_pool))

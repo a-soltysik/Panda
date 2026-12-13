@@ -6,6 +6,7 @@
 // clang-format on
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -105,6 +106,7 @@ private:
         vk::raii::CommandPool pool {nullptr};
         vk::CommandBuffer command;
         std::uint64_t lastCompletion {0};
+        std::chrono::nanoseconds cpuFrameSlotWaitDuration {};
         std::vector<Mesh> retainedMeshes;
         std::vector<Texture> retainedTextures;
         std::shared_ptr<::panda::detail::OffscreenTargetResource> retainedTarget;

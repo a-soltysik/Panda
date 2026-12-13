@@ -572,7 +572,7 @@ protected:
                                       const VkAllocationCallbacks*,
                                       VkQueryPool* output) {
                     EXPECT_EQ(info->queryType, VK_QUERY_TYPE_TIMESTAMP);
-                    EXPECT_EQ(info->queryCount, 2U);
+                    EXPECT_EQ(info->queryCount, 3U);
                     *output = queryPool;
                     return success;
                 });

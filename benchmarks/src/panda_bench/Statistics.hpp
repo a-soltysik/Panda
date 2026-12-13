@@ -23,4 +23,10 @@ struct SampleStatistics
     -> std::optional<SampleStatistics>;
 [[nodiscard]] auto summarizeGpuExecutionDuration(std::span<const panda::FramePerformanceSample> samples)
     -> std::optional<SampleStatistics>;
+[[nodiscard]] auto summarizeGpuShadowDuration(std::span<const panda::FramePerformanceSample> samples)
+    -> std::optional<SampleStatistics>;
+[[nodiscard]] auto summarizeGpuCameraAndOutputDuration(std::span<const panda::FramePerformanceSample> samples)
+    -> std::optional<SampleStatistics>;
+[[nodiscard]] auto summarizeCpuExcludingMeasuredWaits(std::span<const panda::FramePerformanceSample> samples)
+    -> std::optional<SampleStatistics>;
 }

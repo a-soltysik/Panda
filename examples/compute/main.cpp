@@ -3,9 +3,9 @@
 #include <glm/ext/vector_uint2.hpp>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
+#include <panda/Stopwatch.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/FrameResult.hpp>
-#include <panda/tools/Stopwatch.hpp>
 #include <panda/tools/gui/Window.hpp>
 #include <span>
 #include <string_view>
@@ -31,7 +31,7 @@ void run(const panda::tools::Window& window,
     const auto& renderer = engine.getWindowRenderer();
     auto extent = glm::uvec2 {1280, 720};
     auto view = demo::compute::createView(scene, backend.getBuffer(), extent);
-    auto stopwatch = panda::tools::Stopwatch {};
+    auto stopwatch = panda::Stopwatch {};
     stopwatch.start();
     while (!window.shouldClose())
     {

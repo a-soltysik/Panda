@@ -33,10 +33,10 @@ borrowed reference must not outlive Engine.
    graphics queue.
 2. **Submit a marked frame.** The application calls
    `beginFrame()` and then calls `RenderFrame::render(view)`. In the frame command buffer,
-   `FrameExecution` records two `vkCmdWriteTimestamp2` queries at the
-   `eColorAttachmentOutput` stage: the start immediately before view rendering and
-   the end immediately after it. For an empty view this brackets the background clear;
-   for a populated view it brackets the built-in mesh rendering commands. The GPU writes their device-clock tick values
+   `FrameExecution` and `MeshRenderer` record three `vkCmdWriteTimestamp2` queries
+   at the `eAllCommands` stage: before view rendering, after shadows, and after the
+   remaining rendering. For an empty view the middle marker precedes the clear.
+   The GPU writes their device-clock tick values
    when it executes the submitted command buffer; recording these commands on the
    CPU does not itself measure GPU time. After the queue accepts the command buffer,
    `FrameExecution` then associates that slot's query pool with the committed
@@ -46,12 +46,16 @@ borrowed reference must not outlive Engine.
    the submitted slot and returns the frame result.
    The duration covers the whole Panda call, including CPU waits and, for the
    windowed path, presentation. It excludes application work outside the call and
-   display latency.
+   display latency. `WindowPresentation` also records the time spent in the queue
+   presentation call for that slot; offscreen-only frames leave it absent.
+   `FrameExecution` records the time waiting for the slot's previous submission.
+   For windowed frames, `WindowPresentation` also records swapchain acquisition
+   and the wait for the image's previous presentation.
 4. **Collect ready samples.** The application calls `getLatestSample()`,
    `takeNextSample()` or `takeAvailableSamples()`. The manager first polls each
    submitted slot's exact completion point. That point only gates a safe query read;
-   it is not used as the GPU duration. The manager requests both 64-bit query values
-   with per-query availability and without a wait. Once both are available, it
+   it is not used as the GPU duration. The manager requests all three 64-bit query values
+   with per-query availability and without a wait. Once all are available, it
    subtracts the start tick from the end tick using the queue's valid counter bits (so counter wrap is handled),
    multiplies by the device's nanoseconds-per-tick
    `VkPhysicalDeviceLimits::timestampPeriod`, and rounds to nanoseconds. In terms
@@ -87,14 +91,17 @@ sequenceDiagram
         W -->> A: RenderFrame
         A ->> RF: Step 2 - render(view)
         RF ->> P: Step 2 - render the view
-        P ->> E: Step 2 - record view content
-        E ->> M: Step 2 - record start and end GPU timestamp markers
-        M ->> V: Record vkCmdWriteTimestamp2 at color-attachment output stage
+        P ->> E: Step 2 - wait for frame slot and record view content
+        E ->> M: Step 2 - record GPU timestamp markers around shadow and camera work
+        M ->> V: Record vkCmdWriteTimestamp2 at all-commands stage
         P ->> Q: Step 2 - submit marked command buffer
         Q -) V: Queue accepts frame work and timeline signal
         Q -->> P: Committed completion point
         P ->> E: Commit windowed slot after successful submit
         E ->> M: Associate queries with completion point and frame index
+        E ->> M: Step 3 - record frame-slot wait duration
+        P ->> V: Step 3 - queue presentation
+        P ->> M: Step 3 - record acquisition, image wait and presentation durations
         P -->> RF: Frame result or post-submit presentation error
         opt Submission was committed
             W ->> M: Step 3 - record CPU frame duration
@@ -106,14 +113,15 @@ sequenceDiagram
         A ->> RF: Step 2 - render(view)
         RF ->> R: Dispatch view and target
         R ->> F: Initialize lazily and render view
-        F ->> E: Step 2 - record view content
-        E ->> M: Step 2 - record start and end GPU timestamp markers
-        M ->> V: Record vkCmdWriteTimestamp2 at color-attachment output stage
+        F ->> E: Step 2 - wait for frame slot and record view content
+        E ->> M: Step 2 - record GPU timestamp markers around shadow and camera work
+        M ->> V: Record vkCmdWriteTimestamp2 at all-commands stage
         F ->> Q: Step 2 - submit marked command buffer
         Q -) V: Queue accepts frame work and timeline signal
         Q -->> F: Committed completion point
         F ->> E: Commit offscreen slot after successful submit
         E ->> M: Associate queries with completion point and frame index
+        E ->> M: Step 3 - record frame-slot wait duration
         F -->> RF: Frame result
         opt Submission was committed
             R ->> M: Step 3 - record CPU frame duration
@@ -124,7 +132,7 @@ sequenceDiagram
     M ->> Q: Step 4 - poll each submitted completion point
     Q -->> M: Completed or pending
     opt Completion is known
-        M ->> V: Read both timestamps without waiting
+        M ->> V: Read all three timestamps without waiting
         V -->> M: Values and per-query availability
     end
     M -->> A: Step 4 - ordered samples or no ready sample
@@ -146,11 +154,16 @@ fails Engine creation.
 
 **What the pair means.** `cpuFrameDuration` is elapsed host time across Panda's
 frame call, not CPU execution time. In the current implementation,
-`gpuExecutionDuration` covers rendering between its two GPU markers; for an empty
+`gpuExecutionDuration` covers rendering between its first and last GPU markers; for an empty
 view this is the background clear, and for a populated view it includes mesh draws. It
 does not cover CPU work, image acquisition or presentation/display latency. Both
 are nanoseconds; they measure overlapping work and must not be added as sequential
-frame time. The
+frame time. `cpuPresentDuration`, when present, is contained in `cpuFrameDuration`;
+it measures the queue call on the host rather than time until display.
+`cpuFrameSlotWaitDuration` is also contained in the frame duration and measures
+the wait for the previous submission using the same execution slot. Windowed
+samples also include acquisition and image-wait durations as parts of the frame
+duration. The
 [benchmarking specification](../development/benchmarking.md#public-performance-collection)
 defines the measurement boundaries and Vulkan timestamp properties in more detail.
 
@@ -184,7 +197,7 @@ availability establishes that Panda can read the sample; it does not indicate th
 the image was displayed.
 
 **No sample.** With an active manager, no frame may have been submitted or the
-submitted GPU work may not have made both timestamps available yet. The manager
+submitted GPU work may not have made all timestamps available yet. The manager
 returns an empty result without waiting. Disabled or unsupported sampling has no
 manager; `EngineFeatures` reports that state before access.
 

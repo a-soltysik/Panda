@@ -11,18 +11,19 @@
 #include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <panda/EngineOptions.hpp>
+#include <panda/rendering/PerformanceManager.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
 #include <panda_bench/Report.hpp>
 #include <panda_bench/Statistics.hpp>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace panda_bench
 {
 namespace
 {
 using Json = nlohmann::json;
-constexpr auto benchmarkReportSchemaVersion = 10U;
 
 auto presentationModeName(panda::EngineOptions::PresentationMode mode) -> std::string
 {
@@ -77,36 +78,52 @@ auto statisticsJson(const std::optional<SampleStatistics>& statistics) -> Json
     };
 }
 
+auto frameSampleJson(const panda::FramePerformanceSample& sample) -> Json
+{
+    return Json {
+        {"frameIndex",                            sample.frameIndex                                },
+        {"cpuFrameDurationNanoseconds",           sample.cpuFrameDuration.count()                  },
+        {"gpuExecutionDurationNanoseconds",       sample.gpuExecutionDuration.count()              },
+        {"gpuShadowDurationNanoseconds",          sample.gpuShadowDuration.count()                 },
+        {"gpuCameraAndOutputDurationNanoseconds", sample.gpuCameraAndOutputDuration.count()        },
+        {"cpuPresentDurationNanoseconds",
+         sample.cpuPresentDuration ? Json(sample.cpuPresentDuration->count()) : Json {}            },
+        {"cpuFrameSlotWaitDurationNanoseconds",
+         sample.cpuFrameSlotWaitDuration ? Json(sample.cpuFrameSlotWaitDuration->count()) : Json {}},
+        {"cpuAcquireDurationNanoseconds",
+         sample.cpuAcquireDuration ? Json(sample.cpuAcquireDuration->count()) : Json {}            },
+        {"cpuImageWaitDurationNanoseconds",
+         sample.cpuImageWaitDuration ? Json(sample.cpuImageWaitDuration->count()) : Json {}        }
+    };
+}
+
 auto runJson(const RunReport& run) -> Json
 {
     const auto cpuStatistics = summarizeCpuFrameDuration(run.frameSamples);
     const auto gpuStatistics = summarizeGpuExecutionDuration(run.frameSamples);
     auto rawSamples = Json::array();
-    std::ranges::transform(run.frameSamples, std::back_inserter(rawSamples), [](const auto& sample) {
-        return Json {
-            {"frameIndex",                      sample.frameIndex                  },
-            {"cpuFrameDurationNanoseconds",     sample.cpuFrameDuration.count()    },
-            {"gpuExecutionDurationNanoseconds", sample.gpuExecutionDuration.count()}
-        };
-    });
+    std::ranges::transform(run.frameSamples, std::back_inserter(rawSamples), frameSampleJson);
     return Json {
-        {"runIndex",                           run.runIndex                                                             },
-        {"effectiveFramebufferExtent",         Json {{"width", run.framebufferWidth}, {"height", run.framebufferHeight}}},
-        {"effectiveSampleCount",               run.effectiveSampleCount                                                 },
-        {"effectiveAnisotropy",                run.effectiveAnisotropy                                                  },
+        {"runIndex",                             run.runIndex                                                             },
+        {"effectiveFramebufferExtent",           Json {{"width", run.framebufferWidth}, {"height", run.framebufferHeight}}},
+        {"effectiveSampleCount",                 run.effectiveSampleCount                                                 },
+        {"effectiveAnisotropy",                  run.effectiveAnisotropy                                                  },
         {"effectivePresentationMode",
-         run.effectivePresentationMode ? Json(presentationModeName(*run.effectivePresentationMode)) : Json {}           },
-        {"startupDurationNanoseconds",         run.startupDuration.count()                                              },
-        {"warmupDurationNanoseconds",          run.warmupDuration.count()                                               },
-        {"measurementWallDurationNanoseconds", run.measurementWallDuration.count()                                      },
-        {"completionWaitDurationNanoseconds",  run.completionWaitDuration.count()                                       },
-        {"sampleDrainDurationNanoseconds",     run.sampleDrainDuration.count()                                          },
-        {"teardownDurationNanoseconds",        run.teardownDuration.count()                                             },
-        {"warmupSubmittedFrames",              run.warmupSubmittedFrames                                                },
-        {"measurementSubmittedFrames",         run.measurementSubmittedFrames                                           },
-        {"cpuFrameDurationStatistics",         statisticsJson(cpuStatistics)                                            },
-        {"gpuExecutionDurationStatistics",     statisticsJson(gpuStatistics)                                            },
-        {"frameSamples",                       std::move(rawSamples)                                                    }
+         run.effectivePresentationMode ? Json(presentationModeName(*run.effectivePresentationMode)) : Json {}             },
+        {"startupDurationNanoseconds",           run.startupDuration.count()                                              },
+        {"warmupDurationNanoseconds",            run.warmupDuration.count()                                               },
+        {"measurementWallDurationNanoseconds",   run.measurementWallDuration.count()                                      },
+        {"completionWaitDurationNanoseconds",    run.completionWaitDuration.count()                                       },
+        {"sampleDrainDurationNanoseconds",       run.sampleDrainDuration.count()                                          },
+        {"teardownDurationNanoseconds",          run.teardownDuration.count()                                             },
+        {"warmupSubmittedFrames",                run.warmupSubmittedFrames                                                },
+        {"measurementSubmittedFrames",           run.measurementSubmittedFrames                                           },
+        {"cpuFrameDurationStatistics",           statisticsJson(cpuStatistics)                                            },
+        {"cpuExcludingMeasuredWaitsStatistics",  statisticsJson(summarizeCpuExcludingMeasuredWaits(run.frameSamples))     },
+        {"gpuExecutionDurationStatistics",       statisticsJson(gpuStatistics)                                            },
+        {"gpuShadowDurationStatistics",          statisticsJson(summarizeGpuShadowDuration(run.frameSamples))             },
+        {"gpuCameraAndOutputDurationStatistics", statisticsJson(summarizeGpuCameraAndOutputDuration(run.frameSamples))    },
+        {"frameSamples",                         std::move(rawSamples)                                                    }
     };
 }
 
@@ -166,6 +183,62 @@ auto environmentJson(const Report& report) -> Json
     }
     return environment;
 }
+
+auto runsHaveCompatibleSettings(const Report& report) -> bool
+{
+    const RunReport* first = nullptr;
+    for (const auto& run : report.runs)
+    {
+        if (run.frameSamples.empty())
+        {
+            continue;
+        }
+        if (first == nullptr)
+        {
+            first = &run;
+        }
+        else if (run.framebufferWidth != first->framebufferWidth || run.framebufferHeight != first->framebufferHeight ||
+                 run.effectiveSampleCount != first->effectiveSampleCount ||
+                 run.effectiveAnisotropy != first->effectiveAnisotropy ||
+                 run.effectivePresentationMode != first->effectivePresentationMode)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+auto aggregateJson(const Report& report) -> std::optional<Json>
+{
+    if (!runsHaveCompatibleSettings(report))
+    {
+        return std::nullopt;
+    }
+    auto samples = std::vector<panda::FramePerformanceSample> {};
+    auto worstCpu = std::optional<std::chrono::nanoseconds> {};
+    auto worstGpu = std::optional<std::chrono::nanoseconds> {};
+    for (const auto& run : report.runs)
+    {
+        samples.insert(samples.end(), run.frameSamples.begin(), run.frameSamples.end());
+        if (const auto stats = summarizeCpuFrameDuration(run.frameSamples))
+        {
+            worstCpu = std::max(worstCpu.value_or(stats->p95), stats->p95);
+        }
+        if (const auto stats = summarizeGpuExecutionDuration(run.frameSamples))
+        {
+            worstGpu = std::max(worstGpu.value_or(stats->p95), stats->p95);
+        }
+    }
+    return Json {
+        {"pooledCpuFrameDurationStatistics",           statisticsJson(summarizeCpuFrameDuration(samples))          },
+        {"pooledGpuExecutionDurationStatistics",       statisticsJson(summarizeGpuExecutionDuration(samples))      },
+        {"pooledGpuShadowDurationStatistics",          statisticsJson(summarizeGpuShadowDuration(samples))         },
+        {"pooledGpuCameraAndOutputDurationStatistics", statisticsJson(summarizeGpuCameraAndOutputDuration(samples))},
+        {"pooledCpuExcludingMeasuredWaitsStatistics",  statisticsJson(summarizeCpuExcludingMeasuredWaits(samples)) },
+        {"worstRunCpuP95Nanoseconds",                  worstCpu ? Json(worstCpu->count()) : Json {}                },
+        {"worstRunGpuP95Nanoseconds",                  worstGpu ? Json(worstGpu->count()) : Json {}                }
+    };
+}
 }
 
 auto serialize(const Report& report) -> std::string
@@ -173,14 +246,14 @@ auto serialize(const Report& report) -> std::string
     auto runs = Json::array();
     std::ranges::transform(report.runs, std::back_inserter(runs), runJson);
     return Json {
-               {"schemaVersion", benchmarkReportSchemaVersion                                           },
-               {"profile",       Json {{"name", report.profileName}, {"version", report.profileVersion}}},
-               {"workload",      report.workloadName                                                    },
-               {"code",          Json {{"revision", report.revision}}                                   },
-               {"environment",   environmentJson(report)                                                },
-               {"settings",      settingsJson(report)                                                   },
-               {"runs",          std::move(runs)                                                        },
-               {"outcome",       Json {{"status", report.outcome}, {"message", report.outcomeMessage}}  }
+               {"profile",     report.profileName                                                   },
+               {"workload",    report.workloadName                                                  },
+               {"code",        Json {{"revision", report.revision}}                                 },
+               {"environment", environmentJson(report)                                              },
+               {"settings",    settingsJson(report)                                                 },
+               {"runs",        std::move(runs)                                                      },
+               {"aggregate",   aggregateJson(report).value_or(Json {})                              },
+               {"outcome",     Json {{"status", report.outcome}, {"message", report.outcomeMessage}}}
     }
                .dump(2) +
            "\n";

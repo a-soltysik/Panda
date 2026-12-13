@@ -173,7 +173,21 @@ TEST(BenchmarkArguments, RejectsUnsupportedProfile)
     const auto options = parse({"panda-bench", "--profile", "reference-1080p"});
 
     ASSERT_FALSE(options);
-    EXPECT_EQ(options.error(), "Profile must be smoke or gpu-particles");
+    EXPECT_EQ(options.error(), "Profile must be smoke, gpu-particles or reference-1080p-v1");
+}
+
+TEST(BenchmarkArguments, SelectsFixedReferenceProfileSettings)
+{
+    const auto options = parse({"panda-bench", "--profile", "reference-1080p-v1"});
+    ASSERT_TRUE(options);
+    EXPECT_EQ(options->windowWidth, 1920U);
+    EXPECT_EQ(options->windowHeight, 1080U);
+    EXPECT_EQ(options->lightCount, 65U);
+    EXPECT_EQ(options->shadowedLightCount, 1U);
+    EXPECT_EQ(options->warmupDuration, std::chrono::seconds {5});
+    EXPECT_EQ(options->measurementDuration, std::chrono::seconds {30});
+    EXPECT_EQ(options->runCount, 3U);
+    EXPECT_FALSE(parse({"panda-bench", "--profile", "reference-1080p-v1", "--width", "1280"}));
 }
 
 TEST(BenchmarkArguments, RejectsParticleCountsOutsideTheFixtureSizes)

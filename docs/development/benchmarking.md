@@ -1,16 +1,16 @@
 # Automated benchmark specification
 
 Accepted benchmark specification. The smoke and render-only `gpu-particles`
-profiles are implemented; the full reference profiles remain planned, and timing
-budgets remain provisional until measured on the reference system.
+profiles and `reference-1080p-v1` are implemented; additional reference profiles
+remain planned, and timing budgets remain provisional.
 
 ## Execution model
 
 Provide a standalone `panda-bench`, enabled with `PANDA_BUILD_BENCHMARKS=ON` and
-disabled by default. It requires `PANDA_BUILD_TOOLS=ON` for its window. The smoke
-profiles are implemented; reference profiles remain planned. Profiles select settings
-at runtime; changing window extent, duration, workload size, or output directory
-must not require recompilation.
+disabled by default. It requires `PANDA_BUILD_TOOLS=ON` for its window. The
+`smoke`, `gpu-particles` and `reference-1080p-v1` profiles are implemented.
+Profiles select settings at runtime; changing window extent, duration, workload
+size, or output directory must not require recompilation.
 
 The current smoke profile accepts:
 
@@ -34,6 +34,11 @@ The JSON records both requested light counts and uses `renderStaticColoredScene`
 its workload name. This remains a fixed-view smoke workload, not a representative
 scene benchmark. With a zero-second warmup, the first measured frame may include
 first-use renderer or pipeline setup.
+
+Reports include pooled CPU and GPU statistics and the worst per-run p95 for each.
+Empty samples produce null statistics. If
+nonempty runs differ in framebuffer extent, sample count, anisotropy or presentation
+mode, `aggregate` is null.
 
 The implemented `gpu-particles` profile accepts `--particle-count` values 10,000,
 100,000 or 1,000,000. It uses the screen-space custom particle shaders from the example
@@ -65,7 +70,8 @@ Development and quality presets use Debug and are for functional smoke checks on
 Use an optimized Release build for performance comparisons. Use RelWithDebInfo when
 profiling needs symbols, and treat those results as a separate build configuration.
 Compare benchmark runs only when build type and compiler settings match.
-The `reference-1080p` profile remains a design target, not an available command.
+The `reference-1080p-v1` profile fixes the fixture and quality settings and runs
+three 30-second measurements after a five-second warmup.
 Engine logs are written to `panda-bench.log` in the selected output directory;
 the completion summary stays on the console and prints the paths to both the JSON
 report and engine log.
@@ -130,12 +136,24 @@ Disabled sampling or unsupported timestamp queries produce no manager or paired
 samples; callers inspect `EngineFeatures` instead of interpreting missing data as
 zero.
 
+For windowed frames, `cpuPresentDuration` records host time inside the queue
+presentation call. Offscreen samples leave it empty. It is part of the CPU frame
+duration and does not measure when the image reaches the display.
+`cpuFrameSlotWaitDuration` records the host time spent waiting for the selected
+slot's previous submission; it is also included in the CPU frame duration.
+Windowed samples also report host time in swapchain acquisition and the wait for
+the acquired image's previous presentation. Both are part of the CPU frame duration.
+The report summarizes CPU frame time minus these four measured intervals when all
+are available and consistent. Other work or waits remain in that remainder; it is
+not a direct measurement of CPU execution time.
+
 Vulkan timestamp results live in query pools. Panda creates one pool for each of its
-two in-flight frame slots with `queryType = eTimestamp` and `queryCount = 2`. The
+two in-flight frame slots with `queryType = eTimestamp` and `queryCount = 3`. The
 query type tells Vulkan what each pool entry stores; the recorded `writeTimestamp2`
 commands choose the measurement points. Query 0 marks the beginning of the frame's
-measured rendering work and query 1 marks its end. Both timestamps use the
-color-attachment output stage. A slot's previous result is collected before its pool
+measured rendering work, query 1 marks the end of shadow work and query 2
+marks the end of measured rendering. Each uses the all-commands stage, which includes
+depth work as well as color work. A slot's previous result is collected before its pool
 is reset for a new frame. Before reading results, the manager nonblockingly confirms
 completion of that slot's exact frame submission on the shared timeline. Availability
 left by an earlier use of the query slot cannot be attributed to the new frame.
@@ -143,8 +161,8 @@ These are GPU-written device timestamps, not CPU stopwatch readings ([
 `vkCmdWriteTimestamp2`](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp2.html)).
 
 The manager requests 64-bit results with an availability value for each query, without
-the Vulkan wait flag. If either query is not ready, the sample stays pending. Once
-both are ready, the manager subtracts the timestamps with the device counter's wrap
+the Vulkan wait flag. If any query is not ready, the sample stays pending. Once
+all are ready, the manager subtracts the timestamps with the device counter's wrap
 width, multiplies the tick difference by the device's timestamp period, and rounds
 the result to nanoseconds. Query results are raw ticks, not nanoseconds;
 `VkPhysicalDeviceLimits::timestampPeriod` gives the nanoseconds per tick. For
@@ -155,8 +173,8 @@ device's period stays internal to the manager, so callers receive
 The CPU records `writeTimestamp2` commands, but the GPU writes their values when it
 executes the submitted command buffer. The later result read requests availability
 without the wait flag. CPU command recording, submission, polling and conversion are
-outside the measured interval. The value is elapsed GPU device time between the two
-markers; GPU-side stalls between them can contribute to that elapsed time.
+outside the measured interval. The values are elapsed GPU device time between the
+markers; GPU-side stalls can contribute to that elapsed time.
 
 ## Measurement rules
 
@@ -217,7 +235,7 @@ must not be mistaken for the application rendering path.
 ## Reports and comparisons
 
 Produce a concise console summary and a machine-readable JSON report; optional CSV
-contains raw samples. Include case/profile/schema version and commit revision,
+contains raw samples. Include profile and commit revision,
 CPU/GPU, OS, driver, compiler/build mode, requested and effective quality, seeds,
 durations, sample counts, per-run statistics, validation/profiler state, and outcome.
 
@@ -251,8 +269,8 @@ References: [Vulkan queries](https://docs.vulkan.org/spec/latest/chapters/querie
 
 ## Reproducible version-one profiles
 
-Profile definitions and the JSON schema are versioned fixtures. Timing values
-require measurements, never design estimates.
+Profile definitions are fixed fixtures. Timing values require measurements, never
+design estimates.
 
 All cases render at 1920x1080, vertical FOV 60 degrees, near/far 0.05/1000 m,
 requested MSAA 4x and AF 8x, HDR/SDR formats from the renderer contract, tools off,
@@ -332,14 +350,11 @@ fixture state and records its own samples/count/mean/p50/p95/p99/min/max. Quanti
 use sorted nearest-rank index `ceil(q*N)-1`. Also report pooled statistics and
 worst-run p95 for comparison; retain per-run values so disagreement is visible.
 
-The planned reproducible reference-profile JSON schema version 3 stores profile/fixture
-versions and code revision,
-OS/compiler/build, CPU/GPU/driver, Vulkan/CUDA availability, requested/effective
-settings and formats, image extent, seed, warmup/measurement durations, per-run
-paired per-frame CPU/GPU samples and statistics, skipped cases and reasons,
-draw/submission counts, waits,
-timestamp validity and calibration limitations, validation/profiler state, and
-outcome. Raw samples may be saved separately, outside curated source baselines.
+Reports use one direct JSON object: profile name, workload, code revision,
+environment, requested settings, runs, pooled aggregate and outcome. Each run keeps
+effective render settings, phase durations, frame samples and their statistics.
+The format is still in development; there is no compatibility version field. Keep
+curated profiles and small verified baselines in Git, and raw large runs outside it.
 Exit codes: 0 complete, 2 unsupported requested capability, 3 invalid controlled
 run (resize/minimize/quality change/missing query), 4 setup, backend or report
 output failure.
@@ -350,7 +365,7 @@ per-particle CPU loop, draw, readback, import or global wait; no steady-state pi
 creation; and correct quality settings. The 1 ms CPU / 4 ms GPU p95 values stay provisional
 investigation targets, not pass/fail thresholds, until curated runs on the named
 reference hardware establish a baseline. A regression comparison requires identical
-fixture/schema, requested/effective settings, driver/device class and instrumentation.
+fixture, requested/effective settings, driver/device class and instrumentation.
 If the worst-run p95 differs by more than 10%, flag for investigation and repeat;
 do not silently change quality or declare a result statistically significant.
 Learning evidence includes a RenderDoc correctness capture and a separate Nsight

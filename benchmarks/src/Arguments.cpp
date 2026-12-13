@@ -22,6 +22,13 @@ namespace
 constexpr auto maximumWarmupDuration = std::chrono::hours {1};
 constexpr auto maximumMeasurementDuration = std::chrono::hours {24};
 constexpr auto maximumRunCount = std::int64_t {100};
+constexpr auto referenceWidth = std::uint32_t {1920};
+constexpr auto referenceHeight = std::uint32_t {1080};
+constexpr auto referenceShadowedLightCount = std::int64_t {1};
+constexpr auto referenceSampleCount = std::int64_t {4};
+constexpr auto referenceWarmupSeconds = std::int64_t {5};
+constexpr auto referenceMeasurementSeconds = std::int64_t {30};
+constexpr auto referenceRunCount = std::int64_t {3};
 constexpr auto particleCounts = std::array {10'000U, 100'000U, 1'000'000U};
 constexpr auto unspecifiedShadowedLightCount = std::numeric_limits<std::int64_t>::min();
 constexpr auto textureFilteringPresets = std::array<std::pair<std::string_view, panda::TextureFilteringPreset>, 7> {
@@ -64,7 +71,7 @@ void addTextureFilteringOption(argparse::ArgumentParser& parser, ParsingState& s
 void addProfileOptions(argparse::ArgumentParser& parser, ParsingState& state)
 {
     parser.add_argument("--profile")
-        .help("Workload profile: smoke or gpu-particles")
+        .help("Workload profile: smoke, gpu-particles or reference-1080p-v1")
         .default_value(std::string {"smoke"})
         .nargs(1)
         .required()
@@ -261,9 +268,10 @@ auto parseTextureFilteringPreset(std::string_view preset) -> std::expected<panda
 
 auto validateProfileOptions(const ParsingState& state) -> std::expected<void, std::string>
 {
-    if (state.options.profile != "smoke" && state.options.profile != "gpu-particles")
+    if (state.options.profile != "smoke" && state.options.profile != "gpu-particles" &&
+        state.options.profile != "reference-1080p-v1")
     {
-        return std::unexpected {"Profile must be smoke or gpu-particles"};
+        return std::unexpected {"Profile must be smoke, gpu-particles or reference-1080p-v1"};
     }
     const auto isParticleProfile = state.options.profile == "gpu-particles";
     if (!isParticleProfile && std::cmp_not_equal(state.particleCount, defaultParticleCount))
@@ -282,6 +290,52 @@ auto validateProfileOptions(const ParsingState& state) -> std::expected<void, st
     {
         return std::unexpected {"--particle-count must be 10000, 100000 or 1000000"};
     }
+    return {};
+}
+
+auto hasReferenceExtentOrLightingConflict(const ParsingState& state, const argparse::ArgumentParser& parser) -> bool
+{
+    return (parser.is_used("--width") && state.options.windowWidth != referenceWidth) ||
+           (parser.is_used("--height") && state.options.windowHeight != referenceHeight) ||
+           (parser.is_used("--lights") && std::cmp_not_equal(state.lightCount, defaultSmokeLightCount)) ||
+           (parser.is_used("--shadowed-lights") && state.shadowedLightCount != referenceShadowedLightCount);
+}
+
+auto hasReferenceQualityConflict(const ParsingState& state, const argparse::ArgumentParser& parser) -> bool
+{
+    return parser.is_used("--particle-count") ||
+           (parser.is_used("--samples") && state.sampleCount != referenceSampleCount) ||
+           (parser.is_used("--texture-filter") && state.textureFiltering != "anisotropic-8x");
+}
+
+auto hasReferenceTimingConflict(const ParsingState& state, const argparse::ArgumentParser& parser) -> bool
+{
+    return (parser.is_used("--warmup-seconds") && state.warmupSeconds != referenceWarmupSeconds) ||
+           (parser.is_used("--measure-seconds") && state.measurementSeconds != referenceMeasurementSeconds) ||
+           (parser.is_used("--runs") && state.runCount != referenceRunCount);
+}
+
+auto configureReferenceProfile(ParsingState& state, const argparse::ArgumentParser& parser)
+    -> std::expected<void, std::string>
+{
+    if (state.options.profile != "reference-1080p-v1")
+    {
+        return {};
+    }
+    if (hasReferenceExtentOrLightingConflict(state, parser) || hasReferenceQualityConflict(state, parser) ||
+        hasReferenceTimingConflict(state, parser))
+    {
+        return std::unexpected {"The reference-1080p-v1 profile uses fixed workload and quality settings"};
+    }
+    state.options.windowWidth = referenceWidth;
+    state.options.windowHeight = referenceHeight;
+    state.lightCount = defaultSmokeLightCount;
+    state.shadowedLightCount = referenceShadowedLightCount;
+    state.sampleCount = referenceSampleCount;
+    state.textureFiltering = "anisotropic-8x";
+    state.warmupSeconds = referenceWarmupSeconds;
+    state.measurementSeconds = referenceMeasurementSeconds;
+    state.runCount = referenceRunCount;
     return {};
 }
 
@@ -331,6 +385,16 @@ auto validateOptions(ParsingState& state) -> std::expected<void, std::string>
     }
     return validateRunCount(state);
 }
+
+void finalizeOptions(ParsingState& state)
+{
+    state.options.outputDirectory = state.outputDirectory;
+    state.options.lightCount = static_cast<std::uint32_t>(state.lightCount);
+    state.options.particleCount = static_cast<std::uint32_t>(state.particleCount);
+    state.options.warmupDuration = std::chrono::seconds {state.warmupSeconds};
+    state.options.measurementDuration = std::chrono::seconds {state.measurementSeconds};
+    state.options.runCount = static_cast<std::size_t>(state.runCount);
+}
 }
 
 auto parseArguments(int argumentCount, char** arguments) -> std::expected<Options, std::string>
@@ -350,17 +414,16 @@ auto parseArguments(int argumentCount, char** arguments) -> std::expected<Option
     {
         return state.options;
     }
+    if (const auto profile = configureReferenceProfile(state, parser); !profile)
+    {
+        return std::unexpected {profile.error()};
+    }
     if (const auto validation = validateOptions(state); !validation)
     {
         return std::unexpected {validation.error()};
     }
 
-    state.options.outputDirectory = state.outputDirectory;
-    state.options.lightCount = static_cast<std::uint32_t>(state.lightCount);
-    state.options.particleCount = static_cast<std::uint32_t>(state.particleCount);
-    state.options.warmupDuration = std::chrono::seconds {state.warmupSeconds};
-    state.options.measurementDuration = std::chrono::seconds {state.measurementSeconds};
-    state.options.runCount = static_cast<std::size_t>(state.runCount);
+    finalizeOptions(state);
     return state.options;
 }
 

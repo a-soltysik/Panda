@@ -7,6 +7,7 @@
 // clang-format on
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -168,6 +169,7 @@ private:
     [[nodiscard]] auto acquireFrame(std::size_t slotIndex) -> std::expected<AcquiredImage, Error>;
     [[nodiscard]] auto interpretAcquiredImage(vk::Result result, std::uint32_t index)
         -> std::expected<AcquiredImage, Error>;
+    [[nodiscard]] auto waitImageFence(vk::Fence fence) -> vk::Result;
     [[nodiscard]] auto waitImage(std::size_t slotIndex, std::uint32_t index) -> std::expected<void, Error>;
     [[nodiscard]] auto submitRecordedFrame(std::size_t slotIndex, const SwapchainImage& image) -> Result<std::uint64_t>;
     [[nodiscard]] auto submitFrame(std::size_t slotIndex,
@@ -180,8 +182,9 @@ private:
         -> std::expected<std::uint64_t, Error>;
     [[nodiscard]] auto presentFrame(const AcquiredImage& acquired,
                                     std::uint64_t completion,
-                                    SampleCount sampleCount,
-                                    float effectiveAnisotropy) -> std::expected<FrameResult, Error>;
+                                    FrameResult& frameResult,
+                                    const std::optional<std::size_t>& performanceSlot)
+        -> std::expected<FrameResult, Error>;
     [[nodiscard]] auto finishSuccessfulPresent(const AcquiredImage& acquired,
                                                vk::Result result,
                                                FrameResult frameResult) -> std::expected<FrameResult, Error>;
@@ -205,6 +208,9 @@ private:
     EngineOptions::PresentationMode _requestedPresentationMode;
     EngineOptions::PresentationMode _lastPresentationMode;
     api_detail::SubmissionQueue& _submissions;
+    api_detail::PerformanceManagerImpl* _performance;
+    std::chrono::nanoseconds _acquireDuration {};
+    std::chrono::nanoseconds _imageWaitDuration {};
     std::shared_ptr<TextureFilteringPreset> _textureFilteringPreset;
     std::unique_ptr<presentation::FrameExecution> _execution;
     std::array<vk::raii::Semaphore, presentation::FrameExecution::slotCount> _acquireSemaphores {
