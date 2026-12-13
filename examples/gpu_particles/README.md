@@ -17,15 +17,15 @@ JSON report.
 ## Windows
 
 ```powershell
-cmake --preset msvc-fast
-cmake --build --preset msvc-fast --target gpu_particles --parallel
-.\build-msvc-fast\examples\gpu_particles\gpu_particles.exe
+cmake --preset msvc-development
+cmake --build --preset msvc-development --target gpu_particles --parallel
+.\build-msvc-development\examples\gpu_particles\gpu_particles.exe
 ```
 
 ## Linux
 
 ```sh
-cmake --preset gcc-fast
-cmake --build --preset gcc-fast --target gpu_particles --parallel
-./build-gcc-fast-Linux/examples/gpu_particles/gpu_particles
+cmake --preset gcc-development
+cmake --build --preset gcc-development --target gpu_particles --parallel
+./build-gcc-development-Linux/examples/gpu_particles/gpu_particles
 ```

@@ -359,11 +359,13 @@ Keep deliberate recovery branches when they teach optional capabilities. Put
 error propagation, recovery and detailed diagnostics in the dedicated
 [error handling example](../../examples/error_handling/README.md). Allocation-free fatal reporting
 belongs in the engine diagnostics, not in a generic example exception handler.
-`PANDA_BUILD_DOCS=ON` adds `panda_docs` for all current public headers. The `gcc-docs`
-preset selects it without requiring a window or CUDA toolkit. Doxygen warnings for
-undocumented public members and documentation errors fail the target; generated HTML
-stays in the build directory. Internal `detail` namespaces are excluded from API
-documentation.
+`PANDA_BUILD_DOCS=ON` adds `panda_docs`. `docs/api/CMakeLists.txt` collects header
+sets from `panda_base`, `panda_core`, `panda_scene`, `panda_tools` and `panda_cuda`
+when those targets are enabled. The `gcc-docs` preset enables Engine and Scene, so
+its Doxygen input is Base, Core and Scene; it does not require Window or CUDA.
+Doxygen warnings for undocumented members and documentation errors fail the target.
+Generated HTML stays in the build directory, and internal `detail` namespaces are
+excluded from API documentation.
 Quality CI makes the HTML available as the `panda-api-docs` downloadable artifact.
 
 `gcc-coverage` instruments Panda and `panda-bench` with GCC coverage flags and runs

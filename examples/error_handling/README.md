@@ -17,7 +17,7 @@ Windows:
 
 ```powershell
 cmake --preset msvc-development
-cmake --build --preset msvc-development --target error_handling
+cmake --build --preset msvc-development --target error_handling --parallel
 .\build-msvc-development\examples\error_handling\error_handling.exe
 ```
 
@@ -25,7 +25,7 @@ Linux:
 
 ```sh
 cmake --preset gcc-development
-cmake --build --preset gcc-development --target error_handling
+cmake --build --preset gcc-development --target error_handling --parallel
 ./build-gcc-development-Linux/examples/error_handling/error_handling
 ```
 

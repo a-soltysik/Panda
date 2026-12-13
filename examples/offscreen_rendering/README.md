@@ -30,14 +30,14 @@ Windows (MSVC):
 
 ```powershell
 cmake --preset msvc-development
-cmake --build --preset msvc-development --target offscreen_rendering
-./build-msvc-development/examples/offscreen_rendering/offscreen_rendering.exe
+cmake --build --preset msvc-development --target offscreen_rendering --parallel
+.\build-msvc-development\examples\offscreen_rendering\offscreen_rendering.exe
 ```
 
 Linux (GCC):
 
 ```sh
 cmake --preset gcc-development
-cmake --build --preset gcc-development --target offscreen_rendering
+cmake --build --preset gcc-development --target offscreen_rendering --parallel
 ./build-gcc-development-Linux/examples/offscreen_rendering/offscreen_rendering
 ```
