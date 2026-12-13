@@ -1,7 +1,6 @@
 # Prototype physics contract
 
-Accepted specification for the optional CPU prototype physics module.
-Implementation follows [the plan](../../development/PLAN.md).
+Contract for the optional CPU prototype physics module.
 
 ## Purpose
 
@@ -13,7 +12,7 @@ Implement the deliberately small scope within Panda. Do not add Jolt, PhysX, or
 another general-purpose physics dependency to satisfy this module. Applications
 remain free to integrate such libraries independently.
 
-## Supported first-version model
+## Supported model and limits
 
 | Body      | Shapes             | Authority                                                                               |
 |-----------|--------------------|-----------------------------------------------------------------------------------------|
@@ -41,49 +40,30 @@ uses an explicit teleport operation. Kinematic bodies receive application target
 poses. Static bodies remain static unless explicitly reconfigured. Do not let GUI
 and physics alternately overwrite the same authoritative state within one step.
 
-Use a configurable fixed simulation time step, with 1/60 second as the initial
-default direction, independent of rendering frequency. The application controls
-stepping and catch-up policy. The optional `FixedStepAccumulator` accepts elapsed
-seconds, runs a callback up to its configured per-update limit, and retains both
+Use a configurable fixed simulation time step, defaulting to 1/60 second, and
+default gravity (0,-9.81,0) m/s², independent of rendering frequency. The application
+controls stepping and catch-up policy. The optional `FixedStepAccumulator` accepts
+elapsed seconds, runs a callback up to its configured per-update limit, and retains both
 fractional time and backlog instead of dropping it. Reset it when the application
 intentionally pauses simulation. Its interval must match the world's fixed step.
 More substeps may reduce tunneling but are not a CCD guarantee. Cross-platform
 bitwise determinism is not promised.
 
-The first-version API below specifies scale restrictions, hierarchy interaction,
-teleport velocity behavior, kinematic pose sampling, collision filtering/contact
-reporting, and solver limits. A small API with explicit restrictions is preferable to
-partially supported arbitrary scene transforms.
-
 Optional debug visualization shows collider shapes through the tools/primitives
 layer without making tools a physics dependency.
-
-## Verification and learning
-
-Test free fall, impulse/force integration, sphere-plane contact, sphere-sphere and
-sphere-box response, restitution/friction limits, a translating/rotating kinematic
-box, explicit teleport and the high-speed tunneling failure case. Keep those extreme
-values in CPU tests instead of making them the visual example's normal behavior.
-
-Keep solver tests independent from Vulkan. Include a small visual example of ordinary
-motion and interaction; explain the authority and stepping rules, and measure CPU
-cost separately from rendering.
-
-## Restricted first-version behavior
 
 The module has no Vulkan or CUDA dependency. A move-only world provides
 generation-aware body handles and checked main-thread operations to add and remove
 bodies, apply forces and impulses, set kinematic targets, teleport and step.
-Contact data is read-only and valid until the next step or mutation. Default gravity is (0,-9.81,0) m/s² and fixedDt is
-1/60 s. The application may call `step` directly or use `FixedStepAccumulator` to
-schedule callbacks. The accumulator limits work per update without discarding
-elapsed time, so sustained slowdown leaves simulation behind wall time until it
+Contact data is read-only and valid until the next step or mutation. The application
+may call `step` directly or use `FixedStepAccumulator` to schedule callbacks. The
+accumulator limits work per update without discarding elapsed time, so sustained slowdown leaves simulation behind wall time until it
 catches up. It accumulates only elapsed values passed to `advance`; during a pause,
 the application stops calling it and restarts its clock baseline before resuming.
 Any backlog from before the pause remains. At render rates above the physics rate,
-some frames reuse the latest Scene pose; no interpolation is performed. Reject nonpositive/nonfinite dt, mass,
-radius or half extents, and invalid poses. No hidden frame-time accumulator or
-presentation-rate coupling exists.
+some frames reuse the latest Scene pose; no interpolation is performed. Reject
+nonpositive or nonfinite dt, mass, radius or half extents, and invalid poses. No
+hidden frame-time accumulator or presentation-rate coupling exists.
 
 Shape dimensions are physical meters independent of a visual mesh. Dynamic sphere
 has positive mass, linear velocity and fixed orientation. Static sphere/box/plane and
@@ -129,9 +109,8 @@ bounded positional correction. Restitution combines by maximum, friction by
 geometric mean; both inputs are clamped to [0,1]. A configurable default maximum
 of 1024 bodies makes quadratic worst-case work explicit; overflow is an error.
 
-Tests after implementation cover fixed-step remainder and backlog, callback failure
-recovery, finite-value rejection, stale Body handles,
-gravity/forces/impulses, contact filters and ordering, every listed shape pair,
-rotating kinematic contact velocity, teleport policies, scene deletion, unsupported
-parent/scale, fixed-step catch-up chosen by the application, and the tunneling
-counterexample.
+## Verification
+
+Recurring CPU solver and SceneBinding checks are defined in
+[quality](../../development/quality.md#tests-and-evidence). Record actual runs and
+environment-specific results with the change or CI history.

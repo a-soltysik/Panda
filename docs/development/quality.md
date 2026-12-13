@@ -335,7 +335,35 @@ application as the renderer becomes available.
 Use Vulkan validation, including synchronization validation, and Compute Sanitizer
 where applicable. Keep diagnostic overhead out of performance baselines. A screenshot
 or CPU test cannot establish cross-API safety. Record GPU/environment skips separately
-from passes; Windows and Linux evidence remains required where specified.
+from passes; run Windows and Linux checks where the supported device path requires both.
+
+### Contract-specific evidence
+
+The design contracts own product guarantees. This section owns recurring checks; record
+actual commands, environment, passes and skips with the change or CI history.
+
+- **Resources:** Check allocator alignment, overflow, reuse and failure without Vulkan.
+  Exercise resource publication and retirement with in-flight work, uploads, resize
+  and teardown. Validate real memory types, noncoherent atom handling, dedicated
+  allocation and swapchain recovery on supported devices.
+- **Rendering:** Check reflected host/shader offsets, strides and rejection paths.
+  Exercise `tests/cases/system/OffscreenRendering.cpp`; inspect captures for color
+  space, materials, alpha/shadow agreement, environment lighting and supported
+  sample/format fallbacks. Measure GPU draw/submission behavior when changing
+  procedural rendering. For procedural sphere projection changes, compare to a
+  tessellated reference across off-axis, near-plane and camera-inside cases; inspect
+  enlarged silhouettes and measure depth cost.
+- **Scene and files:** Check stale/cross-scene handles, identity, transforms and
+  failure atomicity. Exercise `tests/cases/system/SceneRendering.cpp` and
+  `tests/cases/system/SceneFileIO.cpp` for snapshots, material references, import,
+  round trips and save failures.
+- **Compute:** Check dispatch validation and Vulkan producer-to-renderer visibility in
+  `tests/cases/system/ComputeRendering.cpp`. Prove external Vulkan/CUDA ownership and
+  timeline ordering on supported hardware; CPU tests and CUDA runtime mocks do not
+  establish device interoperability.
+- **Physics:** Keep solver checks independent of Vulkan. Cover supported shape pairs,
+  forces/impulses, fixed-step remainder and backlog, callback failure, contact
+  ordering, `SceneBinding` limits and the high-speed tunneling case.
 
 Small maintenance scripts need execution after a change, not standalone test suites.
 This exception does not apply to engine algorithms or shader/GPU behavior.

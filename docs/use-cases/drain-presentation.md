@@ -63,7 +63,7 @@ sequenceDiagram
 a Vulkan timeline semaphore that the GPU signals as queued work completes. A
 presentation fence retires resources referenced by a present request. A queue
 timeline value by itself does not make present wait semaphores safe to destroy.
-See the [completion-point contract](../design/contracts/resources.md#handles-and-api-boundary).
+See the [completion-point contract](../design/contracts/resources.md#lifetime-is-not-synchronization).
 The Vulkan present-fence guarantee permits destruction after the associated
 fence signals, even though that signal does not promise that presentation has
 finished on screen.

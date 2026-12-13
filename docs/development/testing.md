@@ -204,8 +204,9 @@ with `ctest --test-dir <build-directory> -L system --output-on-failure`.
 The real GLFW null-platform integration check needs no display. The native smoke
 uses real native windows in a bounded test. It reports an unavailable
 platform as a skip; creation and later operation failures remain failures. This
-does not establish that the interactive example or a rendered image was inspected.
-Rendering-test policy remains deferred.
+Native smoke does not establish interactive-example use or image inspection.
+Rendering changes follow the image and GPU evidence requirements in the
+[quality policy](quality.md#tests-and-evidence).
 
 `MemoryAllocationSystem` exercises ordinary memory blocks with the real Vulkan
 loader and Khronos validation layer. It binds two buffers to separate mapped

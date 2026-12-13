@@ -24,18 +24,21 @@ namespace detail
 class UploadBatchImpl;
 }
 
-/// @brief Destination mip level, rectangle and source row layout for a texture upload.
+/// @brief Destination mip level, texel rectangle and source row layout for a texture upload.
 struct TextureUploadRegion
 {
-    /// Destination offset in texels (x is horizontal, y is vertical); must be nonnegative and block-aligned.
+    /// Nonnegative destination offset in texels (x is horizontal, y is vertical);
+    /// must fit within the selected mip.
     glm::ivec2 offset {};
-    /// Nonempty extent in texels (x is width, y is height); compressed extents may end at an image edge.
+    /// Nonempty extent in texels (x is width, y is height); must fit within the
+    /// selected mip.
     glm::uvec2 extent {};
     /// Destination mip level; supplied chains require every level on every image layer.
     std::uint32_t mipLevel {0};
-    /// Byte stride between source block rows; zero means tightly packed rows.
+    /// Byte stride between source pixel rows; zero means tightly packed rows.
     std::uint64_t rowPitchBytes {0};
-    /// Destination image layer; cubemap faces use Vulkan order: +X, -X, +Y, -Y, +Z, -Z.
+    /// Destination image layer (2D textures use zero); cubemap faces use Vulkan
+    /// order: +X, -X, +Y, -Y, +Z, -Z.
     std::uint32_t arrayLayer {0};
 };
 
@@ -82,8 +85,8 @@ public:
     [[nodiscard]] auto write(const Mesh& destination, const Geometry& geometry) -> Result<void>;
     /// @brief Snapshots a full base-level 2D texture upload into owned staging.
     /// @param destination 2D texture from the same Engine with transfer-destination and sampled usage.
-    /// @param bytes Source texels or compressed blocks, with rows separated by rowPitchBytes.
-    /// @param rowPitchBytes Source byte stride between block rows; zero means tightly packed.
+    /// @param bytes Source texels in a supported PixelFormat, with rows separated by rowPitchBytes.
+    /// @param rowPitchBytes Source byte stride between pixel rows; zero means tightly packed.
     /// @return Success or a validation/allocation/cache error. Failed writes leave earlier writes intact.
     /// Generate policy uploads derive the full chain from this base level. Supplied policy uploads this as level zero;
     /// add the remaining full levels with the region overload before submitting. Use the region overload for
@@ -93,7 +96,7 @@ public:
                              std::uint64_t rowPitchBytes = 0) -> Result<void>;
     /// @brief Snapshots one texture region or full mip level into owned staging.
     /// @param destination Texture from the same Engine with transfer-destination and sampled usage.
-    /// @param bytes Source begins at the first copied texel or block; each block row uses rowPitchBytes.
+    /// @param bytes Source begins at the first copied texel; each row uses rowPitchBytes.
     /// @param region Destination rectangle, mip level, array layer and source row stride in bytes. Cubemap writes
     /// require a full face. Supplied cubemaps need every face and mip; GenerateSpecularEnvironment needs six base
     /// faces and generates the roughness mips internally. Supplied 2D chains need every level before submission.
