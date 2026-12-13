@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "Math.hpp"
+#include "performance/PerformanceManagerImpl.hpp"
 #include "renderer/FrameBindings.hpp"
 #include "renderer/FrameDescriptors.hpp"
 #include "renderer/MeshPipelineCache.hpp"
@@ -63,7 +64,7 @@ auto makeDrawConstants(const MeshDraw& draw) -> DrawConstants
 
 auto cameraDepthForMesh(const glm::mat4& viewProjection, const glm::mat4& modelMatrix) -> float
 {
-    const auto meshOrigin = glm::vec4 {0.0F, 0.0F, 0.0F, 1.0F};
+    static constexpr auto meshOrigin = glm::vec4 {0.0F, 0.0F, 0.0F, 1.0F};
     const auto clipPosition = viewProjection * modelMatrix * meshOrigin;
     if (!std::isfinite(clipPosition.z) || !std::isfinite(clipPosition.w) || clipPosition.w <= 0.0F)
     {
@@ -107,6 +108,7 @@ MeshRenderer::MeshRenderer(const MeshRendererCreateInfo& info)
     : _physicalDevice {info.physicalDevice},
       _device {info.device},
       _pool {info.pool},
+      _performance {info.performance},
       _frameCount {info.frameCount},
       _maxLights {info.maxLights},
       _textureFilteringPreset {info.textureFilteringPreset},
@@ -287,10 +289,17 @@ auto MeshRenderer::getResolvedColorView(std::size_t frameIndex) const -> vk::Ima
     return _attachments->getResolvedColorView(frameIndex);
 }
 
-void MeshRenderer::record(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view)
+void MeshRenderer::record(vk::CommandBuffer command,
+                          std::size_t frameIndex,
+                          const RenderView& view,
+                          std::size_t performanceSlot)
 {
     _environmentDepthRecorded.at(frameIndex) = 0;
     recordShadowPass(command, frameIndex, view);
+    if (_performance != nullptr)
+    {
+        _performance->recordShadowEnd(performanceSlot, command);
+    }
     if (view.environment && view.environmentIntensity > 0.0F && view.screenSpaceOcclusionEnabled)
     {
         _attachments->transitionEnvironmentDepthForAttachment(command, frameIndex);

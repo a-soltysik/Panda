@@ -13,12 +13,12 @@ if(TARGET Panda::Window)
     add_library(PandaTest::GlfwMock ALIAS panda_test_glfw_mock)
 endif()
 
-if(TARGET Panda::Tools)
+if(TARGET Panda::Panda)
     panda_add_mock(panda_test_stopwatch_mock
-        REPLACES panda::tools::Stopwatch
-        API_LIBRARY Panda::Tools
-        SOURCES panda/tools/StopwatchStub.cpp
-        HEADERS panda/tools/StopwatchMock.hpp
+        REPLACES panda::Stopwatch
+        API_LIBRARY Panda::Panda
+        SOURCES panda/core/StopwatchStub.cpp
+        HEADERS panda/core/StopwatchMock.hpp
         LIBRARIES PandaTest::MockHeaders)
     add_library(PandaTest::StopwatchMock ALIAS panda_test_stopwatch_mock)
 endif()

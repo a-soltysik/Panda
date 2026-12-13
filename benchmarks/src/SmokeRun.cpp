@@ -63,7 +63,7 @@ auto SmokeRun::execute() -> std::expected<void, Failure>
     auto execution = executeSafely();
     _stopwatch.start();
     _backend.teardown();
-    _run.teardownDuration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
+    _run.teardownDuration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
     return execution;
 }
 
@@ -101,12 +101,12 @@ auto SmokeRun::initializeTimed() -> std::expected<void, Failure>
     try
     {
         auto result = initialize();
-        _run.startupDuration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
+        _run.startupDuration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
         return result;
     }
     catch (...)
     {
-        _run.startupDuration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
+        _run.startupDuration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
         throw;
     }
 }
@@ -122,6 +122,10 @@ auto SmokeRun::initialize() -> std::expected<void, Failure>
     if (extent.x == 0 || extent.y == 0)
     {
         return std::unexpected {invalidRun("The benchmark window is minimized")};
+    }
+    if (_options.profile == "reference-1080p-v1" && extent != glm::uvec2 {1920, 1080})
+    {
+        return std::unexpected {invalidRun("The reference profile requires a 1920x1080 framebuffer")};
     }
     _initialExtent = extent;
     _run.framebufferWidth = extent.x;
@@ -172,7 +176,7 @@ auto SmokeRun::executePhase(std::chrono::seconds duration, bool measuring) -> st
 
 void SmokeRun::recordPhaseDuration(bool measuring)
 {
-    const auto duration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
+    const auto duration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
     if (measuring)
     {
         _run.measurementWallDuration = duration;
@@ -302,7 +306,7 @@ auto SmokeRun::waitForLastFrame() -> std::expected<void, Failure>
 {
     _stopwatch.start();
     const auto waited = _backend.waitForLastFrame(std::chrono::seconds {30});
-    _run.completionWaitDuration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
+    _run.completionWaitDuration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
     return waited;
 }
 
@@ -310,7 +314,7 @@ auto SmokeRun::drainSamples() -> std::expected<void, Failure>
 {
     _stopwatch.start();
     const auto remaining = _backend.takeAvailableSamples();
-    _run.sampleDrainDuration = std::chrono::duration_cast<std::chrono::nanoseconds>(_stopwatch.elapsed());
+    _run.sampleDrainDuration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
     if (!remaining)
     {
         return std::unexpected {remaining.error()};

@@ -13,7 +13,7 @@ static linking of every OS/driver/dependency library.
 
 | Target                 | Public entry point                                         | Build selection                         |
 |------------------------|------------------------------------------------------------|-----------------------------------------|
-| `Panda::Panda`         | `panda/Panda.hpp`, engine, geometry and math headers       | `PANDA_BUILD_ENGINE`                    |
+| `Panda::Panda`         | `panda/Panda.hpp`, `panda/Stopwatch.hpp`, engine, geometry and math headers | `PANDA_BUILD_ENGINE` |
 | `Panda::Scene`         | `panda/scene/Scene.hpp`                                    | `PANDA_BUILD_SCENE`                     |
 | `Panda::Import`        | `panda/import/Importer.hpp`                                | `PANDA_BUILD_IMPORT`, requires Scene    |
 | `Panda::SceneFileIO`   | `panda/scene/SceneFile.hpp`                                | `PANDA_BUILD_SCENE_FILE_IO`, requires Import |
@@ -33,7 +33,7 @@ The C++ scene API lives in `panda::scene`, including `Scene`, `Entity`, `ObjectI
 Shared renderer resources and math remain in `panda`; `Panda::Scene` is the CMake
 target name.
 Engine defaults to ON to retain the full source build. Core owns the mesh data,
-CPU math and primitive generators; there is no separate Geometry target or build
+CPU math, primitive generators and the monotonic `panda::Stopwatch`; there is no separate Geometry target or build
 switch. The internal Base library provides common errors and diagnostics through
 Core; consumers do not select or link Base separately. With `PANDA_BUILD_ENGINE=OFF`,
 the Core APIs and GLM are omitted, along with Vulkan, GLFW, shader tools and CUDA

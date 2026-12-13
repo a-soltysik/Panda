@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -18,6 +19,7 @@
 #include <memory>
 #include <numeric>
 #include <optional>
+#include <panda/Stopwatch.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/resources/Texture.hpp>
@@ -172,7 +174,11 @@ auto FrameExecution::prepareSlot(std::size_t index,
     -> std::expected<void, Error>
 {
     auto& slot = _slots.at(index);
-    if (const auto waited = waitCompletion(slot.lastCompletion); !waited)
+    auto stopwatch = Stopwatch {};
+    stopwatch.start();
+    const auto waited = waitCompletion(slot.lastCompletion);
+    slot.cpuFrameSlotWaitDuration = stopwatch.elapsedAs<std::chrono::nanoseconds>();
+    if (!waited)
     {
         return std::unexpected {waited.error()};
     }
@@ -226,6 +232,10 @@ auto FrameExecution::recordViewContent(std::size_t index,
 {
     if (view.meshes.empty() && view.proceduralDraws.empty() && !view.skybox)
     {
+        if (_performance != nullptr)
+        {
+            _performance->recordShadowEnd(_performanceSlotBase + index, _slots.at(index).command);
+        }
         recordClearRendering(_slots.at(index).command, output, view.backgroundColor);
         if (additionalOutput != nullptr)
         {
@@ -246,7 +256,7 @@ auto FrameExecution::recordRendererView(std::size_t index,
     {
         return std::unexpected {updated.error()};
     }
-    _renderer->record(slot.command, index, view);
+    _renderer->record(slot.command, index, view, _performanceSlotBase + index);
     recordToneMappingOutputs(slot, index, output, additionalOutput);
     return {};
 }
@@ -356,6 +366,7 @@ auto FrameExecution::initializeRenderer(vk::Extent2D extent, vk::Format colorFor
     return renderer::MeshRenderer::create({.physicalDevice = _physicalDevice,
                                            .device = _device,
                                            .pool = *_pool,
+                                           .performance = _performance,
                                            .extent = extent,
                                            .colorFormat = colorFormat,
                                            .frameCount = _slots.size(),
@@ -397,6 +408,8 @@ void FrameExecution::markSubmitted(std::size_t index, std::uint64_t value, bool 
     if (_performance != nullptr)
     {
         _performance->markSubmitted(_performanceSlotBase + index, _submissions.getPoint(value));
+        _performance->recordCpuFrameSlotWaitDuration(_performanceSlotBase + index,
+                                                     _slots.at(index).cpuFrameSlotWaitDuration);
     }
 }
 

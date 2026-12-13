@@ -1,11 +1,11 @@
 #pragma once
 
 /// @file
-/// A clock-backed interval timer for application and tool code.
+/// A clock-backed interval timer.
 
 #include <chrono>
 
-namespace panda::tools
+namespace panda
 {
 /// @brief Measures time intervals using the steady clock.
 class Stopwatch
@@ -22,6 +22,13 @@ public:
 
     /// @brief Returns the time since the last start or delta measurement without resetting it.
     [[nodiscard]] auto elapsed() const -> Duration;
+
+    /// @brief Returns the elapsed interval converted to the requested chrono duration.
+    template <typename TargetDuration>
+    [[nodiscard]] auto elapsedAs() const -> TargetDuration
+    {
+        return std::chrono::duration_cast<TargetDuration>(elapsed());
+    }
 
     /// @brief Returns the time since the last start or delta measurement in seconds.
     [[nodiscard]] auto elapsedSeconds() const -> float;

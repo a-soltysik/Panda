@@ -7,6 +7,7 @@
 #include <expected>
 #include <optional>
 #include <panda/EngineOptions.hpp>
+#include <panda/Stopwatch.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/rendering/WindowRenderer.hpp>
@@ -23,24 +24,13 @@ namespace panda
 {
 namespace
 {
-auto startWindowCpuFrameTimer(const detail::PerformanceManagerImpl* performance)
-    -> std::optional<std::chrono::steady_clock::time_point>
-{
-    if (performance != nullptr)
-    {
-        return std::chrono::steady_clock::now();
-    }
-    return std::nullopt;
-}
-
 void recordWindowCpuFrameDuration(detail::PerformanceManagerImpl* performance,
-                                  const std::optional<std::chrono::steady_clock::time_point>& frameStart,
+                                  const Stopwatch& stopwatch,
                                   const std::optional<std::size_t>& submittedPerformanceSlot)
 {
-    if (performance != nullptr && frameStart && submittedPerformanceSlot)
+    if (performance != nullptr && submittedPerformanceSlot)
     {
-        const auto duration =
-            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - *frameStart);
+        const auto duration = stopwatch.elapsedAs<std::chrono::nanoseconds>();
         performance->recordCpuFrameDuration(*submittedPerformanceSlot, duration);
     }
 }
@@ -132,7 +122,8 @@ auto WindowRenderer::renderFrame(const RenderView& view) const -> Result<FrameRe
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Finish the ImGui phase before rendering")};
     }
-    const auto frameStart = startWindowCpuFrameTimer(_performance);
+    auto frameStart = Stopwatch {};
+    frameStart.start();
     auto submittedPerformanceSlot = std::optional<std::size_t> {};
     if (const auto valid = core::vulkan::renderer::validateRenderView(view, _maxLights, _pool); !valid)
     {
@@ -163,7 +154,8 @@ auto WindowRenderer::renderWithCapture(const RenderView& view, const OffscreenTa
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Finish the ImGui phase before rendering")};
     }
-    const auto frameStart = startWindowCpuFrameTimer(_performance);
+    auto frameStart = Stopwatch {};
+    frameStart.start();
     auto submittedPerformanceSlot = std::optional<std::size_t> {};
     if (const auto valid = validateCaptureTarget(target, _pool); !valid)
     {

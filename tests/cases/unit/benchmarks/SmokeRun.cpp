@@ -6,14 +6,15 @@
 #include <chrono>
 #include <expected>
 #include <glm/ext/vector_uint2.hpp>
+#include <optional>
+#include <panda/Stopwatch.hpp>
 #include <panda/rendering/PerformanceManager.hpp>
-#include <panda/tools/Stopwatch.hpp>
 #include <string>
 #include <vector>
 
 #include "ScopedMock.hpp"
 #include "SmokeRunBackend.hpp"
-#include "panda/tools/StopwatchMock.hpp"
+#include "panda/core/StopwatchMock.hpp"
 #include "panda_bench/Arguments.hpp"
 #include "panda_bench/Report.hpp"
 
@@ -126,7 +127,7 @@ protected:
     std::chrono::steady_clock::time_point intervalStart;
     panda::test::ScopedMock<panda::test::StopwatchMock> stopwatchMock;
     testing::StrictMock<MockSmokeRunBackend> backend;
-    panda::tools::Stopwatch stopwatch;
+    panda::Stopwatch stopwatch;
 };
 }
 
@@ -155,6 +156,17 @@ TEST_F(SmokeRunTest, RejectsAZeroSizedInitialFramebuffer)
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error().outcome, "invalid");
     EXPECT_EQ(result.error().message, "The benchmark window is minimized");
+    EXPECT_EQ(run.measurementSubmittedFrames, 0U);
+}
+
+TEST_F(SmokeRunTest, RejectsReferenceFramebufferAtAnotherExtent)
+{
+    options.profile = "reference-1080p-v1";
+    expectReadyBackend();
+    const auto result = execute();
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().outcome, "invalid");
+    EXPECT_EQ(result.error().message, "The reference profile requires a 1920x1080 framebuffer");
     EXPECT_EQ(run.measurementSubmittedFrames, 0U);
 }
 
@@ -231,9 +243,18 @@ TEST_F(SmokeRunTest, RecordsPresentedFrameSamplesAndWaitDurations)
 {
     expectReadyBackend();
     options.warmupDuration = 1s;
-    const auto sample =
-        panda::FramePerformanceSample {.frameIndex = 1, .cpuFrameDuration = 250us, .gpuExecutionDuration = 150us};
-    const auto sampleAfterMeasurement = panda::FramePerformanceSample {.frameIndex = 2};
+    const auto sample = panda::FramePerformanceSample {.frameIndex = 1,
+                                                       .cpuFrameDuration = 250us,
+                                                       .gpuExecutionDuration = 150us,
+                                                       .cpuPresentDuration = std::nullopt,
+                                                       .cpuFrameSlotWaitDuration = std::nullopt,
+                                                       .cpuAcquireDuration = std::nullopt,
+                                                       .cpuImageWaitDuration = std::nullopt};
+    const auto sampleAfterMeasurement = panda::FramePerformanceSample {.frameIndex = 2,
+                                                                       .cpuPresentDuration = std::nullopt,
+                                                                       .cpuFrameSlotWaitDuration = std::nullopt,
+                                                                       .cpuAcquireDuration = std::nullopt,
+                                                                       .cpuImageWaitDuration = std::nullopt};
     EXPECT_CALL(backend, waitForLastFrame(30'000'000'000ns)).WillOnce([this](std::chrono::nanoseconds) {
         advanceClock(5ns);
         return std::expected<void, Failure> {};

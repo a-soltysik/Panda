@@ -15,6 +15,7 @@
 #include <iostream>
 #include <memory>
 #include <panda/Engine.hpp>
+#include <panda/Stopwatch.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/diagnostics/Logger.hpp>
 #include <panda/geometry/Cube.hpp>
@@ -30,7 +31,6 @@
 #include <panda/scene/Scene.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
-#include <panda/tools/Stopwatch.hpp>
 #include <panda/tools/gui/Window.hpp>
 #include <span>
 #include <tuple>
@@ -401,7 +401,7 @@ void animateWave(panda::scene::Scene& scene, std::span<const panda::scene::Entit
 
 void drawLoop(const SceneDemoState& demo)
 {
-    auto stopwatch = panda::tools::Stopwatch {};
+    auto stopwatch = panda::Stopwatch {};
     stopwatch.start();
     const auto& renderer = demo.engine.getWindowRenderer();
     while (!demo.window.shouldClose())

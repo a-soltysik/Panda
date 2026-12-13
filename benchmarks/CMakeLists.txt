@@ -1,6 +1,7 @@
 add_executable(panda-bench
     src/Arguments.cpp
     src/Report.cpp
+    src/ReferenceGeometry.cpp
     src/Statistics.cpp
     src/main.cpp
     src/Benchmark.cpp
@@ -14,6 +15,7 @@ add_executable(panda-bench
     src/VulkanSmokeRunBackend.hpp
     src/panda_bench/Arguments.hpp
     src/panda_bench/Report.hpp
+    src/panda_bench/ReferenceGeometry.hpp
     src/panda_bench/Statistics.hpp
 )
 set_target_properties(panda-bench PROPERTIES
@@ -44,6 +46,7 @@ target_compile_definitions(panda-bench PRIVATE
 panda_configure_target(panda-bench
     "${CMAKE_CURRENT_SOURCE_DIR}/src/panda_bench/Arguments.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/panda_bench/Report.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/panda_bench/ReferenceGeometry.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/panda_bench/Statistics.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Benchmark.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/SmokeRun.hpp"

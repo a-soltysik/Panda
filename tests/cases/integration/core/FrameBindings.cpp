@@ -176,6 +176,7 @@ protected:
             .physicalDevice = physical,
             .device = device,
             .pool = *pool,
+            .performance = nullptr,
             .extent = {.width = 64, .height = 64},
             .colorFormat = vk::Format::eR8G8B8A8Unorm,
             .frameCount = 1,
@@ -1595,7 +1596,7 @@ TEST_F(FrameBindingsTest, OneSampleColorPassUsesTheHdrResolveTarget)
     const auto command = vk::CommandBuffer {fakeHandle<VkCommandBuffer>(901)};
     const auto view = panda::RenderView {};
 
-    (*renderer)->record(command, 0, view);
+    (*renderer)->record(command, 0, view, 0);
 }
 
 TEST_F(FrameBindingsTest, RecordsEveryPointFaceWithItsOwnDynamicShadowViewOffset)
@@ -1628,7 +1629,7 @@ TEST_F(FrameBindingsTest, RecordsEveryPointFaceWithItsOwnDynamicShadowViewOffset
     EXPECT_CALL(vulkan, vkCmdBeginRendering(_, NotNull())).Times(2);
     EXPECT_CALL(vulkan, vkCmdEndRendering(_)).Times(2);
 
-    (*renderer)->record(vk::CommandBuffer {fakeHandle<VkCommandBuffer>(902)}, 0, view);
+    (*renderer)->record(vk::CommandBuffer {fakeHandle<VkCommandBuffer>(902)}, 0, view, 0);
 
     ASSERT_EQ(offsets.size(), 8U);
     for (auto index = std::uint32_t {}; index < 7U; ++index)

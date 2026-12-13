@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -277,6 +278,28 @@ TEST_F(SceneFileIOSystem, SavesAnImportedObjAndRestoresItsSidecars)
     EXPECT_EQ(material->baseColorTexture.getFormat(), panda::PixelFormat::Rgba8Srgb);
     ASSERT_TRUE(std::filesystem::remove(root / modelDirectory / "portable-color.png"));
     EXPECT_FALSE(panda::scene::loadScene(engine(), path));
+}
+
+TEST_F(SceneFileIOSystem, CoalescesRepeatedImportedAssetSourcesWhenSaved)
+{
+    const auto& root = folder.getPath();
+    for (const auto* file : {"portable-scene.obj", "portable-scene.mtl", "portable-color.png"})
+    {
+        ASSERT_TRUE(std::filesystem::copy_file(fixtures / file, root / file));
+    }
+
+    auto scene = panda::scene::Scene {};
+    for (auto index = std::size_t {}; index < 2; ++index)
+    {
+        const auto model = panda::import::Importer::loadModel(engine(), root, "portable-scene.obj");
+        ASSERT_TRUE(model) << model.error().message;
+        ASSERT_TRUE(model->instantiate(scene));
+    }
+
+    const auto path = root / "scene.json";
+    ASSERT_TRUE(panda::scene::saveScene(scene, path));
+    const auto restored = panda::scene::loadScene(engine(), path);
+    ASSERT_TRUE(restored) << restored.error().message;
 }
 
 TEST_F(SceneFileIOSystem, GroupsEntitiesThatUseTheSameImportedMesh)

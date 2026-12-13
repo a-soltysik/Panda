@@ -37,6 +37,7 @@ private:
     [[nodiscard]] auto createStaticScene(glm::uvec2 extent, const Options& options) -> std::expected<void, Failure>;
     [[nodiscard]] auto createParticleView(glm::uvec2 extent, const Options& options) -> std::expected<void, Failure>;
     [[nodiscard]] auto createSmokeScene(glm::uvec2 extent, const Options& options) -> std::expected<void, Failure>;
+    [[nodiscard]] auto createReferenceScene(glm::uvec2 extent) -> std::expected<void, Failure>;
 
     std::optional<panda::tools::Window> _window;
     std::optional<panda::Engine> _engine;

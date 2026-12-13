@@ -9,7 +9,7 @@ are implemented.
 
 | Target               | Owns                                                                                       | Must not require                                |
 |----------------------|--------------------------------------------------------------------------------------------|-------------------------------------------------|
-| `Panda::Panda`       | Vulkan context/resources, mesh and shape data, renderer, CPU math, environment-map processing, opt-in ImGui | Scene, CUDA, importers, Tools, Window, physics |
+| `Panda::Panda`       | Vulkan context/resources, mesh and shape data, renderer, CPU math, stopwatch, environment-map processing, opt-in ImGui | Scene, CUDA, importers, Tools, Window, physics |
 | `Panda::Scene`       | Optional prototype scene, identity, transforms and renderer-input preparation              | GUI, CUDA, physics, application ECS             |
 | `Panda::SceneFileIO` | Portable scene files and restoration through Scene and Import                             | Tools, CUDA, physics                            |
 | `Panda::Import`      | File-format adapters and resource creation from imported data                              | Tools, CUDA, physics                            |

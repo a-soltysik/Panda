@@ -77,6 +77,28 @@ For example, request FIFO presentation:
 ./build-gcc-development-Linux/benchmarks/panda-bench --profile smoke --output results --width 1280 --height 720 --lights 65 --present-mode fifo --warmup-seconds 1 --measure-seconds 3 --runs 1
 ```
 
+Run the fixed reference profile on the supported comparison system. It performs
+three runs with a five-second warmup and a 30-second measurement per run:
+
+```powershell
+.\build-msvc-development\benchmarks\panda-bench.exe --profile reference-1080p-v1 --output results/reference-1080p
+```
+
+```sh
+./build-gcc-development-Linux/benchmarks/panda-bench --profile reference-1080p-v1 --output results/reference-1080p
+```
+
+In WSLg environments where GLFW's Wayland backend is unavailable, unset
+`WAYLAND_DISPLAY` for this invocation so GLFW selects the available X11/Xwayland
+backend:
+
+```sh
+env -u WAYLAND_DISPLAY ./build-gcc-development-Linux/benchmarks/panda-bench --profile reference-1080p-v1 --output results/reference-1080p
+```
+
+Check the report's GPU and driver fields before comparing results. WSL may select
+Mesa llvmpipe, which is software rendering and is not comparable to the named GPU.
+
 Measure the particle workload at each supported size (use separate output
 directories to keep each JSON report):
 
@@ -99,7 +121,8 @@ instance count and accepts only the three documented sizes.
 Presentation mode accepts `fifo`, `mailbox` and `immediate`; unsupported modes fail
 instead of silently falling back. Defaults are FIFO, 65 total lights, 65
 shadow-casting lights, 1 second warmup, 3 seconds measurement and one run. The
-`smoke` and `gpu-particles` profiles are supported; `--lights` accepts 0 to 1000 and
+`smoke`, `gpu-particles` and `reference-1080p-v1` profiles are supported. The
+reference profile fixes its workload and quality settings. `--lights` accepts 0 to 1000 and
 `--shadowed-lights` accepts 0 to the total light count. For example,
 `--lights 1000 --shadowed-lights 65` stresses the lighting loop while holding the
 shadow-atlas workload at 65 lights. The report records both requested counts.

@@ -3,7 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <expected>
-#include <panda/tools/Stopwatch.hpp>
+#include <panda/Stopwatch.hpp>
 #include <vector>
 
 #include "SmokeRunBackend.hpp"
@@ -16,7 +16,7 @@ struct SmokeRunContext
     RunReport& run;
     Report& report;
     SmokeRunBackend& backend;
-    panda::tools::Stopwatch& stopwatch;
+    panda::Stopwatch& stopwatch;
 };
 
 class SmokeRun final
@@ -50,7 +50,7 @@ private:
     Report& _report;
     RunReport& _run;
     SmokeRunBackend& _backend;
-    panda::tools::Stopwatch& _stopwatch;
+    panda::Stopwatch& _stopwatch;
     glm::uvec2 _initialExtent {};
     std::uint64_t _submittedFrameCount {0};
     std::uint64_t _firstMeasurementFrame {0};

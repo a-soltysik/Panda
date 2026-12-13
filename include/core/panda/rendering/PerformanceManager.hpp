@@ -36,6 +36,18 @@ struct FramePerformanceSample
     std::chrono::nanoseconds cpuFrameDuration {};
     /// GPU time from the start to the end of this frame's rendering work, in nanoseconds.
     std::chrono::nanoseconds gpuExecutionDuration {};
+    /// Host time spent in the presentation queue call, when the frame was presented to a window.
+    std::optional<std::chrono::nanoseconds> cpuPresentDuration;
+    /// Host time spent waiting for the frame slot's previous submission, when measured.
+    std::optional<std::chrono::nanoseconds> cpuFrameSlotWaitDuration;
+    /// Host time in swapchain image acquisition, when measured.
+    std::optional<std::chrono::nanoseconds> cpuAcquireDuration;
+    /// Host time waiting for the acquired image's previous presentation, when measured.
+    std::optional<std::chrono::nanoseconds> cpuImageWaitDuration;
+    /// GPU time from the beginning of rendering through the shadow pass.
+    std::chrono::nanoseconds gpuShadowDuration {};
+    /// GPU time after shadows through the end of the measured frame work.
+    std::chrono::nanoseconds gpuCameraAndOutputDuration {};
 };
 
 /// @brief Engine-owned access to available performance samples.

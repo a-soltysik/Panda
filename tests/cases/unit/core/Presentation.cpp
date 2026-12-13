@@ -183,7 +183,7 @@ protected:
                                       const VkAllocationCallbacks*,
                                       VkQueryPool* output) {
                     EXPECT_EQ(info->queryType, VK_QUERY_TYPE_TIMESTAMP);
-                    EXPECT_EQ(info->queryCount, 2U);
+                    EXPECT_EQ(info->queryCount, 3U);
                     *output = queryPool;
                     return static_cast<VkResult>(vk::Result::eSuccess);
                 });
@@ -216,22 +216,21 @@ protected:
                 [](VkCommandBuffer, const VkDependencyInfo* dependency) {
                     panda::test::expectTransitionToColorAttachment(dependency);
                 }});
-        EXPECT_CALL(vulkan, vkCmdResetQueryPool(_, pool, 0, 2)).InSequence(flow);
-        EXPECT_CALL(
-            vulkan,
-            vkCmdWriteTimestamp2(_,
-                                 static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eColorAttachmentOutput),
-                                 pool,
-                                 0))
+        EXPECT_CALL(vulkan, vkCmdResetQueryPool(_, pool, 0, 3)).InSequence(flow);
+        EXPECT_CALL(vulkan,
+                    vkCmdWriteTimestamp2(_,
+                                         static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eAllCommands),
+                                         pool,
+                                         0))
             .InSequence(flow);
+        EXPECT_CALL(vulkan, vkCmdWriteTimestamp2(_, _, pool, 1)).InSequence(flow);
         EXPECT_CALL(vulkan, vkCmdBeginRendering(_, NotNull())).InSequence(flow);
         EXPECT_CALL(vulkan, vkCmdEndRendering(_)).InSequence(flow);
-        EXPECT_CALL(
-            vulkan,
-            vkCmdWriteTimestamp2(_,
-                                 static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eColorAttachmentOutput),
-                                 pool,
-                                 1))
+        EXPECT_CALL(vulkan,
+                    vkCmdWriteTimestamp2(_,
+                                         static_cast<VkPipelineStageFlags2>(vk::PipelineStageFlagBits2::eAllCommands),
+                                         pool,
+                                         2))
             .InSequence(flow);
         EXPECT_CALL(vulkan, vkCmdPipelineBarrier2(_, NotNull()))
             .InSequence(flow)
@@ -252,8 +251,8 @@ protected:
                     vkGetQueryPoolResults(_,
                                           pool,
                                           0,
-                                          2,
-                                          sizeof(std::array<std::uint64_t, 4>),
+                                          3,
+                                          sizeof(std::array<std::uint64_t, 6>),
                                           NotNull(),
                                           sizeof(std::uint64_t) * 2,
                                           static_cast<VkQueryResultFlags>(vk::QueryResultFlagBits::e64 |
@@ -266,8 +265,8 @@ protected:
                          void* data,
                          VkDeviceSize,
                          VkQueryResultFlags) {
-                auto* const values = static_cast<std::array<std::uint64_t, 4>*>(data);
-                *values = {10, 1, 25, 1};
+                auto* const values = static_cast<std::array<std::uint64_t, 6>*>(data);
+                *values = {10, 1, 10, 1, 25, 1};
                 return static_cast<VkResult>(vk::Result::eSuccess);
             });
     }

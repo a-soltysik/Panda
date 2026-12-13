@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include <panda/rendering/PerformanceManager.hpp>
 #include <panda_bench/Statistics.hpp>
 #include <vector>
@@ -11,7 +12,13 @@ namespace
 auto sample(std::uint64_t index, std::chrono::nanoseconds cpuDuration, std::chrono::nanoseconds gpuDuration)
     -> panda::FramePerformanceSample
 {
-    return {.frameIndex = index, .cpuFrameDuration = cpuDuration, .gpuExecutionDuration = gpuDuration};
+    return {.frameIndex = index,
+            .cpuFrameDuration = cpuDuration,
+            .gpuExecutionDuration = gpuDuration,
+            .cpuPresentDuration = std::nullopt,
+            .cpuFrameSlotWaitDuration = std::nullopt,
+            .cpuAcquireDuration = std::nullopt,
+            .cpuImageWaitDuration = std::nullopt};
 }
 }
 
@@ -22,6 +29,24 @@ TEST(BenchmarkStatistics, EmptyInputHasNoStatistics)
 
     EXPECT_FALSE(cpuResult);
     EXPECT_FALSE(gpuResult);
+}
+
+TEST(BenchmarkStatistics, ExcludesMeasuredWaitsOnlyWhenAllIntervalsAreValid)
+{
+    auto samples = std::vector<panda::FramePerformanceSample> {
+        {.cpuFrameDuration = std::chrono::nanoseconds {100},
+         .cpuPresentDuration = std::chrono::nanoseconds {10},
+         .cpuFrameSlotWaitDuration = std::chrono::nanoseconds {20},
+         .cpuAcquireDuration = std::chrono::nanoseconds {5},
+         .cpuImageWaitDuration = std::chrono::nanoseconds {15}}
+    };
+    const auto result = panda_bench::summarizeCpuExcludingMeasuredWaits(samples);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(result->p50, std::chrono::nanoseconds {50});
+    samples.front().cpuAcquireDuration.reset();
+    EXPECT_FALSE(panda_bench::summarizeCpuExcludingMeasuredWaits(samples));
+    samples.front().cpuAcquireDuration = std::chrono::nanoseconds {100};
+    EXPECT_FALSE(panda_bench::summarizeCpuExcludingMeasuredWaits(samples));
 }
 
 TEST(BenchmarkStatistics, ComputesNearestRankStatisticsFromUnorderedSamples)

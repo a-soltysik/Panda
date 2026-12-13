@@ -41,7 +41,7 @@ auto PerformanceManagerImpl::initialize() -> Result<void>
     {
         return std::unexpected {makeError(ErrorCode::BackendFailure, "Invalid Vulkan timestamp properties")};
     }
-    static constexpr auto queryInfo = vk::QueryPoolCreateInfo {.queryType = vk::QueryType::eTimestamp, .queryCount = 2};
+    static constexpr auto queryInfo = vk::QueryPoolCreateInfo {.queryType = vk::QueryType::eTimestamp, .queryCount = 3};
     for (auto& slot : _slots)
     {
         auto queryPool = vk::QueryPool {};
@@ -106,30 +106,53 @@ auto PerformanceManagerImpl::collectCompleted(QuerySlot& slot) -> Result<bool>
     {
         return false;
     }
-    const auto measured = duration(values->value().at(0), values->value().at(2));
-    if (!measured)
+    const auto sample = makeSample(slot, **values);
+    if (!sample)
     {
-        return std::unexpected {measured.error()};
+        return std::unexpected {sample.error()};
     }
-    const auto frameIndex = slot.frameIndex;
-    _readySamples.push_back({
-        .frameIndex = frameIndex,
-        .sample = {.frameIndex = frameIndex,
-                   .cpuFrameDuration = slot.cpuFrameDuration,
-                   .gpuExecutionDuration = *measured}
-    });
+    _readySamples.push_back({.frameIndex = slot.frameIndex, .sample = *sample});
     slot.submitted = false;
     return true;
 }
 
-auto PerformanceManagerImpl::readReadyTimestamps(const QuerySlot& slot)
-    -> Result<std::optional<std::array<std::uint64_t, 4>>>
+auto PerformanceManagerImpl::makeSample(const QuerySlot& slot, const std::array<std::uint64_t, 6>& values) const
+    -> Result<FramePerformanceSample>
 {
-    auto values = std::array<std::uint64_t, 4> {};
+    const auto measured = duration(values.at(0), values.at(4));
+    if (!measured)
+    {
+        return std::unexpected {measured.error()};
+    }
+    const auto shadow = duration(values.at(0), values.at(2));
+    if (!shadow)
+    {
+        return std::unexpected {shadow.error()};
+    }
+    const auto camera = duration(values.at(2), values.at(4));
+    if (!camera)
+    {
+        return std::unexpected {camera.error()};
+    }
+    return FramePerformanceSample {.frameIndex = slot.frameIndex,
+                                   .cpuFrameDuration = slot.cpuFrameDuration,
+                                   .gpuExecutionDuration = *measured,
+                                   .cpuPresentDuration = slot.cpuPresentDuration,
+                                   .cpuFrameSlotWaitDuration = slot.cpuFrameSlotWaitDuration,
+                                   .cpuAcquireDuration = slot.cpuAcquireDuration,
+                                   .cpuImageWaitDuration = slot.cpuImageWaitDuration,
+                                   .gpuShadowDuration = *shadow,
+                                   .gpuCameraAndOutputDuration = *camera};
+}
+
+auto PerformanceManagerImpl::readReadyTimestamps(const QuerySlot& slot)
+    -> Result<std::optional<std::array<std::uint64_t, 6>>>
+{
+    auto values = std::array<std::uint64_t, 6> {};
     static constexpr auto resultFlags = vk::QueryResultFlagBits::e64 | vk::QueryResultFlagBits::eWithAvailability;
     const auto result = (*_device).getQueryPoolResults(*slot.pool,
                                                        0,
-                                                       2,
+                                                       3,
                                                        sizeof(values),
                                                        values.data(),
                                                        sizeof(std::uint64_t) * 2,
@@ -138,9 +161,9 @@ auto PerformanceManagerImpl::readReadyTimestamps(const QuerySlot& slot)
     {
         return std::unexpected {makeVulkanError(result)};
     }
-    if (values.at(1) == 0 || values.at(3) == 0)
+    if (values.at(1) == 0 || values.at(3) == 0 || values.at(5) == 0)
     {
-        return std::optional<std::array<std::uint64_t, 4>> {};
+        return std::optional<std::array<std::uint64_t, 6>> {};
     }
     return std::optional {values};
 }
@@ -158,14 +181,19 @@ auto PerformanceManagerImpl::recordStart(std::size_t slotIndex, vk::CommandBuffe
         return std::unexpected {
             makeError(ErrorCode::BackendFailure, "A completed frame's timestamp queries are not available")};
     }
-    command.resetQueryPool(*slot.pool, 0, 2);
-    command.writeTimestamp2(vk::PipelineStageFlagBits2::eColorAttachmentOutput, *slot.pool, 0);
+    command.resetQueryPool(*slot.pool, 0, 3);
+    command.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, *slot.pool, 0);
     return {};
 }
 
 void PerformanceManagerImpl::recordEnd(std::size_t slotIndex, vk::CommandBuffer command) const
 {
-    command.writeTimestamp2(vk::PipelineStageFlagBits2::eColorAttachmentOutput, *_slots.at(slotIndex).pool, 1);
+    command.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, *_slots.at(slotIndex).pool, 2);
+}
+
+void PerformanceManagerImpl::recordShadowEnd(std::size_t slotIndex, vk::CommandBuffer command) const
+{
+    command.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, *_slots.at(slotIndex).pool, 1);
 }
 
 void PerformanceManagerImpl::markSubmitted(std::size_t slotIndex, CompletionPoint submissionPoint) noexcept
@@ -175,6 +203,41 @@ void PerformanceManagerImpl::markSubmitted(std::size_t slotIndex, CompletionPoin
     slot.submissionPoint = submissionPoint;
     slot.frameIndex = _nextFrameIndex++;
     slot.cpuFrameDuration = {};
+    slot.cpuPresentDuration.reset();
+    slot.cpuFrameSlotWaitDuration.reset();
+    slot.cpuAcquireDuration.reset();
+    slot.cpuImageWaitDuration.reset();
+}
+
+void PerformanceManagerImpl::recordCpuWindowWaitDurations(std::size_t slotIndex,
+                                                          std::chrono::nanoseconds acquire,
+                                                          std::chrono::nanoseconds imageWait) noexcept
+{
+    auto& slot = _slots.at(slotIndex);
+    if (slot.submitted)
+    {
+        slot.cpuAcquireDuration = acquire;
+        slot.cpuImageWaitDuration = imageWait;
+    }
+}
+
+void PerformanceManagerImpl::recordCpuFrameSlotWaitDuration(std::size_t slotIndex,
+                                                            std::chrono::nanoseconds duration) noexcept
+{
+    auto& slot = _slots.at(slotIndex);
+    if (slot.submitted)
+    {
+        slot.cpuFrameSlotWaitDuration = duration;
+    }
+}
+
+void PerformanceManagerImpl::recordCpuPresentDuration(std::size_t slotIndex, std::chrono::nanoseconds duration) noexcept
+{
+    auto& slot = _slots.at(slotIndex);
+    if (slot.submitted)
+    {
+        slot.cpuPresentDuration = duration;
+    }
 }
 
 void PerformanceManagerImpl::recordCpuFrameDuration(std::size_t slotIndex, std::chrono::nanoseconds duration) noexcept
