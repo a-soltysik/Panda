@@ -9,8 +9,7 @@ tint. The direct renderer accepts explicit instance lists, and `SceneRenderViewB
 groups compatible scene objects when it creates a snapshot. Preserve separate
 scene entities and support built-in materials in camera and shadow passes.
 
-Specifications: [Rewrite scope](../../design/scope.md#requirements),
-[instancing and billboards](../../design/contracts/rendering.md#instancing-and-billboards).
+Specifications: [Instancing and billboards](../../design/contracts/rendering.md#instancing-and-billboards).
 
 ## Acceptance
 
