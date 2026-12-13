@@ -75,14 +75,15 @@ live reserved ranges. Each Engine owns one manager for Panda allocations.
 memory-requirement selection, pooled/dedicated allocation and binding succeed.
 Shared resource state destroys `VkBuffer` before its `MemoryAllocation` releases
 the range. Engine has stable heap-owned state; moving it preserves buffer owners.
-`ResourceManager::createTexture` accepts Panda's four RGBA/BGRA 8-bit color formats
-and supported texture usages, rejecting invalid dimensions and unknown catalog
-values before native creation. It checks format, usage and extent against the
-physical device, then creates an optimal-tiled, single-mip, single-layer 2D image,
-queries memory requirements, allocates device-local memory from the image partition,
-binds it, creates one default color image view and only then publishes a copyable
-`Texture`. Renderer attachments use private native descriptions for formats and
-usages outside the public catalog.
+`ResourceManager::createTexture` accepts supported RGBA/BGRA 8-bit formats and
+`Rgba16Float`, 2D textures and square six-face `Rgba16Float` cubemaps. It validates
+usage, dimensions and mip policy, allocates either one mip or the full chain,
+binds device-local memory and creates a default 2D or cube view before publishing
+a copyable `Texture`. Contents remain undefined until upload. See [UC Create a
+texture and its default view](../../use-cases/create-texture.md) and [UC Upload
+texture contents or regions](../../use-cases/upload-texture.md) for these flows.
+Renderer attachments use private native descriptions for formats and usages
+outside the public catalog.
 Member order destroys `VkImageView` before `VkImage`, then `MemoryAllocation` releases
 its range. Vulkan device, buffer and image-view handles remain private to the backend.
 Queue submission and synchronization remain owned by Panda. Engine destruction

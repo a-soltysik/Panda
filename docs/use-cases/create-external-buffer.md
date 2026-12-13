@@ -27,16 +27,22 @@ allocation and, when available, its paired timeline semaphore.
    `engine.getFeatures()`. Without `externalBufferExportEnabled` it uses its
    fallback. It checks `externalSemaphoreExportEnabled` separately because memory
    can be shared without a safe cross-API handoff.
-2. **Match CUDA.** For the CUDA path, the application calls
+2. **Check CUDA availability.** When the application selects CUDA, it may call
+   `panda::cuda::queryAvailability()` before matching devices. The query invokes
+   `cudaGetDeviceCount()` and may initialize the Runtime or block. `Available`
+   allows setup to continue; `NoDevice` and `NoDriver` are ordinary results, while
+   another Runtime status returns an error carrying its native code. This check
+   does not establish a Vulkan/CUDA device match.
+3. **Match CUDA.** For the CUDA path, the application calls
    `CudaSession::create(engine.getDeviceInfo().deviceUuid)` before allocating.
    The session selects the matching CUDA device and creates its stream.
-3. **Request a buffer.** The application calls
+4. **Request a buffer.** The application calls
    `ExternalBufferManager::createBuffer`. Core validates size, usage and
    device-local memory intent before creating native resources.
-4. **Create and export.** Vulkan creates a buffer with a dedicated allocation and
+5. **Create and export.** Vulkan creates a buffer with a dedicated allocation and
    exports its memory handle. Core marks the resource as exportable. When supported,
    it also exports and retains a paired timeline semaphore.
-5. **Import and retain.** The application moves the `ExternalBuffer` into
+6. **Import and retain.** The application moves the `ExternalBuffer` into
    `CudaSession::importBuffer`. CUDA imports and maps the allocation; when present,
    it also imports the paired semaphore. The resulting `SharedCudaBuffer` retains
    the resource, mapping and session. Vulkan still owns the buffer, and no GPU work
@@ -46,6 +52,7 @@ allocation and, when available, its paired timeline semaphore.
 sequenceDiagram
     participant A as Application
     participant C as Engine
+    participant F as CUDA facade
     participant X as ExternalBufferManager
     participant E as ExternalBufferInterop
     participant B as BufferResource
@@ -56,29 +63,35 @@ sequenceDiagram
     A ->> C: Step 1 - create Engine with optional external support
     C ->> V: Step 1 - query and enable memory and semaphore export
     C -->> A: Step 1 - return device capability flags
-    A ->> S: Step 2 - create(Engine DeviceInfo UUID)
-    S ->> R: Step 2 - match device UUID and create stream
-    R -->> S: Step 2 - matching CUDA session
-    S -->> A: Step 2 - return CudaSession
-    A ->> X: Step 3 - createBuffer(description)
-    X ->> E: Step 3 - validate exportable description
-    E ->> V: Step 4 - check export support for requested usage
-    E ->> B: Step 4 - create exportable buffer
-    B ->> V: Step 4 - create Vulkan buffer
-    B ->> M: Step 4 - allocate dedicated device-local memory
-    M ->> V: Step 4 - allocate and bind memory
-    E ->> V: Step 4 - export memory handle
+    opt Application preflights CUDA availability
+        A ->> F: Step 2 - queryAvailability()
+        F ->> R: Step 2 - cudaGetDeviceCount()
+        R -->> F: Step 2 - success with a positive device count
+        F -->> A: Step 2 - Availability::Available
+    end
+    A ->> S: Step 3 - create(Engine DeviceInfo UUID)
+    S ->> R: Step 3 - match device UUID and create stream
+    R -->> S: Step 3 - matching CUDA session
+    S -->> A: Step 3 - return CudaSession
+    A ->> X: Step 4 - createBuffer(description)
+    X ->> E: Step 4 - validate exportable description
+    E ->> V: Step 5 - check export support for requested usage
+    E ->> B: Step 5 - create exportable buffer
+    B ->> V: Step 5 - create Vulkan buffer
+    B ->> M: Step 5 - allocate dedicated device-local memory
+    M ->> V: Step 5 - allocate and bind memory
+    E ->> V: Step 5 - export memory handle
     opt Semaphore export is supported
-        E ->> V: Step 4 - create and export timeline semaphore
+        E ->> V: Step 5 - create and export timeline semaphore
     end
-    E ->> B: Step 4 - mark resource exportable and retain optional semaphore
-    E -->> A: Step 4 - publish ExternalBuffer and exported handles
-    A ->> S: Step 5 - importBuffer(ExternalBuffer)
-    S ->> R: Step 5 - import allocation and map buffer range
+    E ->> B: Step 5 - mark resource exportable and retain optional semaphore
+    E -->> A: Step 5 - publish ExternalBuffer and exported handles
+    A ->> S: Step 6 - importBuffer(ExternalBuffer)
+    S ->> R: Step 6 - import allocation and map buffer range
     opt Paired semaphore is available
-        S ->> R: Step 5 - import timeline semaphore
+        S ->> R: Step 6 - import timeline semaphore
     end
-    S -->> A: Step 5 - return SharedCudaBuffer with Vulkan ownership
+    S -->> A: Step 6 - return SharedCudaBuffer with Vulkan ownership
 ```
 
 ## Notes
@@ -96,6 +109,11 @@ so CUDA matching uses the identity already reported by the Engine. `CudaSession`
 copies this UUID and does not retain the Engine; it may remain alive after Engine
 destruction once all imported shared buffers have been released.
 
+**CUDA availability.** `queryAvailability()` reports the Runtime's device-count
+result at query time; it does not match that device to Vulkan or guarantee later
+imports or launches. `CudaSession::create()` performs the UUID match before buffer
+allocation.
+
 **Engine ownership.** The external-buffer manager checks the buffer's memory-pool
 identity before handoff. A buffer from another Engine remains foreign even when both
 Engines use the same Vulkan device.
@@ -109,13 +127,15 @@ that flow requires the timeline semaphore.
 |--------------------|-----------------------------------------------------------------|---------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
 | **Variant&nbsp;1** | Step 1: optional external-memory support is unavailable         | Engine creation succeeds and reports export disabled                                              | Use the application's fallback before requesting a shared buffer              |
 | **Variant&nbsp;2** | Step 1: memory export is available but semaphore export is not  | Buffer creation and memory import remain available, but no timeline handoff value can be produced | Use memory-sharing only; do not submit cross-API work                         |
+| **Variant&nbsp;3** | Step 2: CUDA Runtime reports `NoDevice` or `NoDriver`           | Return the ordinary availability result                                                            | Do not create a CUDA session or shared buffer; follow the application's backend policy |
 | **Error&nbsp;1**   | Step 1: required Engine/device initialization fails             | Return the initialization error                                                                   | No Engine or external buffer is published; choose a compatible runtime/device |
-| **Error&nbsp;2**   | Step 2: no CUDA device matches the Engine device UUID           | Return `Unsupported`                                                                              | No CUDA session is published; use the application's fallback                  |
-| **Error&nbsp;3**   | Step 3: size, usage or memory intent is invalid                 | Return the validation error before native buffer creation                                         | No native resource is published; correct the description                      |
-| **Error&nbsp;4**   | Step 4: requested memory usage or handle cannot be exported     | Return `Unsupported` and release unpublished state                                                | No ExternalBuffer is published; choose a supported usage/device               |
-| **Error&nbsp;5**   | Step 4: timeline semaphore creation or export fails             | Return the Vulkan error and release unpublished resources                                         | No ExternalBuffer is published; inspect the native failure before retrying    |
-| **Error&nbsp;6**   | Step 5: CUDA import or mapping fails                            | Return the CUDA error and release partial imports                                                 | No SharedCudaBuffer is published; correct the reported cause                  |
-| **Error&nbsp;7**   | Closing the CUDA session while a SharedCudaBuffer owner remains | Return `ResourcesInUse`                                                                           | Session stays usable; release all shared-buffer owners before closing         |
+| **Error&nbsp;2**   | Step 2: CUDA availability query returns another Runtime status  | Return an error carrying its native status                                                       | No CUDA session or buffer is created; diagnose the status before choosing whether to continue |
+| **Error&nbsp;3**   | Step 3: no CUDA device matches the Engine device UUID            | Return `Unsupported`                                                                              | No CUDA session is published; use the application's fallback                  |
+| **Error&nbsp;4**   | Step 4: size, usage or memory intent is invalid                 | Return the validation error before native buffer creation                                         | No native resource is published; correct the description                      |
+| **Error&nbsp;5**   | Step 5: requested memory usage or handle cannot be exported     | Return `Unsupported` and release unpublished state                                                | No ExternalBuffer is published; choose a supported usage/device               |
+| **Error&nbsp;6**   | Step 5: timeline semaphore creation or export fails             | Return the Vulkan error and release unpublished resources                                         | No ExternalBuffer is published; inspect the native failure before retrying    |
+| **Error&nbsp;7**   | Step 6: CUDA import or mapping fails                            | Return the CUDA error and release partial imports                                                 | No SharedCudaBuffer is published; correct the reported cause                  |
+| **Error&nbsp;8**   | Closing the CUDA session while a SharedCudaBuffer owner remains | Return `ResourcesInUse`                                                                           | Session stays usable; release all shared-buffer owners before closing         |
 
 **Success.** The application owns a SharedCudaBuffer ready for a later handoff.
 Its creation and import do not imply GPU work or completion.
@@ -132,5 +152,9 @@ Cleanup failures preserve the originating backend status where available.
   Engine and resource lifetime requirements.
 - [Compute and external-buffer contract](../design/contracts/compute.md) defines
   the API boundary for later CUDA work.
+- The [package and toolchain contract](../design/package-and-toolchain.md#c23-and-cuda20-with-one-host-toolchain)
+  defines the optional CUDA module and its Runtime boundary.
+- The [compute example](../../examples/compute/README.md) shows its availability
+  check, device match and shared-buffer setup.
 - [CUDA external resources](https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__EXTRES__INTEROP.html)
   explains CUDA handle-import ownership and mapping.
