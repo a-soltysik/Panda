@@ -167,6 +167,3 @@ a general device-loss recovery path.
   [UC Drain frame and presentation use](drain-presentation.md) and
   [UC Return a resource memory range](release-memory-range.md) explain the
   upload, presentation and allocation-release boundaries used here.
-- [Allocation, uploads and resource lifetimes](../development/tasks/resource-lifetimes.md)
-  and [Vulkan context and window lifecycle](../development/tasks/vulkan-context.md)
-  record the implemented lifetime and teardown scope.

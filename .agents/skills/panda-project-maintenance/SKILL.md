@@ -1,13 +1,12 @@
 ---
 name: panda-project-maintenance
-description: Keep Panda specifications, task state and contributor guidance concise and consistent with an authorized change. Read-only reviews return findings.
+description: Keep Panda specifications and contributor guidance concise and consistent with the requested change. Read-only reviews return findings.
 ---
 
 # Maintain Panda documentation
 
-Read [the plan](../../../docs/development/PLAN.md), the affected task and its relevant
-specification sections. Follow [the workflow](../../../docs/development/workflow.md).
-This procedure does not authorize engine work or acceptance of a later phase.
+Read the current request and its relevant specification sections. Follow
+[the workflow](../../../docs/development/workflow.md).
 
 ## Reconcile the current project
 
@@ -19,9 +18,9 @@ This procedure does not authorize engine work or acceptance of a later phase.
   Documentation is not release notes: no appended correction history, obsolete
   API examples, descriptions of removed mechanisms or empty decision backlogs.
 - Keep necessary rationale and current evidence, not a transcript of iterations.
-  Use descriptive names and links for tasks, phases and decisions.
+  Use descriptive names and links for specifications and decisions.
 - Distinguish intended behavior, implemented behavior, actual verification and
-  maintainer acceptance. Update task evidence and plan state together when needed.
+  maintainer acceptance.
 - Preserve unrelated work. Reference source/assets in `legacy/` remain unchanged
   unless explicitly authorized; its short source notes are enough for ordinary use.
 - For read-only requests, report corrections without editing. Do not manufacture

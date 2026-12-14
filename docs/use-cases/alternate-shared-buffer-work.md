@@ -125,8 +125,8 @@ wait or signal does not restore Vulkan ownership automatically.
   buffer and session required by this flow.
 - [Compute and external-buffer contract](../design/contracts/compute.md) defines
   the callback and timeline-value rules.
-- [Vulkan and external backend handoff task](../development/tasks/gpu-handoff.md)
-  tracks synchronization proof still required for acceptance.
+- [Compute verification](../design/contracts/compute.md#verification) lists
+  the device checks needed for external-backend synchronization.
 - [Selectable compute example](../../examples/compute/README.md) shows a windowed
   particle update through either backend.
 - [Render and present an application view](render-view.md) explains how procedural

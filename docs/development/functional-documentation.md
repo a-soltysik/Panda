@@ -247,8 +247,6 @@ not only Markdown templates. Keep such embedded diagrams syntactically valid.
 
 Syntax validation does not establish readable layout, GitHub renderer compatibility
 or technical truth. Render Mermaid when a renderer is available and report omitted
-rendering explicitly. The Python documentation checker validates links and task
-structure only. Follow the
-[maintenance workflow](workflow.md#maintain-the-documentation) and
-[learning guide](learning.md): readers should trace a normal path, explain its
-invariant and follow a representative failure in the implementation.
+rendering explicitly. The Python documentation checker validates maintained local
+links and heading anchors only. Follow the
+[maintenance workflow](workflow.md#maintain-the-documentation).

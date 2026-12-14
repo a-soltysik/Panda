@@ -6,7 +6,7 @@ description: Create, review or update Panda use cases and Mermaid implementation
 # Document Panda behavior through code
 
 Read the [conventions](../../../docs/development/functional-documentation.md),
-[scenario index](../../../docs/use-cases/README.md) and relevant contract/task.
+[scenario index](../../../docs/use-cases/README.md) and relevant contract.
 Use the [template](../../../docs/use-cases/template.md) and
 [worked example](../../../docs/use-cases/create-buffer.md) when writing a scenario.
 The conventions own the format and extraction criteria; do not redefine them here.
@@ -15,18 +15,18 @@ The conventions own the format and extraction criteria; do not redefine them her
 
 Search existing goals, symbols and related flows before creating a page. Update an
 existing owner when its boundary matches. Add a UC for a distinct goal within the
-authorized task, or extract a subflow under the conventions' criteria. Changes to
+requested scope, or extract a subflow under the conventions' criteria. Changes to
 depicted collaboration require updating its realization even without API changes.
 Do not backfill unrelated subsystems or create one UC per method. Read-only reviews
-return findings; documentation work does not authorize engine implementation,
-phase advancement, commit or publication.
+return findings; documentation work does not authorize unrelated engine changes,
+commit or publication.
 
 ## Establish the actual path
 
 Trace the entry operation through main collaborators, including private implementation
 and RAII destructors where they determine ownership or cleanup. Inspect error branches,
 publication, retained owners, submission and completion separately. Inspect representative
-test bodies, not just names; compare contracts and task evidence. Do not treat mocks
+test bodies, not just names; compare contracts and current verification evidence. Do not treat mocks
 as hardware proof or tests present in source as tests run in this session.
 
 Use current class/method names to orient the reader, but omit source filenames/line
@@ -60,5 +60,5 @@ Apply [project maintenance](../panda-project-maintenance/SKILL.md), including it
 documentation checker. Run the Mermaid syntax checker using the conventions'
 local commands after changing diagrams or the checker. Review messages against code
 and render when available; syntax acceptance does not establish readable layout.
-Report checks, rendering omissions, unresolved mismatches and the learning handoff
-without claiming maintainer acceptance.
+Report checks, rendering omissions and unresolved mismatches without claiming
+maintainer acceptance.

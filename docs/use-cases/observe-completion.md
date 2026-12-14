@@ -100,5 +100,3 @@ submitted work and its retained upload owners.
   defines token identity, moving Engine and the `poll()`/`wait()` result contract.
 - [Frame and window state](../design/contracts/resources.md#frame-and-window-state)
   explains why GPU completion and presentation completion are separate.
-- [Allocation, uploads and resource lifetimes](../development/tasks/resource-lifetimes.md)
-  records the implemented lifetime and completion scope.

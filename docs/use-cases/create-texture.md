@@ -17,8 +17,9 @@ height. An empty extent component is rejected before native image creation.
 
 **Panda** owns the native image, its memory range and the default view. **The application** chooses extent, format and
 usage, and keeps `Engine` alive
-for every `Texture` owner. The implemented scope follows
-[Allocation, uploads and resource lifetimes](../development/tasks/resource-lifetimes.md).
+for every `Texture` owner. The
+[resource contract](../design/contracts/resources.md#allocation-uploads-and-descriptors)
+defines shared allocation and publication guarantees.
 
 | Boundary          | Meaning                                                                                     |
 |-------------------|---------------------------------------------------------------------------------------------|

@@ -140,5 +140,3 @@ view](render-view.md).
   defines Engine-scoped completion and resource retention.
 - [UC Observe or wait for submitted GPU work](observe-completion.md) explains the
   completion point returned by rendering.
-- [Offscreen rendering and image readback](../development/tasks/offscreen-rendering.md)
-  records the implementation scope and evidence.

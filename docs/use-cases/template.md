@@ -91,5 +91,6 @@ promising rollback beyond the implementation.
 Link owning contract sections, related flows and specific upstream documentation
 that explains the mechanism, such as Vulkan memory binding or CUDA synchronization.
 Briefly state what each reference explains. Keep test lists and execution evidence
-in development documentation rather than this scenario.
+out of this scenario; report checks in the change handoff and link recurring
+verification guidance when useful.
 ````

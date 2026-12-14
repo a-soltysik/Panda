@@ -11,8 +11,8 @@ creation submits no GPU work and does not upload a mesh payload.
 This flow creates storage, not a renderable scene object. The application may
 declare its vertex attributes here and supplies vertex/index bytes when it later
 uploads data. An empty attribute list leaves upload-only storage. The implemented
-scope follows
-[Allocation, uploads and resource lifetimes](../development/tasks/resource-lifetimes.md).
+scope follows the
+[resource contract](../design/contracts/resources.md#allocation-uploads-and-descriptors).
 
 | Boundary          | Meaning                                                                                               |
 |-------------------|-------------------------------------------------------------------------------------------------------|

@@ -116,5 +116,3 @@ this flow does not promise general recovery from device loss.
   [lifetime is not synchronization](../design/contracts/resources.md#lifetime-is-not-synchronization),
   and [allocation, uploads and descriptors](../design/contracts/resources.md#allocation-uploads-and-descriptors)
   define resource lifetime, completion and upload retention.
-- [Allocation, uploads and resource lifetimes](../development/tasks/resource-lifetimes.md)
-  records the accepted implementation scope and evidence.

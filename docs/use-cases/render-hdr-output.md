@@ -71,5 +71,3 @@ sequenceDiagram
   submission and pixel readback around this shared path.
 - [Rendering contract](../design/contracts/rendering.md#materials-faces-and-output)
   defines the fixed HDR format, blending and output transform.
-- [Shared HDR render path](../development/tasks/hdr-output-contract.md) records
-  implementation acceptance and current verification evidence.

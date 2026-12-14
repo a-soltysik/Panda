@@ -46,5 +46,5 @@ cmake --build --preset gcc-development --target custom_shaders --parallel
 ./build-gcc-development-Linux/examples/custom_shaders/custom_shaders
 ```
 
-See the [program creation flow](../../docs/use-cases/create-shader-program.md)
+See the [shader program lifecycle](../../docs/use-cases/shader-program-lifecycle.md)
 and the [shader contract](../../docs/design/contracts/rendering.md#shader-integration).

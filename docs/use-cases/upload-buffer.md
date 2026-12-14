@@ -145,8 +145,6 @@ lifetime violation.
 - [Resource ownership, lifetime and synchronization](../design/contracts/resources.md#ownership)
   and [allocation, uploads and descriptors](../design/contracts/resources.md#allocation-uploads-and-descriptors)
   define the shared resource and upload guarantees.
-- [Allocation, uploads and resource lifetimes](../development/tasks/resource-lifetimes.md)
-  records the implemented API boundary and accepted task evidence.
 - [Vulkan synchronization examples](https://docs.vulkan.org/guide/latest/synchronization_examples.html)
   show how barriers establish dependencies between copies and later resource uses.
 - [`vkCmdCopyBuffer`](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdCopyBuffer.html)

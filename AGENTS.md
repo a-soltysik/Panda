@@ -1,7 +1,7 @@
 # Contributor instructions
 
-Read [the plan](docs/development/PLAN.md) and the selected task, then only the
-specification sections needed for that task. For any code change, read and follow
+Read the current request and only the specification sections needed for it. For
+any code change, read and follow
 [the project conventions](docs/development/conventions.md) before editing. When
 changing tests or mocks, also follow [test organization](docs/development/testing.md).
 Use [the workflow](docs/development/workflow.md) and
@@ -10,13 +10,13 @@ Use [the workflow](docs/development/workflow.md) and
 
 ## Working boundaries
 
-- The build foundation is in progress. Follow the plan's dependencies and phase
-  approvals; a documentation request does not authorize engine implementation.
+- Keep work within the requested scope; a documentation request does not authorize
+  unrelated engine implementation.
 - Preserve unrelated changes. Do not stage, commit, push or rewrite history unless asked.
 - Keep reference source and assets in `legacy/` unchanged and outside new targets.
   Removing them needs explicit maintainer approval after the replacement is accepted.
 - Public documentation is English. AI guidance belongs in `.agents/`; only this
-  entry point stays at the root. Human specifications and tasks belong in `docs/`.
+  entry point stays at the root. Human specifications belong in `docs/`.
 
 ## Implementation standard
 
@@ -45,6 +45,5 @@ log or conversation history. Replace or delete obsolete text and update its link
 do not append a correction while retaining the stale rule.
 
 Run `python .agents/skills/panda-project-maintenance/scripts/check_docs.py`.
-Report actual checks, omissions and remaining issues. Explain the implementation
-and check the maintainer's understanding following [the learning guide](docs/development/learning.md).
-A passing build is neither maintainer acceptance nor GPU proof.
+Report actual checks, omissions and remaining issues. A passing build is neither
+maintainer acceptance nor GPU proof.
