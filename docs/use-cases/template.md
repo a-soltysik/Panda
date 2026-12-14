@@ -14,7 +14,8 @@ arrows, `opt` blocks, visible calls or omitted helpers below a finished diagram.
 ## Goal and boundary
 
 Explain the caller's goal, trigger, start/end points and responsibility boundary.
-State implemented or planned scope; link the relevant task and shared contracts.
+State implemented behavior and its boundary; link shared contracts. If intended behavior
+is not implemented, keep it separate from the current flow and link its design owner.
 Bold the responsible parties, such as **Panda** and **The application**, where
 assigning responsibilities. Put exact code symbols in `monospace`.
 

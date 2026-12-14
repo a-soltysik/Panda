@@ -74,12 +74,14 @@ calculations.
 
 ### Application goals
 
-| Flow                                                                      | Boundary                                                                                             |
-|---------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
-| [UC Use the interactive model viewer](application-model-viewer.md)        | Edit a Scene from opt-in ImGui panels, import models, add lights and draw transient debug markers    |
+| Flow | Boundary |
+| --- | --- |
+| [UC Use the Panda model viewer](application-model-viewer.md) | High-level Scene Composer window loop, editor updates and rendering |
+| [UC Import and instantiate a static model](import-static-model.md) | Resolve model and sidecar paths, upload supported static content and publish its hierarchy in a Scene |
+| [UC Reparent a scene object while preserving its world transform](reparent-scene-object.md) | Change hierarchy when the resulting local transform is representable as TRS |
 | [UC Prepare a render view from scene objects](render-scene-transforms.md) | Collect visible meshes, active camera, lights, scene environment and skybox into a renderer snapshot |
-| [UC Save and load a scene document](save-load-scene-document.md)          | Export editable state and asset references, prepare runtime assets and reconstruct a new Scene       |
-| [UC Step a CPU physics world](step-physics-world.md)                      | Advance fixed simulation steps, solve explicit collider contacts and synchronize Scene poses         |
+| [UC Save and load a scene document](save-load-scene-document.md) | Save portable resource references or reconstruct a new Scene from a validated document |
+| [UC Step a CPU physics world](step-physics-world.md) | Advance fixed simulation steps, solve explicit collider contacts and synchronize Scene poses |
 
 ## Rendering, presentation and readback
 
@@ -109,14 +111,14 @@ calculations.
 |-----------------------------------------------------------------|-------------------------------------------------------------------------------|
 | [UC Create or reload a graphics shader program](shader-program-lifecycle.md) | Validate an initial program or publish a compatible shared revision |
 
-## Measurement and benchmarking
+## Diagnostics and measurement
 
 ### Application goals
 
 | Flow                                                                                    | Boundary                                                                              |
 |-----------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
 | [UC Collect paired CPU and GPU frame timings](collect-frame-timings.md)                 | Opt-in timestamp collection, CPU/GPU pairing and nonblocking sample retrieval         |
-| [UC Execute a controlled benchmark smoke run and save a report](benchmark-smoke-run.md) | Validate a stable static-cube run, collect measured samples and write JSON/log output |
+| [UC Execute a controlled benchmark smoke run and save a report](benchmark-smoke-run.md) | Control the measured frame range, validate paired samples and write a JSON outcome |
 
 For authors, see the [conventions](../development/functional-documentation.md) and
 [scenario template](template.md). The template is an authoring aid, not an

@@ -13,7 +13,7 @@ reader would otherwise have to infer from code.
 | Use cases and subflows | Goals, paths, outcomes and their realization in code                |
 | Public API comments    | Exact declaration-level obligations and results                     |
 | Runnable examples      | Current application usage                                           |
-| Task cards and plan    | Delivery evidence, task status and acceptance                       |
+| Development guides    | Current workflow, quality checks and implementation guidance       |
 
 A contract is an authoritative rule, such as Engine outliving its resources or
 submission not implying completion. Link its owning section from the relevant step.
@@ -60,8 +60,8 @@ Start from the [template](../use-cases/template.md) and compare the
 
 - State goal, trigger, start/end boundary and application/engine responsibilities.
 - Identify implemented or planned scope. Planned behavior must not appear as
-  available API; separate it from current realization. Link the relevant task
-  rather than copying its status or verification log.
+  available API; separate it from current realization. Link the current design
+  or contract owner when explaining intended behavior.
 - Main participants are optional. Add a `Main participants` table only when a
   compact role map clarifies responsibilities beyond the goal, flow and diagram.
   Omit it when it repeats information already clear there.
@@ -91,7 +91,8 @@ Start from the [template](../use-cases/template.md) and compare the
 - End with related information: owning contract sections, related scenarios and
   relevant upstream documentation, such as specific Vulkan or CUDA sections.
   Explain what each reference helps the reader understand. Keep test inventories,
-  commands and verification results out of scenarios; evidence belongs in task cards.
+  commands and verification results out of scenarios; use development guides or review
+  records when verification context is needed.
 
 Combine or omit inapplicable optional sections. Remove template instructions from
 finished pages. Keep the smallest complete explanation of the selected boundary. Describe

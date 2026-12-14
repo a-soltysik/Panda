@@ -213,7 +213,5 @@ manager; `EngineFeatures` reports that state before access.
   Engine timeline used to confirm GPU completion; sampling itself does not wait.
 - [Frame and window state](../design/contracts/resources.md#frame-and-window-state)
   defines query collection before frame-slot reuse.
-- [Frame rendering and benchmark smoke test](../development/tasks/frame-rendering.md)
-  records the task's sample acceptance criteria and learning goal.
 - [UC Execute a controlled benchmark smoke run and save a report](benchmark-smoke-run.md)
   shows how the public samples are filtered, validated and written by `panda-bench`.

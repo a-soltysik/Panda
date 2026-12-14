@@ -144,5 +144,4 @@ the authoritative transforms or component values.
 - [Scene API and transforms](../design/contracts/scene.md#entities-and-transforms) owns hierarchy, TRS validation and
   shear rules.
 - [UC Render and present an application view](render-view.md) explains submission and mesh retention.
-- [Scene identities and transforms](../development/tasks/scene-transforms.md) tracks remaining work and verification.
 - [Scene demo](../../examples/scene_demo/README.md) shows the complete application loop.
