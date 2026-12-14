@@ -10,7 +10,8 @@ synchronizing future uses are separate operations.
 
 **Panda** owns native creation, memory selection, binding and cleanup. **The application**
 chooses size, usage and memory intent, and keeps `Engine` alive for every buffer owner.
-The implemented scope follows [Allocation, uploads and resource lifetimes](../development/tasks/resource-lifetimes.md).
+The [resource contract](../design/contracts/resources.md#allocation-uploads-and-descriptors)
+defines shared allocation and publication guarantees.
 
 | Boundary          | Meaning                                                                              |
 |-------------------|--------------------------------------------------------------------------------------|

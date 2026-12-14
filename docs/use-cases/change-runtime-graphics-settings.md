@@ -87,5 +87,3 @@ owns this guarantee.
   rendered frame and its presentation result.
 - [UC Render a view to an image](render-offscreen-view.md) describes offscreen
   sample requests and capture readback.
-- [Runtime graphics settings](../development/tasks/runtime-graphics-settings.md)
-  records accepted scope and verification evidence.

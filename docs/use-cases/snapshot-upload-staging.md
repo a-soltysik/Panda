@@ -112,7 +112,7 @@ promised to roll back.
   collection triggered before reusing or growing staging.
 - [UC Allocate a compatible device-memory range](allocate-memory-range.md) explains
   host-visible pool allocations and their range ownership.
-- [Allocation, uploads and resource lifetimes](../development/tasks/resource-lifetimes.md)
-  records the implemented staging and cache-flush behavior.
+- [Allocation, uploads and descriptors](../design/contracts/resources.md#allocation-uploads-and-descriptors)
+  defines staging ownership and cache visibility rules.
 - [`vkFlushMappedMemoryRanges`](https://docs.vulkan.org/refpages/latest/refpages/source/vkFlushMappedMemoryRanges.html)
   specifies availability of host writes from noncoherent mapped memory.

@@ -152,5 +152,3 @@ state are not guaranteed to return to their pre-call values.
   submission, queue acceptance and destination retention through completion.
 - [Allocation, uploads and descriptors](../design/contracts/resources.md#allocation-uploads-and-descriptors)
   owns the exact-size and no-partial-queueing guarantees.
-- [Allocation, uploads and resource lifetimes](../development/tasks/resource-lifetimes.md)
-  records the implemented mesh-upload scope.

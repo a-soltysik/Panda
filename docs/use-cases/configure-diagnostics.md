@@ -107,5 +107,3 @@ them through the logger's stderr fallback.
   returned errors, fatal diagnostics, stack traces and sink failure handling.
 - [UC Create an Engine](create-context.md) explains Engine creation and the
   optional validation setup that routes Vulkan messages here.
-- [Build foundation](../development/tasks/build-foundation.md) records the
-  shared diagnostics component boundary and its current scope.

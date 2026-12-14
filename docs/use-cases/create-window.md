@@ -149,8 +149,6 @@ window is destroyed, Panda terminates GLFW and restores the prior error callback
   close requests and suspended presentation.
 - [Window wrapper](../design/package-and-toolchain.md#window-wrapper) defines the
   optional Tools target, thread restrictions and GLFW ownership boundary.
-- [GLFW window wrapper](../development/tasks/window-wrapper.md) records the
-  accepted API and implementation evidence.
 - [Resource ownership](../design/contracts/resources.md#ownership) defines Engine
   and resource lifetimes.
 - The [GLFW initialization guide](https://www.glfw.org/docs/latest/intro_guide.html#intro_init)

@@ -68,7 +68,5 @@ A filesystem write error returns `BackendFailure`; an encoder allocation failure
   the completed `ImageReadback` used here.
 - [Offscreen output](../design/contracts/rendering.md#offscreen-output) defines
   pixel extent, order, channel layout and color space.
-- [Image file export](../development/tasks/image-file-export.md) records the
-  implementation scope and acceptance criteria.
 - [Offscreen rendering example](../../examples/offscreen_rendering/README.md)
   renders a cube and saves usable PNG, BMP, JPEG and raw RGBA files.

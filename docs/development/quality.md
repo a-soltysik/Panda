@@ -1,8 +1,6 @@
 # Code and verification quality
 
-These rules apply from the first source file. Completed foundation evidence is
-recorded in [Build foundation](tasks/build-foundation.md); the [plan](PLAN.md) tracks
-remaining work.
+These rules apply to changes across the project.
 The [package specification](../design/package-and-toolchain.md) owns dependency and
 platform boundaries.
 The [project conventions](conventions.md) own maintainer preferences for code style
@@ -368,7 +366,7 @@ actual commands, environment, passes and skips with the change or CI history.
 Small maintenance scripts need execution after a change, not standalone test suites.
 This exception does not apply to engine algorithms or shader/GPU behavior.
 
-## Public API and learning
+## Public API and examples
 
 Use Doxygen at public declarations (`@brief`, `@param`, `@return` as relevant).
 Explain ownership, borrowing lifetime, units, thread/update phase, defaults, errors,
@@ -377,13 +375,12 @@ from completed work. Avoid comments that merely translate the function name.
 
 Keep guides and rationale in Markdown; generated API pages are build artifacts.
 Enforce useful Doxygen warnings through the documentation harness and compile public
-examples. Each handoff explains one invariant, a failure case and the main tradeoff;
-see [learning](learning.md). Performance evidence follows [benchmarking](benchmarking.md).
+examples. Performance evidence follows [benchmarking](benchmarking.md).
 Introductory examples show one capability through a clear setup and application
 loop. Use `panda::expect` for essential operations so the flow stays linear;
 failed expectations report context and abort even in Release, without stack
 unwinding. Use `shouldBe` only when a warning and a checked boolean suffice.
-Keep deliberate recovery branches when they teach optional capabilities. Put
+Keep deliberate recovery branches for optional capabilities. Put
 error propagation, recovery and detailed diagnostics in the dedicated
 [error handling example](../../examples/error_handling/README.md). Allocation-free fatal reporting
 belongs in the engine diagnostics, not in a generic example exception handler.

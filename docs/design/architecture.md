@@ -1,9 +1,8 @@
 # Architecture
 
-This is the accepted design. [The plan](../development/PLAN.md) records
-implementation progress and maintainer acceptance. Core rendering, the optional
-scene and window modules, and CUDA external-buffer import and ordered handoff
-are implemented.
+This document describes the current architecture. Core rendering, the optional
+scene and window modules, and CUDA external-buffer import and ordered handoff are
+implemented.
 
 ## Modules and responsibilities
 

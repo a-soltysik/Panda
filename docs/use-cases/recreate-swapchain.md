@@ -164,5 +164,3 @@ is pending without a generation, `getEffectivePresentationMode()` returns no val
   the frame path that resumes after generation preparation.
 - [UC Drain frame and presentation use](drain-presentation.md) explains the queue
   completion, acquired-image recovery and present-fence boundaries.
-- [Frame rendering and benchmark smoke test](../development/tasks/frame-rendering.md)
-  records the implemented resize and frame-reuse scope.

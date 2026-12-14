@@ -203,8 +203,6 @@ full-level writes before submission is retried.
   returned completion token.
 - The [rendering contract](../design/contracts/rendering.md#built-in-materials)
   defines supported texture mip policies and environment-map requirements.
-- [Allocation, uploads and resource lifetimes](../development/tasks/resource-lifetimes.md)
-  records the accepted implementation scope and evidence.
 - [`vkCmdCopyBufferToImage`](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdCopyBufferToImage.html)
   specifies the Vulkan command used for each texture region.
 - [Vulkan synchronization examples](https://docs.vulkan.org/guide/latest/synchronization_examples.html)

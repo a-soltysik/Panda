@@ -6,7 +6,7 @@ description: Develop Panda code through CMake presets with ccache, frequent comp
 # Develop and verify Panda
 
 Apply this workflow to source, header, test, shader and build changes, and before
-every commit. Read the selected task and the repository quality policy first.
+every commit. Read the current request and the repository quality policy first.
 Documentation-only iterations need their relevant documentation checks; the full
 pre-commit procedure still applies before every commit.
 
