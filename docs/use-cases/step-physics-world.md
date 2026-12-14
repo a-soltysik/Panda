@@ -7,7 +7,7 @@ visible to the renderer through an optional Scene adapter. The application choos
 when and how often to execute a fixed step. Panda integrates supported bodies,
 solves current contacts and synchronizes bound entities. The module has no Vulkan or
 CUDA dependency and does not provide general rigid-body behavior or continuous
-collision detection. See the [Prototype physics task](../development/tasks/prototype-physics.md).
+collision detection; see the [physics contract](../design/contracts/physics.md) for supported shapes and solver limits.
 
 ## Preconditions
 

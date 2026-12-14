@@ -1,53 +1,24 @@
-# Use the interactive model viewer
+# Use the Panda model viewer
 
 ## Goal and boundary
 
-An application opens a windowed scene viewer, imports models, edits scene objects,
-adds lights and draws spatial debug markers. The flow starts after command-line
-options are parsed and ends when the user closes the window or the application
-reports an unrecoverable Engine error. **The application** owns its window, Engine,
-Scene, editor state and frame loop. **Panda** provides rendering, scene validation,
-model import and the small camera/debug utilities.
+`panda_example_app` opens the interactive scene editor displayed as **Panda - Model viewer**. It loads or builds a Scene, applies editor actions, prepares a render view and presents frames until the user closes the window or the application reports an unrecoverable Engine error. The application owns the window, Engine, Scene, editor state and frame loop. Panda supplies rendering, Scene validation, import and optional camera/debug utilities.
 
-This is the runnable `examples/application` flow. Its UI is application code; it is
-not a scene-editor framework supplied by Panda. Headless ImGui rendering is covered
-by the [scene and tools contract](../design/contracts/scene.md#imgui-and-prototype-utilities).
+This is the high-level flow for the Scene Composer example. Its editor UI is application code, not a scene-editor framework supplied by Panda. Exact controls, asset paths and command-line options belong in the [example README](../../examples/application/README.md). Headless ImGui rendering is covered by the [scene and tools contract](../design/contracts/scene.md#imgui-and-prototype-utilities).
 
 ## Preconditions
 
-1. The application has a usable Vulkan device and can create its requested window.
-2. The built-in scene assets and studio environment are available beneath the
-   configured asset root. Runtime model imports use paths relative to the process
-   working directory.
+1. The application can create its requested window and Engine.
+2. The example's built-in models and studio environment are available in its configured asset root.
 
 ## Main flow
 
-1. **Create the viewer.** `Application` creates a `Window`, creates an Engine with
-   `EngineOptions::enableImGui`, then loads or builds the initial `Scene`. The Engine
-   borrows the Window for its lifetime. The application loads its studio environment
-   and initializes editor settings from the Scene.
-2. **Begin a frame.** After processing window input and checking the framebuffer
-   extent, the application calls `WindowRenderer::beginFrame()`. A nonzero extent
-   produces a `RenderFrame` with the Engine-owned ImGui context. A zero extent waits
-   for window input and skips drawing.
-3. **Collect editor actions.** `drawApplicationEditor()` displays the scene
-   hierarchy, inspector, camera controls, model import, light creation, debug
-   markers, light/camera gizmo toggles and application settings. It returns an
-   `EditorActions` value; panel drawing does not directly mutate `Scene`.
-4. **Apply the update.** `applyEditorActions()` applies checked Scene edits and
-   creates requested lights. A model request calls `Importer::loadModel()` and then
-   `ImportedAsset::instantiate()`. Added debug markers remain in `EditorState`,
-   outside the Scene. `updateEditorCamera()` asks the camera utility to apply current
-   ImGui input to the active camera pose; the utility ignores input captured by UI.
-5. **Prepare the render view.** The application creates a `RenderView` from the
-   updated Scene, then `appendDebugVisuals()` adds enabled light/camera gizmos and
-   user-created markers. Those draws use world-space coordinates and depth testing
-   by default; with both gizmos disabled and no markers, the Scene render view is
-   unchanged.
-6. **Render and present.** The application calls `RenderFrame::render(view)`. The
-   frame finalizes ImGui draw data before the Engine renders the Scene and debug
-   draws, then presents the result. A suspended result waits for a window event
-   before the next iteration.
+1. **Create the viewer.** `Application` creates a `Window` and an Engine with `EngineOptions::enableImGui`, then loads or builds the initial Scene and applies the example's studio environment.
+2. **Begin an active frame.** The application processes window input and checks the framebuffer. A zero extent waits for input and skips drawing; otherwise `WindowRenderer::beginFrame()` returns a `RenderFrame` with the Engine-owned ImGui context.
+3. **Collect editor actions.** The editor reads a Scene snapshot and returns an `EditorActions` value describing requested edits, imports, lights and application settings. Drawing the panels does not mutate the Scene.
+4. **Apply the update.** The application applies checked Scene edits and requested lights, imports a model through [UC Import and instantiate a static model](import-static-model.md), and updates camera navigation from input not captured by the UI. Debug markers and editor controls remain application-owned state.
+5. **Prepare the render view.** The application creates a render snapshot from the updated Scene and appends the enabled light/camera gizmos and user-created debug markers.
+6. **Render and present.** The application calls `RenderFrame::render(view)`. A suspended result waits for window input before the next iteration.
 
 ```mermaid
 sequenceDiagram
@@ -59,11 +30,10 @@ sequenceDiagram
     participant UI as Application editor
     participant S as Scene
     participant I as Importer
-    participant D as Debug draw
-    U->>A: Start viewer with optional load/import path
-    A->>W: Create window
-    A->>E: Create Engine with ImGui enabled
-    A->>S: Load or build initial scene
+    U->>A: Start viewer with optional scene document
+    A->>W: Step 1 - Create window
+    A->>E: Step 1 - Create Engine with ImGui enabled
+    A->>S: Step 1 - Load or build initial Scene and apply studio environment
     loop Each active frame
         A->>W: Process input and query framebuffer extent
         alt Extent is zero
@@ -71,72 +41,55 @@ sequenceDiagram
         else Extent is nonzero
             A->>E: Step 2 - beginFrame()
             E-->>A: RenderFrame and ImGui context
-            A->>UI: Step 3 - draw panels from scene snapshot
+            A->>UI: Step 3 - Draw panels from a Scene snapshot
             UI-->>A: EditorActions
-            A->>S: Step 4 - apply checked scene edits and create lights
+            A->>S: Step 4 - Apply checked edits and create requested lights
             opt User requested a model
-                A->>I: loadModel(engine, working directory, path)
+                A->>I: Step 4 - loadModel(engine, working directory, path)
                 I-->>A: ImportedAsset or Error
-                A->>S: Instantiate imported asset
+                A->>S: Step 4 - Instantiate complete imported hierarchy
             end
-            A->>S: Update active camera from captured input
+            A->>S: Step 4 - Update active camera from input not captured by UI
             A->>S: Step 5 - createRenderView(aspect ratio)
-            A->>D: Append enabled gizmos and user markers
+            A->>S: Step 5 - Append enabled gizmos and user markers
             A->>F: Step 6 - render(view)
-            F->>E: Finalize ImGui and render view
+            F->>E: Finalize ImGui and render the view
             E-->>F: FrameResult or Error
             F-->>A: FrameResult or Error
         end
     end
     U->>W: Request close
-    A->>A: Release Scene, Engine and Window
+    A->>A: Release editor state and Scene before Engine and Window
 ```
 
 ## Notes
 
-**Update boundary.** UI functions return values describing requested changes. The
-application applies them after drawing and before camera navigation and render-view
-creation. Scene setters validate each edit and return an error that the inspector
-shows on the next frame.
+**Update boundary.** Editor functions return requested changes. The application applies them after panel drawing and before camera navigation and render-view creation. Scene setters validate each edit and the editor displays returned errors.
 
-**Transient debug data.** Enabled light/camera gizmos are regenerated from the Scene
-each frame. User-created markers and the gizmo toggles are application state; they
-are not Scene entities and `saveScene()` does not serialize them.
+**Transient state.** User-created debug markers, camera bindings and gizmo toggles are not Scene entities and are not serialized by `saveScene()`. The example README explains which initial Scene state its `--save` option captures.
 
-**Schematic light gizmos.** Point-light spheres and spot cones are scaled to one
-quarter of the light's actual range to keep them near the directional-arrow size.
-They indicate type and direction, not the exact attenuation boundary.
-
-**Ownership.** The Engine borrows the Window and the Scene retains Engine-owned
-resource handles. The application releases editor/Scene state before the Engine and
-releases the Engine before its Window; see the [resource ownership contract](../design/contracts/resources.md#ownership).
+**Ownership.** The Engine borrows the Window. The Scene retains Engine-owned resource handles, so the application releases Scene and editor state before the Engine and the Engine before its Window; see the [resource ownership contract](../design/contracts/resources.md#ownership).
 
 ## Variants and errors
 
 |                    | Point and condition | Response | Resulting state and next action |
 |--------------------|---------------------|----------|---------------------------------|
 | **Variant&nbsp;1** | Step 2: the framebuffer extent is zero | Wait for input and skip UI, updates and rendering | Recheck the extent on the next loop iteration |
-| **Variant&nbsp;2** | Step 4: a runtime model import is requested | Load the asset, then instantiate it in the Scene | On success, the new objects appear in the next snapshot; debug markers remain application-owned |
-| **Error&nbsp;1** | Step 1: window, Engine, initial scene or environment creation fails | Propagate the creation error to the application entry point | The viewer loop does not start; already-created owners are released |
-| **Error&nbsp;2** | Step 4: import or a Scene edit fails | Keep the prior Scene state for the failing operation and show the error | The application can continue editing after the user corrects the request |
-| **Error&nbsp;3** | Step 6: frame creation or rendering fails | Propagate the error to the application entry point | Normal owner destruction releases the viewer's Scene, Engine and Window |
+| **Error&nbsp;1** | Step 1: loading the initial Scene or document returns an error | Print the error and exit before the viewer loop | The application has not adopted a partial Scene; local owners are released normally |
+| **Error&nbsp;2** | Step 1: window, Engine or studio environment creation fails inside `panda::expect` | Treat the failed expectation as fatal | The process aborts without stack unwinding |
+| **Error&nbsp;3** | Step 4: a runtime model import or Scene edit returns an error | Display the error; a failed model instance publishes no partial hierarchy | Keep editing after correcting the request; other completed actions remain applied |
+| **Error&nbsp;4** | Step 6: frame creation or rendering fails inside `panda::expect` | Treat the failed expectation as fatal | The process aborts without stack unwinding |
 
 ## Outcomes
 
-**Success.** The viewer presents the current Scene with its lights and transient
-debug visuals. Camera navigation and UI edits affect the next prepared render view.
+**Success.** The viewer presents the current Scene with enabled gizmos and transient debug visuals. UI and camera updates affect the next prepared render view.
 
-**Failure.** An operation returns its error; the application stops only when the
-frame loop treats the failure as unrecoverable. A failed runtime model import does
-not instantiate a partial asset.
+**Failure.** Returned editor and import errors are displayed while the application continues. Initialization errors end the application before the loop; fatal `panda::expect` failures abort without stack unwinding. Failed model instantiation leaves no partial imported hierarchy.
 
 ## Related information
 
-- [Scene and tools contract](../design/contracts/scene.md#imgui-and-prototype-utilities)
-  defines optional ImGui rendering, scene-independent utilities and edit ownership.
-- [UC Render and present an application view](render-view.md) explains what the
-  final frame call validates, submits and presents.
-- [UC Save and load a scene document](save-load-scene-document.md) explains which
-  Scene state is persisted and which application state must be rebuilt.
-- [Panda example application](../../examples/application/README.md) documents its
-  panels, camera bindings and command-line options.
+- [UC Import and instantiate a static model](import-static-model.md) explains the imported asset, warning and publication boundaries.
+- [UC Prepare a render view from scene objects](render-scene-transforms.md) explains how the Scene snapshot is built.
+- [UC Save and load a scene document](save-load-scene-document.md) defines persisted Scene state and the new-Scene adoption boundary.
+- [UC Render and present an application view](render-view.md) explains frame validation, submission and presentation.
+- [Panda model viewer example](../../examples/application/README.md) documents its UI, controls, assets and CLI.
