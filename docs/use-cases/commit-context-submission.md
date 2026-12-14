@@ -65,14 +65,14 @@ presentation-engine references.
 |                  | Point and condition                                                          | Response                                                    | Resulting state and next action                                                                                                                                                                               |
 |------------------|------------------------------------------------------------------------------|-------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Error&nbsp;1** | Step 1: timeline is lost, exhausted or has no available outstanding capacity | Return an error before queue submit                         | No new value or work is committed; caller may retry only if the reported condition is recoverable                                                                                                             |
-| **Error&nbsp;2** | Step 2: `vkQueueSubmit2` rejects work                                        | Return the Vulkan error; mark the queue lost on device loss | Candidate value remains uncommitted; a binary acquire wait that did not commit needs the caller's failure policy, described by [UC Retire an acquired image after frame work fails](retire-acquired-image.md) |
+| **Error&nbsp;2** | Step 2: `vkQueueSubmit2` rejects work                                        | Return the Vulkan error; mark the queue lost on device loss | Candidate value remains uncommitted; a binary acquire wait that did not commit needs the caller's failure policy, described by [UC Recover a window frame](recover-presentation.md#before-gpu-submission) |
 
 ## Related information
 
 - [UC Upload bytes into a buffer](upload-buffer.md) shows upload work and retained
   owners crossing this commit boundary.
 - [UC Upload texture contents or regions](upload-texture.md) and
-  [UC Retire an acquired image after frame work fails](retire-acquired-image.md)
+  [UC Recover a window frame](recover-presentation.md#before-gpu-submission)
   use the same queue-acceptance rule for texture upload and acquire cleanup.
 - [UC Render and present an application view](render-view.md) shows
   acquire waits, render-finished signals and presentation use.

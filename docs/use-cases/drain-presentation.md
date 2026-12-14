@@ -73,8 +73,8 @@ submitted GPU work is complete; it does not return an acquired swapchain image.
 `WindowPresentation` retains the image index and remaining cleanup action until release
 succeeds. A release error leaves the acquisition unconfirmed, so `drain()` fails
 instead of claiming the generation is safe or repeating an ambiguous release.
-See [UC Retire an acquired image after frame work fails](retire-acquired-image.md#notes) and
-[UC Recover from a presentation failure after GPU submission](recover-presentation-failure.md#notes).
+See [UC Recover a window frame](recover-presentation.md#before-gpu-submission) and
+[UC Recover a window frame](recover-presentation.md#after-gpu-submission).
 
 **Fatal caller boundary.** `Engine::Impl::drain()` uses `expect` for presentation
 drain failure. Engine teardown therefore treats an unprovable presentation drain
@@ -94,11 +94,9 @@ as fatal rather than destroying state under uncertain submitted work.
 
 - [UC Render and present an application view](render-view.md) shows how
   normal submissions and present fences enter this drain.
-- [UC Retire an acquired image after frame work fails](retire-acquired-image.md)
-  describes the other acquire-related cleanup state.
-- [UC Recover from a presentation failure after GPU submission](recover-presentation-failure.md)
-  describes the submitted-work cleanup
-  state. [UC Suspend presentation and recreate the swapchain](recreate-swapchain.md)
+- [UC Recover a window frame](recover-presentation.md) describes the two
+  distinct acquired-image cleanup states.
+- [UC Suspend presentation and recreate the swapchain](recreate-swapchain.md)
   and [UC Shut down an Engine safely](shutdown-context.md) call this drain before
   releasing presentation resources.
 - [Resources and frames](../design/contracts/resources.md#frame-and-window-state)
