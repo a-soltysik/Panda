@@ -19,9 +19,3 @@ or a simulation framework. It does not provide general rigid-body physics, fluid
 or vehicle simulation, automatic cross-API fallback, or persistent checkpoints of
 GPU-only simulation state. The [capability catalog](../features.md) links to the
 contracts that own current behavior and limits.
-
-## Reference code
-
-[Legacy Panda and drip](../../legacy/README.md) remain available for source
-inspection. They are outside new targets and ordinary modernization work; removal
-requires an accepted replacement and an explicit maintainer request.

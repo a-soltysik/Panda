@@ -21,8 +21,7 @@ Read the current request and its relevant specification sections. Follow
   Use descriptive names and links for specifications and decisions.
 - Distinguish intended behavior, implemented behavior, actual verification and
   maintainer acceptance.
-- Preserve unrelated work. Reference source/assets in `legacy/` remain unchanged
-  unless explicitly authorized; its short source notes are enough for ordinary use.
+- Preserve unrelated work and untracked files.
 - For read-only requests, report corrections without editing. Do not manufacture
   documentation churn when a change has no documentation impact.
 

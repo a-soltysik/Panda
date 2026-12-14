@@ -76,8 +76,7 @@ headers under `include/core/panda`, with implementations under `src/core` and
 has no Vulkan dependency, while `panda/vulkan/Error.hpp` owns Vulkan error conversion.
 Compiled targets are linked once through the normal target graph; Core and add-ons
 do not embed their objects.
-Never include `legacy/` in new targets. `.agents/` is maintenance infrastructure,
-not part of the runtime package.
+`.agents/` is maintenance infrastructure, not part of the runtime package.
 
 ## Build configuration
 
