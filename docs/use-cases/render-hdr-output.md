@@ -50,7 +50,7 @@ sequenceDiagram
     R->>V: Draw skybox, opaque and masked geometry, then blended geometry
     R->>V: Resolve multisample color into the single-sample HDR image
     R->>A: Transition resolved HDR image for fragment sampling
-    E->>T: Record fullscreen output pass
+    E->>T: Step 3 - record fullscreen SDR output pass
     T->>V: Apply ACES and format-correct sRGB encoding for each SDR output
     E-->>C: SDR output content recorded
 ```

@@ -90,6 +90,7 @@ calculations.
 | [UC Render and present an application view](render-view.md)                 | Validate draws, retain shader resources and present with frame/image synchronization             |
 | [UC Render a view to an image](render-offscreen-view.md)                    | Submit a view to a target and optionally copy its pixels to host memory                          |
 | [UC Suspend presentation and recreate the swapchain](recreate-swapchain.md) | Handle framebuffer changes, minimized windows and failed swapchain replacement                   |
+| [UC Change runtime graphics settings](change-runtime-graphics-settings.md)   | Request per-view MSAA and window presentation mode; read effective values                       |
 | [UC Write an image file](write-image-file.md)                               | Validate an `ImageReadback` and write raw RGBA, PNG, BMP or JPEG through optional `Panda::Tools` |
 
 ### Shared subflows
@@ -97,8 +98,7 @@ calculations.
 | Flow                                                                                           | Parent or callers                                             |
 |------------------------------------------------------------------------------------------------|---------------------------------------------------------------|
 | [UC Render a view through the shared HDR path](render-hdr-output.md)                           | Window and offscreen rendering                                |
-| [UC Retire an acquired image after frame work fails](retire-acquired-image.md)                 | Frame recording or submission failure after image acquisition |
-| [UC Recover from a presentation failure after GPU submission](recover-presentation-failure.md) | Presentation failure after accepted GPU work                  |
+| [UC Recover a window frame](recover-presentation.md)                                            | Retire an acquired image before submit or recover an unenqueued present |
 | [UC Drain frame and presentation use](drain-presentation.md)                                   | Swapchain replacement and Engine shutdown                     |
 
 ## Shader workflows
@@ -107,8 +107,7 @@ calculations.
 
 | Flow                                                            | Boundary                                                                      |
 |-----------------------------------------------------------------|-------------------------------------------------------------------------------|
-| [UC Create a graphics shader program](create-shader-program.md) | Validate and retain camera and shadow SPIR-V for one Engine                   |
-| [UC Reload a graphics shader program](reload-shader-program.md) | Publish an ABI-compatible revision and prepare its pipelines before rendering |
+| [UC Create or reload a graphics shader program](shader-program-lifecycle.md) | Validate an initial program or publish a compatible shared revision |
 
 ## Measurement and benchmarking
 
