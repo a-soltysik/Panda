@@ -5,7 +5,7 @@ function(panda_enable_static_analysis target)
     if(PANDA_ENABLE_CLANG_TIDY)
         find_program(PANDA_CLANG_TIDY_EXECUTABLE NAMES clang-tidy REQUIRED)
         set(clang_tidy ${PANDA_MSVC_LAUNCHER} "${PANDA_CLANG_TIDY_EXECUTABLE}"
-            --extra-arg=-Wno-unknown-warning-option "--exclude-header-filter=(^|[/\\\\])(_deps|legacy)[/\\\\]")
+            --extra-arg=-Wno-unknown-warning-option "--exclude-header-filter=(^|[/\\\\])_deps[/\\\\]")
         if(MSVC)
             # LLVM tools may be built for MinGW; analyze the actual MSVC ABI instead.
             list(APPEND clang_tidy --extra-arg=--target=x86_64-pc-windows-msvc)

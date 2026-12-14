@@ -236,8 +236,8 @@ package's internal file layout or installing another tool during the check. It
 scans maintained Markdown under `docs/`, `.agents/skills/`, `.github/`, `examples/`
 and `benchmarks/`, plus root README and AGENTS. It includes Mermaid blocks nested
 inside fenced Markdown templates, reports source locations, rejects unclosed
-Mermaid fences and reports the number of diagrams found. Generated output, dependencies
-and legacy source are excluded.
+Mermaid fences and reports the number of diagrams found. Generated output and
+dependencies are excluded.
 
 The selected linter is [mermaid-lint](https://github.com/jasonworden/mermaid-lint),
 version 0.53.1, under its upstream MIT license. It handles extraction, syntax

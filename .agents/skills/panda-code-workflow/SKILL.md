@@ -13,8 +13,8 @@ pre-commit procedure still applies before every commit.
 ## During changes
 
 - Format every edited owned C/C++/CUDA file with `clang-format -i` after each
-  logical edit, before compiling. Include new files; leave `legacy/`, dependencies
-  and unrelated files alone. Use the project's LLVM major version.
+  logical edit, before compiling. Include new files; leave dependencies and
+  unrelated files alone. Use the project's LLVM major version.
 - Run the fast preset below after each coherent code change, before starting
   another substantial change. It builds every enabled target and runs every
   registered test, including `system`. Do not substitute selected targets or tests.

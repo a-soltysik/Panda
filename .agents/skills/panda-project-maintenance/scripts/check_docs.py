@@ -1,7 +1,7 @@
 """Check maintained Markdown links and anchors, using only the stdlib.
 
 Supports the repository's inline Markdown links and ATX headings, not all CommonMark.
-Does not fetch URLs, read imported legacy source, or infer semantic correctness.
+Does not fetch URLs or infer semantic correctness.
 """
 
 from collections import Counter
@@ -74,9 +74,6 @@ def documents(root: Path) -> list[Path]:
     )]
     for directory in ("docs", ".agents/skills", ".github", "examples", "benchmarks"):
         paths.extend((root / directory).rglob("*.md"))
-    paths.extend(root / name for name in (
-        "legacy/README.md", "legacy/panda/README.md", "legacy/drip-engine/README.md"
-    ))
     return sorted(set(paths))
 
 

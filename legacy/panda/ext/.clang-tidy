@@ -1,6 +1,0 @@
-#dummy check to silent warnings
-
-Checks: '-*,misc-definitions-in-headers'
-CheckOptions:
-  - key: misc-definitions-in-headers
-    value: "x"

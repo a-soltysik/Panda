@@ -58,7 +58,3 @@ owns materials, lighting, shader ABI and draw behavior. [Compute](contracts/comp
 defines application-submitted work and external-buffer handoff. [Physics](contracts/physics.md)
 defines the optional CPU prototype model. [Quality](../development/quality.md)
 defines recurring verification evidence.
-
-Reference code in [legacy](../../legacy/README.md) supplies examples, not
-compatibility constraints or runtime dependencies. Reuse an idea only after
-checking its contract.

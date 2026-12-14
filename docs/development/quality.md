@@ -35,10 +35,8 @@ and a large warning list do not by themselves make a good design.
 
 ## Use references with judgment
 
-Start with relevant [legacy examples](../../legacy/README.md) and existing new code.
-The drip configuration is the style reference; its target helpers and resource
-wrappers are examples to assess, not a complete template to copy. Check each idea
-against the current contract and current upstream API/tool documentation.
+Start with existing Panda code and relevant examples. Check each idea against the
+current contract and current upstream API/tool documentation.
 
 Keep sound naming, encapsulation and implementation patterns. Reject global build
 setting leakage, broad analyzer suppressions, stale dependency selections and
@@ -112,7 +110,7 @@ duplicating them in scripts.
 
 `.clang-tidy` owns the checks, diagnostic severity and inclusion filter for headers
 under `include/`, `src/`, `tests/` and `examples/`. CMake configures the tools privately
-for owned targets, excludes `_deps/` and `legacy/`, and supplies compiler compatibility
+for owned targets, excludes `_deps/`, and supplies compiler compatibility
 arguments. Dependencies use system includes; system-header diagnostics remain disabled.
 MSVC analysis uses the Windows MSVC target and the configured exception mode,
 including when the installed LLVM tools default to MinGW. cppcheck's command-line

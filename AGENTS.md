@@ -13,8 +13,6 @@ Use [the workflow](docs/development/workflow.md) and
 - Keep work within the requested scope; a documentation request does not authorize
   unrelated engine implementation.
 - Preserve unrelated changes. Do not stage, commit, push or rewrite history unless asked.
-- Keep reference source and assets in `legacy/` unchanged and outside new targets.
-  Removing them needs explicit maintainer approval after the replacement is accepted.
 - Public documentation is English. AI guidance belongs in `.agents/`; only this
   entry point stays at the root. Human specifications belong in `docs/`.
 
@@ -25,9 +23,9 @@ its invariant, the existing pattern to reuse, consequential choices and verifica
 Choose routine implementation details yourself; ask only for an unresolved decision
 that changes the agreed boundary. A small diff still needs sound engineering.
 
-Follow the checked-in conventions. Learn selectively from `legacy`: reuse a sound
-idea after checking it against current APIs and the task's requirements. Do not copy
-old dependencies, suppressions or synchronization assumptions without review.
+Follow the checked-in conventions. Reuse sound patterns from current code after
+checking them against current APIs and task requirements. Do not carry dependencies,
+suppressions or synchronization assumptions forward without review.
 After feedback, correct the cause and analogous cases within the task, not only the
 reported line. Do not weaken checks to make a result pass.
 
