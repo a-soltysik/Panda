@@ -61,6 +61,7 @@ TEST(Scene, ConstructsAndPreparesRenderView)
     auto moved = std::move(*scene);
     EXPECT_DEATH(std::ignore = scene->createEntity(), "Cannot use a moved-from Scene");
     EXPECT_DEATH(std::ignore = scene->createRenderView(1.0F), "Cannot use a moved-from Scene");
+    EXPECT_FALSE(scene->isValid());
     EXPECT_TRUE(moved.isAlive(*camera));
     EXPECT_TRUE(moved.createRenderView(1.0F));
 }

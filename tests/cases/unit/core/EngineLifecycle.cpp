@@ -922,7 +922,6 @@ TEST_F(EngineLifecycleTest, CreatesHeadlessQueueAndUploadManagerWithoutGpuAlloca
     auto engine = panda::Engine::create();
     ASSERT_TRUE(engine);
     const auto batch = engine->getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch);
 }
 
 TEST_F(EngineLifecycleTest, CaptureInitializationFailureDoesNotAcquireWindowImage)
@@ -1207,7 +1206,6 @@ TEST_F(EngineLifecycleTest, BorrowedServicesRemainStableAcrossEngineMoves)
     ASSERT_TRUE(buffer);
     buffer->reset();
     const auto batch = services->submissionManager->createUploadBatch();
-    ASSERT_TRUE(batch);
     EXPECT_FALSE(services->offscreenRenderer->beginFrame({}).and_then([](auto&& frameScope) {
         return frameScope.render(panda::RenderView {});
     }));

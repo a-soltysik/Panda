@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <exception>
 #include <expected>
 #include <optional>
 #include <panda/EngineOptions.hpp>
@@ -178,7 +179,20 @@ auto makeWindowSurface(const WindowSurface* surface, const vk::raii::Instance& i
     {
         return std::nullopt;
     }
-    auto created = surface->createSurface(*instance);
+    auto created = Result<vk::SurfaceKHR> {};
+    try
+    {
+        created = surface->createSurface(*instance);
+    }
+    catch (const std::exception& exception)
+    {
+        return std::unexpected {makeError(ErrorCode::BackendFailure,
+                                          std::string {"WindowSurface surface creation threw: "} + exception.what())};
+    }
+    catch (...)
+    {
+        return std::unexpected {makeError(ErrorCode::BackendFailure, "WindowSurface surface creation threw")};
+    }
     if (!created)
     {
         return std::unexpected {std::move(created.error())};

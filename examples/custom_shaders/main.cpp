@@ -37,7 +37,7 @@ auto createCube(const panda::Engine& engine) -> panda::Mesh
 {
     const auto geometry = panda::createCubeGeometry();
     const auto cube = panda::expect(engine.getResourceManager().createMeshFromGeometry(geometry), "Create cube mesh");
-    auto upload = panda::expect(engine.getSubmissionManager().createUploadBatch(), "Create cube upload");
+    auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(cube, geometry), "Upload cube geometry");
     std::ignore = panda::expect(upload.submit(), "Submit cube upload");
     return cube;

@@ -8,6 +8,7 @@
 #include <expected>
 #include <memory>
 #include <panda/base/Error.hpp>
+#include <panda/diagnostics/Assert.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/Mesh.hpp>
@@ -46,10 +47,7 @@ auto UploadBatch::isValid() const noexcept -> bool
 auto UploadBatch::write(const Buffer& destination, std::uint64_t offset, std::span<const std::byte> bytes)
     -> Result<void>
 {
-    if (!_impl)
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Upload batch is empty or already submitted")};
-    }
+    expect(_impl != nullptr, "Cannot use an empty or moved-from UploadBatch");
     return _impl->write(detail::BufferResource::getResource(destination), offset, bytes);
 }
 
@@ -57,15 +55,13 @@ auto UploadBatch::write(const Mesh& destination,
                         std::span<const std::byte> vertexBytes,
                         std::span<const std::byte> indexBytes) -> Result<void>
 {
-    if (!_impl)
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Upload batch is empty or already submitted")};
-    }
+    expect(_impl != nullptr, "Cannot use an empty or moved-from UploadBatch");
     return _impl->write(detail::MeshResource::getResource(destination), vertexBytes, indexBytes);
 }
 
 auto UploadBatch::write(const Mesh& destination, const Geometry& geometry) -> Result<void>
 {
+    expect(_impl != nullptr, "Cannot use an empty or moved-from UploadBatch");
     if (geometry.indices.valueless_by_exception())
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Geometry indices have no value")};
@@ -98,6 +94,7 @@ auto UploadBatch::write(const Mesh& destination, const Geometry& geometry) -> Re
 auto UploadBatch::write(const Texture& destination, std::span<const std::byte> bytes, std::uint64_t rowPitchBytes)
     -> Result<void>
 {
+    expect(_impl != nullptr, "Cannot use an empty or moved-from UploadBatch");
     if (destination.getType() == TextureType::CubeMap)
     {
         return std::unexpected {
@@ -110,19 +107,13 @@ auto UploadBatch::write(const Texture& destination, std::span<const std::byte> b
 auto UploadBatch::write(const Texture& destination, std::span<const std::byte> bytes, const TextureUploadRegion& region)
     -> Result<void>
 {
-    if (!_impl)
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Upload batch is empty or already submitted")};
-    }
+    expect(_impl != nullptr, "Cannot use an empty or moved-from UploadBatch");
     return _impl->write(detail::TextureResource::getResource(destination), bytes, region);
 }
 
 auto UploadBatch::submit() -> Result<CompletionPoint>
 {
-    if (!_impl)
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Upload batch is empty or already submitted")};
-    }
+    expect(_impl != nullptr, "Cannot use an empty or moved-from UploadBatch");
     auto submitted = _impl->submit();
     if (submitted)
     {

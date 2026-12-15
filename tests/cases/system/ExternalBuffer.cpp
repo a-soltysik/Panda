@@ -119,7 +119,6 @@ TEST(ExternalBufferSystem, ReleaseSignalsTimelineAndPreventsVulkanUploadsUntilAc
 
     {
         auto batch = context->getSubmissionManager().createUploadBatch();
-        ASSERT_TRUE(batch);
         const auto blocked = externalBuffers.releaseToExternal(buffer->getBuffer());
         ASSERT_FALSE(blocked);
         EXPECT_EQ(blocked.error().code, panda::ErrorCode::ResourcesInUse);
@@ -137,9 +136,8 @@ TEST(ExternalBufferSystem, ReleaseSignalsTimelineAndPreventsVulkanUploadsUntilAc
     EXPECT_EQ(wrongAcquire.error().code, panda::ErrorCode::InvalidArgument);
 
     auto batch = context->getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch);
     const auto bytes = std::array<std::byte, 4> {};
-    const auto blockedUpload = batch->write(externalView, 0, bytes);
+    const auto blockedUpload = batch.write(externalView, 0, bytes);
     ASSERT_FALSE(blockedUpload);
     EXPECT_EQ(blockedUpload.error().code, panda::ErrorCode::ResourcesInUse);
 }

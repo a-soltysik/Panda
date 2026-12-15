@@ -79,7 +79,7 @@ auto createResources(const panda::Buffer& buffer, glm::uvec2 extent) -> panda::S
 void uploadInitialParticles(const panda::Engine& engine, const panda::Buffer& buffer)
 {
     const auto particles = createInitialParticles();
-    auto upload = panda::expect(engine.getSubmissionManager().createUploadBatch(), "Create particle upload");
+    auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(buffer, 0, std::as_bytes(std::span {particles})), "Upload particle state");
     std::ignore = panda::expect(upload.submit(), "Submit particle upload");
 }

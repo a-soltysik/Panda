@@ -22,5 +22,7 @@ TEST(WindowLifecycleIntegration, NullPlatformSharesSessionAndPreservesOwnership)
     }
     ASSERT_TRUE(first->processInput().has_value());
     EXPECT_EQ(first->getSize(), (glm::uvec2 {160, 120}));
-    EXPECT_EQ(first->shouldClose(), false);
+    const auto closeRequested = first->shouldClose();
+    ASSERT_TRUE(closeRequested);
+    EXPECT_FALSE(*closeRequested);
 }

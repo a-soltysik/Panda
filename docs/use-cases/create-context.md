@@ -36,7 +36,8 @@ The provider may be application-defined; the GLFW wrapper is an optional
 For `Engine::createWithSurface`, provide a live `WindowSurface` whose required
 instance extensions include `VK_KHR_surface` and the platform surface extension.
 Calls to the surface provider follow its thread requirements and happen outside
-its callbacks.
+its callbacks. Exceptions from provider methods called by Engine become
+`BackendFailure`.
 
 ## Main flow
 
@@ -132,7 +133,8 @@ a zero-sized swapchain. See [frame and window state](../design/contracts/resourc
 |-------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
 | Loader is below Vulkan 1.3, required features are missing, or no compatible device exists | Return `Unsupported`; choose a compatible runtime/device or adjust optional requests.                                 |
 | Requested validation layer or debug-utils extension is unavailable                        | Return `Unsupported`; install validation support or disable validation.                                               |
-| Surface extensions are malformed/unavailable, or the provider fails                       | Return `InvalidArgument`, `Unsupported`, or the provider's error; fix or recreate the surface provider.               |
+| Surface extensions are malformed/unavailable, or the provider returns an error             | Return `InvalidArgument`, `Unsupported`, or the provider's error; fix or recreate the surface provider.               |
+| A `WindowSurface` method throws while Engine initializes it                                | Return `BackendFailure` and release partial construction state; publish no Engine.                                    |
 | Required external-memory support is unavailable                                           | Return `Unsupported`; choose a compatible device or make support optional/disabled.                                   |
 | Window surface does not support the requested presentation mode                           | Return `Unsupported`; request a supported mode and retry.                                                             |
 | Optional external-memory support is unavailable                                           | Continue without external-buffer export; `getFeatures()` reports it disabled.                                         |

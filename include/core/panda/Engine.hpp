@@ -61,6 +61,7 @@ public:
     /// @param options Creation options applied to the Engine.
     /// @return A fully initialized owner with window rendering enabled, or an Error.
     /// Surface, device and presentation errors are returned without publishing a partial owner.
+    /// Exceptions from the borrowed WindowSurface are returned as BackendFailure.
     /// Creation may allocate and block.
     [[nodiscard]] static auto createWithSurface(const WindowSurface& surface, const EngineOptions& options = {})
         -> Result<Engine>;
@@ -77,18 +78,18 @@ public:
     [[nodiscard]] auto isValid() const noexcept -> bool;
 
     /// @brief Copies selected device diagnostics.
-    /// @return Device information. Moved-from use is a fatal contract error.
+    /// @return Device information.
     [[nodiscard]] auto getDeviceInfo() const -> DeviceInfo;
 
     /// @brief Copies the optional-feature snapshot negotiated during creation.
-    /// @return Effective availability for this Engine. Moved-from use is a fatal contract error.
+    /// @return Effective availability for this Engine.
     [[nodiscard]] auto getFeatures() const -> EngineFeatures;
 
     /// @brief Returns the Engine-wide texture filtering preset used for subsequent frames.
     [[nodiscard]] auto getTextureFilteringPreset() const -> TextureFilteringPreset;
 
     /// @brief Sets the Engine-wide built-in texture filtering preset for subsequent frames.
-    /// @return Success, or InvalidArgument for a value outside TextureFilteringPreset.
+    /// @return Success or InvalidArgument for an invalid preset.
     [[nodiscard]] auto setTextureFilteringPreset(TextureFilteringPreset preset) const -> Result<void>;
 
     /// @brief Borrows this Engine's resource creation operations.
@@ -105,7 +106,7 @@ public:
 
     /// @brief Borrows this Engine's offscreen renderer.
     /// @return A renderer that can target any compatible OffscreenTarget from this Engine.
-    /// Its address remains stable when Engine moves; moved-from access is a fatal contract error.
+    /// Its address remains stable when Engine moves.
     [[nodiscard]] auto getOffscreenRenderer() const -> const OffscreenRenderer&;
 
     /// @brief Borrows the active performance-sampling manager.

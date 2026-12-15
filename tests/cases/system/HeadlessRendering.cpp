@@ -146,9 +146,8 @@ TEST_F(HeadlessRendererSystem, RendersUnlitMeshWithZeroLightBudget)
     auto mesh = context.getResourceManager().createMeshFromGeometry(geometry);
     ASSERT_TRUE(mesh.has_value()) << mesh.error().message;
     auto batch = context.getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch.has_value()) << batch.error().message;
-    ASSERT_TRUE(batch->write(*mesh, geometry));
-    ASSERT_TRUE(rendering::finishSceneMeshUpload(context, *batch));
+    ASSERT_TRUE(batch.write(*mesh, geometry));
+    ASSERT_TRUE(rendering::finishSceneMeshUpload(context, batch));
     const auto camera = rendering::makeTestCamera(rendering::renderExtent);
     ASSERT_TRUE(camera.has_value()) << camera.error().message;
     auto view = panda::RenderView {.camera = *camera,
@@ -198,7 +197,6 @@ TEST_F(HeadlessRendererSystem, RetainsTextureAfterApplicationReleasesItUntilFram
         auto texture = rendering::createSceneTexture(context, ::panda::PixelFormat::Rgba8Unorm);
         ASSERT_TRUE(texture.has_value()) << texture.error().message;
         auto batch = context.getSubmissionManager().createUploadBatch();
-        ASSERT_TRUE(batch.has_value()) << batch.error().message;
         static constexpr auto pixels = std::array {std::byte {0xff},
                                                    std::byte {0x80},
                                                    std::byte {0x40},
@@ -215,8 +213,8 @@ TEST_F(HeadlessRendererSystem, RetainsTextureAfterApplicationReleasesItUntilFram
                                                    std::byte {0x80},
                                                    std::byte {0x40},
                                                    std::byte {0xff}};
-        ASSERT_TRUE(batch->write(*texture, pixels));
-        ASSERT_TRUE(rendering::finishSceneMeshUpload(context, *batch));
+        ASSERT_TRUE(batch.write(*texture, pixels));
+        ASSERT_TRUE(rendering::finishSceneMeshUpload(context, batch));
 
         const auto camera = rendering::makeTestCamera(rendering::renderExtent);
         ASSERT_TRUE(camera.has_value()) << camera.error().message;

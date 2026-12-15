@@ -70,7 +70,7 @@ private:
     {
         auto stopwatch = Stopwatch {};
         stopwatch.start();
-        while (!_window.shouldClose())
+        while (!expect(_window.shouldClose(), "Read window close flag"))
         {
             processFrame(stopwatch);
         }

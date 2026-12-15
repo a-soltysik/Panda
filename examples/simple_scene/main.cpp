@@ -47,7 +47,7 @@ auto createSceneResources(const panda::Engine& engine) -> SceneResources
                               ),
                           "Create cube texture"),
     };
-    auto upload = panda::expect(engine.getSubmissionManager().createUploadBatch(), "Create upload batch");
+    auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(resources.cube, geometry), "Upload cube geometry");
     panda::expect(upload.write(resources.texture, std::as_bytes(std::span {pixels})), "Upload cube texture");
     std::ignore = panda::expect(upload.submit(), "Submit scene upload");

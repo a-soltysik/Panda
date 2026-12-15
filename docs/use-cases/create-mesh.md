@@ -127,19 +127,18 @@ is a separate operation described by the
 |--------------------|-----------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
 | **Variant&nbsp;1** | Step 3: index description is absent                                               | Create only vertex storage                                                                                        | The returned mesh reports zero index count and size, with no index type             |
 | **Variant&nbsp;2** | Step 3: index type is `UInt16` or `UInt32`                                        | Derive the corresponding index-buffer size                                                                        | The caller supplies matching bytes when uploading the payload                       |
-| **Error&nbsp;1**   | Step 1: manager requested from a moved-from `Engine`                             | Checked fatal diagnostic                                                                                          | No recoverable result; use a live `Engine`                                         |
-| **Error&nbsp;2**   | Step 2: completed-upload collection fails                                         | Propagate its error before layout validation or buffer creation                                                   | No new mesh buffers; follow the error category rather than retrying unconditionally |
-| **Error&nbsp;3**   | Step 3: vertex count/stride is zero, index count is zero or index type is invalid | Return `InvalidArgument`                                                                                          | No native buffers are created; correct the description                              |
-| **Error&nbsp;4**   | Step 4: vertex-buffer creation, allocation or binding fails                       | Propagate the buffer error                                                                                        | No index buffer or `Mesh` is published                                              |
-| **Error&nbsp;5**   | Step 5: optional index-buffer creation, allocation or binding fails               | [Release the unpublished vertex buffer](#error-5---cleanup-after-index-buffer-failure); propagate the index error | No partial `Mesh` escapes; the vertex range returns to the pool                     |
+| **Error&nbsp;1**   | Step 2: completed-upload collection fails                                         | Propagate its error before layout validation or buffer creation                                                   | No new mesh buffers; follow the error category rather than retrying unconditionally |
+| **Error&nbsp;2**   | Step 3: vertex count/stride is zero, index count is zero or index type is invalid | Return `InvalidArgument`                                                                                          | No native buffers are created; correct the description                              |
+| **Error&nbsp;3**   | Step 4: vertex-buffer creation, allocation or binding fails                       | Propagate the buffer error                                                                                        | No index buffer or `Mesh` is published                                              |
+| **Error&nbsp;4**   | Step 5: optional index-buffer creation, allocation or binding fails               | [Release the unpublished vertex buffer](#error-4---cleanup-after-index-buffer-failure); propagate the index error | No partial `Mesh` escapes; the vertex range returns to the pool                     |
 
-**Errors 2–5** return `Result` errors, but not every category permits recovery
-on the same `Engine`. **Error 1 is fatal.** Host allocation failure follows
-the [shared error policy](../design/contracts/resources.md#errors).
+**Errors 1-4** return `Result` errors, but not every category permits recovery
+on the same `Engine`. Host allocation failure follows the
+[shared error policy](../design/contracts/resources.md#errors).
 
-### Error 5 - Cleanup after index-buffer failure
+### Error 4 - Cleanup after index-buffer failure
 
-**Entry state.** Steps 1–4 completed. The local `MeshResource::create` scope
+**Entry state.** Steps 1-4 completed. The local `MeshResource::create` scope
 owns the unpublished vertex `BufferResource`; index-buffer creation failed.
 `BufferResource::create` has already cleaned any partial index-buffer state.
 No `MeshResource` or public `Mesh` has been created, and this flow submitted no

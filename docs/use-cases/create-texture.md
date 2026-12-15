@@ -117,21 +117,20 @@ and [UC Return a resource memory range](release-memory-range.md) define those bo
 
 |                  | Point and condition                                                                    | Response                                                                                                                | Resulting state and next action                                              |
 |------------------|----------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------|
-| **Error&nbsp;1** | Step 1: manager requested from a moved-from `Engine`                                  | Checked fatal diagnostic                                                                                                | No recoverable result; use a live `Engine`                                  |
-| **Error&nbsp;2** | Step 2: completed-upload collection fails                                              | Propagate its error before validating or creating the image                                                             | No new image; follow the error category rather than retrying unconditionally |
-| **Error&nbsp;3** | Step 3: zero extent, empty usage, invalid texture type, nonsquare/non-`Rgba16Float` cubemap, or incompatible mip policy | Return `InvalidArgument` | No native image is created; correct the description |
-| **Error&nbsp;4** | Step 3: unknown format or usage bit, or unsupported format/usage combination            | Return `Unsupported`                                                                                                    | No native image is created; choose a supported usage or format               |
-| **Error&nbsp;5** | Step 3: extent exceeds the device limit or the support query fails                     | Return `InvalidArgument` for an excessive extent, otherwise the classified Vulkan error                                 | No native image is created; adjust the request or follow the reported error  |
-| **Error&nbsp;6** | Step 4: native image creation fails                                                    | Convert the Vulkan status without adopting its failed output                                                            | No resource state or public handle is created                                |
-| **Error&nbsp;7** | Step 5: memory allocation fails                                                        | Destroy the unpublished image and propagate the allocation error                                                        | No range or public handle escapes; existing live allocations remain owned    |
-| **Error&nbsp;8** | Step 5: image binding fails                                                            | [Destroy the image, then release its range](#error-8---cleanup-before-publication); propagate the native error          | No `Texture` is published; the pool applies its empty-block policy           |
-| **Error&nbsp;9** | Step 6: default view creation fails                                                    | [Destroy the image, then release its range](#error-8---cleanup-before-publication); do not adopt the failed view output | No `Texture` is published; the pool applies its empty-block policy           |
+| **Error&nbsp;1** | Step 2: completed-upload collection fails                                              | Propagate its error before validating or creating the image                                                             | No new image; follow the error category rather than retrying unconditionally |
+| **Error&nbsp;2** | Step 3: zero extent, empty usage, invalid texture type, nonsquare/non-`Rgba16Float` cubemap, or incompatible mip policy | Return `InvalidArgument` | No native image is created; correct the description |
+| **Error&nbsp;3** | Step 3: unknown format or usage bit, or unsupported format/usage combination            | Return `Unsupported`                                                                                                    | No native image is created; choose a supported usage or format               |
+| **Error&nbsp;4** | Step 3: extent exceeds the device limit or the support query fails                     | Return `InvalidArgument` for an excessive extent, otherwise the classified Vulkan error                                 | No native image is created; adjust the request or follow the reported error  |
+| **Error&nbsp;5** | Step 4: native image creation fails                                                    | Convert the Vulkan status without adopting its failed output                                                            | No resource state or public handle is created                                |
+| **Error&nbsp;6** | Step 5: memory allocation fails                                                        | Destroy the unpublished image and propagate the allocation error                                                        | No range or public handle escapes; existing live allocations remain owned    |
+| **Error&nbsp;7** | Step 5: image binding fails                                                            | [Destroy the image, then release its range](#error-7---cleanup-before-publication); propagate the native error          | No `Texture` is published; the pool applies its empty-block policy           |
+| **Error&nbsp;8** | Step 6: default view creation fails                                                    | [Destroy the image, then release its range](#error-7---cleanup-before-publication); do not adopt the failed view output | No `Texture` is published; the pool applies its empty-block policy           |
 
-**Errors 2–9** return `Result` errors, but not every category permits recovery
-on the same `Engine`. **Error 1 is fatal.** Host allocation failure follows
+**Errors 1-8** return `Result` errors, but not every category permits recovery
+on the same `Engine`. Host allocation failure follows
 the [shared error policy](../design/contracts/resources.md#errors).
 
-### Error 8 - Cleanup before publication
+### Error 7 - Cleanup before publication
 
 **Entry state.** Step 4 created an image held by unpublished `TextureResource`.
 Depending on where creation failed, the pool may not have returned a range, or

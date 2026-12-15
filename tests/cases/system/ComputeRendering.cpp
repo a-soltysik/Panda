@@ -88,7 +88,7 @@ auto createComputeResources(const panda::Buffer& buffer, std::string name, std::
 void uploadInitialColor(const panda::Engine& engine, const panda::Buffer& buffer)
 {
     const auto initialColor = glm::vec4 {0.9F, 0.05F, 0.05F, 1.0F};
-    auto upload = panda::expect(engine.getSubmissionManager().createUploadBatch(), "Create initial upload");
+    auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(buffer, 0, std::as_bytes(std::span {&initialColor, std::size_t {1}})),
                   "Upload initial color");
     std::ignore = panda::expect(upload.submit(), "Submit initial upload");

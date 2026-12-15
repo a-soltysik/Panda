@@ -18,6 +18,7 @@ namespace panda
 /// @brief Window-system operations borrowed by a windowed Engine.
 /// Calls follow the implementation's thread requirements, outside callbacks.
 /// The object and its native window must outlive every Engine created from it.
+/// Exceptions thrown by operations called from Engine are converted to BackendFailure.
 class WindowSurface
 {
 public:

@@ -65,6 +65,11 @@ auto createNativeWindow(glm::uvec2 size, const char* name, std::source_location 
     {
         return std::unexpected {GlfwSession::takeError(source)};
     }
+    if (const auto created = GlfwSession::checkError(source); !created)
+    {
+        glfwDestroyWindow(window);
+        return std::unexpected {created.error()};
+    }
     return window;
 }
 
@@ -143,6 +148,30 @@ auto processFrame(const Window& window,
     }
     return runActiveFrame(window, callback, extent, clock);
 }
+
+auto runLoopIteration(const Window& window, const Window::FrameCallback& callback, WindowLoopClock& clock)
+    -> Result<bool>
+{
+    const auto closed = window.shouldClose();
+    if (!closed)
+    {
+        return std::unexpected {closed.error()};
+    }
+    if (*closed)
+    {
+        return true;
+    }
+    const auto extent = window.getFramebufferExtent();
+    if (!extent)
+    {
+        return std::unexpected {extent.error()};
+    }
+    if (auto processed = processFrame(window, callback, *extent, clock); !processed)
+    {
+        return std::unexpected {processed.error()};
+    }
+    return false;
+}
 }
 
 Window::Window(GLFWwindow* window, std::shared_ptr<GlfwSession> session) noexcept
@@ -158,7 +187,7 @@ Window::Window(Window&& other) noexcept
 {
     if (_window != nullptr)
     {
-        checkUsable();
+        expect(_session, "Cannot move a moved-from Window").expectThread();
     }
 }
 
@@ -166,8 +195,10 @@ Window::~Window() noexcept
 {
     if (_window != nullptr)
     {
-        checkUsable();
+        expect(_session, "Cannot destroy a moved-from Window").expectThread();
+        GlfwSession::clearError();
         glfwDestroyWindow(_window);
+        expect(GlfwSession::checkError(), "Cannot safely destroy GLFW window");
     }
 }
 
@@ -198,24 +229,31 @@ auto Window::isValid() const noexcept -> bool
     return _window != nullptr;
 }
 
-void Window::checkUsable() const
+auto Window::checkUsable() const -> Result<void>
 {
     expect(_window != nullptr, "Cannot use a moved-from Window");
-    expect(_session, "Cannot use a moved-from Window").checkThread();
+    return expect(_session, "Cannot use a moved-from Window").checkThread();
 }
 
-auto Window::shouldClose() const -> bool
+auto Window::shouldClose() const -> Result<bool>
 {
-    checkUsable();
+    if (auto usable = checkUsable(); !usable)
+    {
+        return std::unexpected {usable.error()};
+    }
     GlfwSession::clearError();
     const auto closed = glfwWindowShouldClose(_window) == GLFW_TRUE;
-    expect(GlfwSession::checkError(), "GLFW window ownership is invalid");
-    return closed;
+    return GlfwSession::checkError().transform([closed] {
+        return closed;
+    });
 }
 
 auto Window::processInput() const -> Result<void>
 {
-    checkUsable();
+    if (auto usable = checkUsable(); !usable)
+    {
+        return std::unexpected {usable.error()};
+    }
     GlfwSession::clearError();
     glfwPollEvents();
     return GlfwSession::checkError();
@@ -223,7 +261,10 @@ auto Window::processInput() const -> Result<void>
 
 auto Window::getSize() const -> Result<glm::uvec2>
 {
-    checkUsable();
+    if (auto usable = checkUsable(); !usable)
+    {
+        return std::unexpected {usable.error()};
+    }
     GlfwSession::clearError();
     auto width = 0;
     auto height = 0;
@@ -241,7 +282,10 @@ auto Window::getSize() const -> Result<glm::uvec2>
 
 auto Window::setSize(glm::uvec2 size) -> Result<void>
 {
-    checkUsable();
+    if (auto usable = checkUsable(); !usable)
+    {
+        return std::unexpected {usable.error()};
+    }
     if (!isValidWindowSize(size))
     {
         return std::unexpected {
@@ -254,7 +298,10 @@ auto Window::setSize(glm::uvec2 size) -> Result<void>
 
 auto Window::setMinimized(bool minimized) -> Result<void>
 {
-    checkUsable();
+    if (auto usable = checkUsable(); !usable)
+    {
+        return std::unexpected {usable.error()};
+    }
     GlfwSession::clearError();
     if (minimized)
     {
@@ -279,7 +326,10 @@ auto Window::isMinimized() const -> Result<bool>
 
 auto Window::getRequiredInstanceExtensions() const -> Result<std::vector<std::string>>
 {
-    checkUsable();
+    if (auto usable = checkUsable(); !usable)
+    {
+        return std::unexpected {usable.error()};
+    }
     GlfwSession::clearError();
     auto count = std::uint32_t {0};
     const auto* names = glfwGetRequiredInstanceExtensions(&count);
@@ -287,12 +337,19 @@ auto Window::getRequiredInstanceExtensions() const -> Result<std::vector<std::st
     {
         return std::unexpected {GlfwSession::takeError()};
     }
+    if (const auto checked = GlfwSession::checkError(); !checked)
+    {
+        return std::unexpected {checked.error()};
+    }
     return std::span {names, count} | std::ranges::to<std::vector<std::string>>();
 }
 
 auto Window::createSurface(vk::Instance instance) const -> Result<vk::SurfaceKHR>
 {
-    checkUsable();
+    if (auto usable = checkUsable(); !usable)
+    {
+        return std::unexpected {usable.error()};
+    }
     if (!instance)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Vulkan instance is null")};
@@ -300,6 +357,10 @@ auto Window::createSurface(vk::Instance instance) const -> Result<vk::SurfaceKHR
     GlfwSession::clearError();
     auto* surface = VkSurfaceKHR {};
     const auto result = static_cast<vk::Result>(glfwCreateWindowSurface(instance, _window, nullptr, &surface));
+    if (const auto checked = GlfwSession::checkError(); !checked)
+    {
+        return std::unexpected {checked.error()};
+    }
     if (result != vk::Result::eSuccess)
     {
         return std::unexpected {panda::makeVulkanError(result)};
@@ -309,7 +370,10 @@ auto Window::createSurface(vk::Instance instance) const -> Result<vk::SurfaceKHR
 
 auto Window::getFramebufferExtent() const -> Result<glm::uvec2>
 {
-    checkUsable();
+    if (auto usable = checkUsable(); !usable)
+    {
+        return std::unexpected {usable.error()};
+    }
     const auto extent = readFramebufferSize(_window);
     if (!extent)
     {
@@ -326,7 +390,11 @@ auto Window::getFramebufferExtent() const -> Result<glm::uvec2>
 auto Window::waitForInput() -> Result<void>
 {
     const auto session = GlfwSession::cache().lock();
-    expect(session, "Waiting for input requires a live Panda window").checkThread();
+    expect(session != nullptr, "Waiting for input requires a live Panda window");
+    if (auto checked = session->checkThread(); !checked)
+    {
+        return std::unexpected {checked.error()};
+    }
     GlfwSession::clearError();
     glfwWaitEvents();
     return GlfwSession::checkError();
@@ -334,7 +402,10 @@ auto Window::waitForInput() -> Result<void>
 
 auto Window::runLoop(const FrameCallback& callback) const -> Result<void>
 {
-    checkUsable();
+    if (auto usable = checkUsable(); !usable)
+    {
+        return std::unexpected {usable.error()};
+    }
     if (!callback)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Window run loop requires a frame callback")};
@@ -342,36 +413,42 @@ auto Window::runLoop(const FrameCallback& callback) const -> Result<void>
 
     auto clock = WindowLoopClock {};
     clock.stopwatch.start();
-    while (!shouldClose())
+    auto iteration = Result<bool> {false};
+    while (iteration && !*iteration)
     {
-        const auto extent = getFramebufferExtent();
-        if (!extent)
-        {
-            return std::unexpected {extent.error()};
-        }
-        if (const auto processed = processFrame(*this, callback, *extent, clock); !processed)
-        {
-            return processed;
-        }
+        iteration = runLoopIteration(*this, callback, clock);
+    }
+    if (!iteration)
+    {
+        return std::unexpected {iteration.error()};
     }
     return {};
 }
 
 auto Window::getId() const -> Id
 {
-    checkUsable();
+    expect(checkUsable(), "Window identity requires the owning main thread");
     return std::bit_cast<Id>(_window);
 }
 
 auto Window::initializeImGuiPlatform(ImGuiContext& context) const -> Result<void>
 {
-    checkUsable();
+    if (auto usable = checkUsable(); !usable)
+    {
+        return std::unexpected {usable.error()};
+    }
     if (_imguiPlatformInitialized)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "ImGui platform backend is already initialized")};
     }
     ImGui::SetCurrentContext(&context);
-    if (!ImGui_ImplGlfw_InitForVulkan(_window, true))
+    GlfwSession::clearError();
+    const auto initialized = ImGui_ImplGlfw_InitForVulkan(_window, true);
+    if (const auto checked = GlfwSession::checkError(); !checked)
+    {
+        return std::unexpected {checked.error()};
+    }
+    if (!initialized)
     {
         return std::unexpected {makeError(ErrorCode::BackendFailure, "Could not initialize the GLFW ImGui backend")};
     }
@@ -381,22 +458,30 @@ auto Window::initializeImGuiPlatform(ImGuiContext& context) const -> Result<void
 
 auto Window::beginImGuiPlatformFrame(ImGuiContext& context) const -> Result<void>
 {
-    checkUsable();
+    if (auto usable = checkUsable(); !usable)
+    {
+        return std::unexpected {usable.error()};
+    }
     if (!_imguiPlatformInitialized)
     {
         return std::unexpected {makeError(ErrorCode::Unsupported, "The GLFW ImGui backend is not initialized")};
     }
     ImGui::SetCurrentContext(&context);
+    GlfwSession::clearError();
     ImGui_ImplGlfw_NewFrame();
-    return {};
+    return GlfwSession::checkError();
 }
 
 void Window::shutdownImGuiPlatform(ImGuiContext& context) const noexcept
 {
+    expect(_window != nullptr && _session != nullptr, "Cannot use a moved-from Window");
+    _session->expectThread();
     if (_imguiPlatformInitialized)
     {
         ImGui::SetCurrentContext(&context);
+        GlfwSession::clearError();
         ImGui_ImplGlfw_Shutdown();
+        expect(GlfwSession::checkError(), "Cannot safely shut down GLFW ImGui platform backend");
         _imguiPlatformInitialized = false;
     }
 }

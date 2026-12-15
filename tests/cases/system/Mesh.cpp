@@ -83,9 +83,8 @@ protected:
     void uploadAndWait(panda::Mesh& mesh, std::span<const std::byte> indicesToUpload = {})
     {
         auto batch = activeEngine().getSubmissionManager().createUploadBatch();
-        ASSERT_TRUE(batch) << batch.error().message;
-        ASSERT_TRUE(batch->write(mesh, vertexBytes, indicesToUpload));
-        const auto submitted = batch->submit();
+        ASSERT_TRUE(batch.write(mesh, vertexBytes, indicesToUpload));
+        const auto submitted = batch.submit();
         ASSERT_TRUE(submitted) << submitted.error().message;
         mesh.reset();
         const auto waited = activeEngine().getSubmissionManager().wait(*submitted, std::chrono::seconds {10});
@@ -143,10 +142,9 @@ TEST_F(MeshSystem, UploadsIndexedGeometry)
     ASSERT_TRUE(mesh) << mesh.error().message;
     EXPECT_EQ(mesh->getIndexType(), panda::MeshIndexType::UInt16);
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch) << batch.error().message;
-    const auto written = batch->write(*mesh, geometry);
+    const auto written = batch.write(*mesh, geometry);
     ASSERT_TRUE(written) << written.error().message;
-    const auto submitted = batch->submit();
+    const auto submitted = batch.submit();
     ASSERT_TRUE(submitted) << submitted.error().message;
     const auto waited = activeEngine().getSubmissionManager().wait(*submitted, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
@@ -161,10 +159,9 @@ TEST_F(MeshSystem, UploadsApplicationOwnedNonIndexedGeometry)
     ASSERT_TRUE(mesh) << mesh.error().message;
     EXPECT_FALSE(mesh->getIndexType());
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch) << batch.error().message;
-    const auto written = batch->write(*mesh, geometry);
+    const auto written = batch.write(*mesh, geometry);
     ASSERT_TRUE(written) << written.error().message;
-    const auto submitted = batch->submit();
+    const auto submitted = batch.submit();
     ASSERT_TRUE(submitted) << submitted.error().message;
     const auto waited = activeEngine().getSubmissionManager().wait(*submitted, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
@@ -185,8 +182,7 @@ TEST_F(MeshSystem, RejectsGeometryWithMismatchedIndexType)
     auto mesh = activeEngine().getResourceManager().createMesh(description);
     ASSERT_TRUE(mesh) << mesh.error().message;
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch) << batch.error().message;
-    const auto written = batch->write(*mesh, geometry);
+    const auto written = batch.write(*mesh, geometry);
     ASSERT_FALSE(written);
     EXPECT_EQ(written.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -200,14 +196,13 @@ TEST_F(MeshSystem, RejectsGeometryWithOutOfRangeIndex)
     ASSERT_TRUE(mesh) << mesh.error().message;
     EXPECT_EQ(mesh->getIndexType(), panda::MeshIndexType::UInt32);
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch) << batch.error().message;
-    const auto written = batch->write(*mesh, geometry);
+    const auto written = batch.write(*mesh, geometry);
     ASSERT_FALSE(written);
     EXPECT_EQ(written.error().code, panda::ErrorCode::InvalidArgument);
     std::get<std::vector<std::uint32_t>>(geometry.indices)[2] = 2;
-    const auto retried = batch->write(*mesh, geometry);
+    const auto retried = batch.write(*mesh, geometry);
     ASSERT_TRUE(retried) << retried.error().message;
-    const auto submitted = batch->submit();
+    const auto submitted = batch.submit();
     ASSERT_TRUE(submitted) << submitted.error().message;
     const auto waited = activeEngine().getSubmissionManager().wait(*submitted, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
@@ -228,8 +223,7 @@ TEST_F(MeshSystem, RejectsThirtyTwoBitGeometryForSixteenBitMeshOfSameByteSize)
     auto mesh = activeEngine().getResourceManager().createMesh(description);
     ASSERT_TRUE(mesh) << mesh.error().message;
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch) << batch.error().message;
-    const auto written = batch->write(*mesh, geometry);
+    const auto written = batch.write(*mesh, geometry);
     ASSERT_FALSE(written);
     EXPECT_EQ(written.error().code, panda::ErrorCode::InvalidArgument);
 }

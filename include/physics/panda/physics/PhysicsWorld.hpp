@@ -179,6 +179,9 @@ public:
     /// @brief Releases the world and invalidates any remaining body handles.
     ~PhysicsWorld();
 
+    /// @brief Reports whether this object owns world state; safe after a move.
+    [[nodiscard]] auto isValid() const noexcept -> bool;
+
     /// @brief Adds a validated body or returns InvalidArgument or ResourceExhausted.
     [[nodiscard]] auto createBody(const BodyDesc& description) -> Result<Body>;
     /// @brief Removes a live body and invalidates its handle and current contacts.

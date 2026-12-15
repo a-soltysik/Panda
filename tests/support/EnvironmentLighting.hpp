@@ -215,15 +215,11 @@ inline auto writeEnvironmentFaces(UploadBatch& batch, const Texture& diffuse, co
         return std::unexpected {specular.error()};
     }
     auto batch = engine.getSubmissionManager().createUploadBatch();
-    if (!batch)
-    {
-        return std::unexpected {batch.error()};
-    }
-    if (const auto written = detail::writeEnvironmentFaces(*batch, *diffuse, *specular); !written)
+    if (const auto written = detail::writeEnvironmentFaces(batch, *diffuse, *specular); !written)
     {
         return std::unexpected {written.error()};
     }
-    if (const auto uploaded = detail::waitForFixtureUpload(engine, *batch); !uploaded)
+    if (const auto uploaded = detail::waitForFixtureUpload(engine, batch); !uploaded)
     {
         return std::unexpected {uploaded.error()};
     }
@@ -246,15 +242,11 @@ inline auto writeEnvironmentFaces(UploadBatch& batch, const Texture& diffuse, co
         return std::unexpected {specular.error()};
     }
     auto batch = engine.getSubmissionManager().createUploadBatch();
-    if (!batch)
-    {
-        return std::unexpected {batch.error()};
-    }
-    if (const auto written = detail::writeGeneratedSpecularEnvironmentFaces(*batch, *specular); !written)
+    if (const auto written = detail::writeGeneratedSpecularEnvironmentFaces(batch, *specular); !written)
     {
         return std::unexpected {written.error()};
     }
-    if (const auto uploaded = detail::waitForFixtureUpload(engine, *batch); !uploaded)
+    if (const auto uploaded = detail::waitForFixtureUpload(engine, batch); !uploaded)
     {
         return std::unexpected {uploaded.error()};
     }
@@ -274,15 +266,11 @@ inline auto writeEnvironmentFaces(UploadBatch& batch, const Texture& diffuse, co
         return std::unexpected {skybox.error()};
     }
     auto batch = engine.getSubmissionManager().createUploadBatch();
-    if (!batch)
-    {
-        return std::unexpected {batch.error()};
-    }
-    if (const auto written = detail::writeSkyboxFaces(*batch, *skybox); !written)
+    if (const auto written = detail::writeSkyboxFaces(batch, *skybox); !written)
     {
         return std::unexpected {written.error()};
     }
-    if (const auto uploaded = detail::waitForFixtureUpload(engine, *batch); !uploaded)
+    if (const auto uploaded = detail::waitForFixtureUpload(engine, batch); !uploaded)
     {
         return std::unexpected {uploaded.error()};
     }

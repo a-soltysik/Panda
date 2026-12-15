@@ -32,8 +32,8 @@ borrowed by a windowed Engine.
 
 ## Main flow
 
-1. `runLoop()` checks the close request. A close request exits successfully
-   without destroying the window.
+1. `runLoop()` reads the close request. A true flag exits successfully without
+   destroying the window; a GLFW operation error is returned to the caller.
 2. It reads the framebuffer extent. A zero width or height makes it wait for an
    event, reset its clock, and retry without calling the callback.
 3. It calls the callback with `FrameInfo` containing the current extent and
@@ -77,13 +77,14 @@ sequenceDiagram
 
 ## Manual loop
 
-A custom loop follows the same order: check `shouldClose()`, query
-`getFramebufferExtent()`, skip frame work and call `waitForInput()` for a zero
-extent, then poll with `processInput()` after an active frame. If rendering
-returns `Suspended`, wait instead of polling. The application owns the clock and
-must restart it after either wait so the next update does not include paused
-time. Keep this explicit version when teaching event-loop control; otherwise,
-`Window::runLoop()` keeps window bookkeeping out of a small rendering example.
+A custom loop follows the same order: check the `Result<bool>` from
+`shouldClose()`, query `getFramebufferExtent()`, skip frame work and call
+`waitForInput()` for a zero extent, then poll with `processInput()` after an
+active frame. If rendering returns `Suspended`, wait instead of polling. The
+application owns the clock and must restart it after either wait so the next
+update does not include paused time. Keep this explicit version when teaching
+event-loop control; otherwise, `Window::runLoop()` keeps window bookkeeping out
+of a small rendering example.
 
 ## Variants and errors
 
@@ -95,8 +96,9 @@ time. Keep this explicit version when teaching event-loop control; otherwise,
 | Callback returns another frame status | Polls events, then checks close state | Loop continues |
 | Callback returns an error | Stops immediately | Returns that error |
 | Extent query or event operation fails | Stops immediately | Returns the window error |
+| A Result-returning window operation runs on the wrong thread | Stops immediately | Returns `InvalidArgument` before calling GLFW |
 | Empty callback | Does not enter the loop | `InvalidArgument` |
-| Moved-from window, wrong thread or invalid GLFW lifetime | Fails the Window lifetime contract | Fatal programming error |
+| GLFW reports `GLFW_NOT_INITIALIZED` during a live session | Fails the session lifetime contract | Fatal programming error |
 
 `FrameResult::Status::Suspended` can occur when the framebuffer changes after
 the extent query but before image acquisition. The next callback reads the new

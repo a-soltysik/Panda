@@ -235,15 +235,11 @@ auto uploadGeometry(const RenderManagers& managers, Geometry& geometry) -> Resul
         return std::unexpected {mesh.error()};
     }
     auto batch = managers.submissions.createUploadBatch();
-    if (!batch)
-    {
-        return std::unexpected {batch.error()};
-    }
-    if (const auto written = batch->write(*mesh, geometry); !written)
+    if (const auto written = batch.write(*mesh, geometry); !written)
     {
         return std::unexpected {written.error()};
     }
-    if (const auto submitted = batch->submit(); !submitted)
+    if (const auto submitted = batch.submit(); !submitted)
     {
         return std::unexpected {submitted.error()};
     }

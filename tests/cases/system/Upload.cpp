@@ -92,14 +92,13 @@ TEST_F(UploadSystem, CopiesByteRangesAndPreservesSnapshotAfterCallerChangesData)
 {
     auto target = makeDestination();
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch);
     auto bytes = std::vector<std::byte>(257, std::byte {0x5a});
     const auto expected = bytes;
-    ASSERT_TRUE(batch->write(target, 3, bytes));
+    ASSERT_TRUE(batch.write(target, 3, bytes));
     bytes.assign(bytes.size(), std::byte {0});
-    const auto submitted = batch->submit();
+    const auto submitted = batch.submit();
     ASSERT_TRUE(submitted) << submitted.error().message;
-    EXPECT_FALSE(batch->isValid());
+    EXPECT_FALSE(batch.isValid());
     finish(*submitted);
     verifyBytes(target, 3, expected);
 }
@@ -108,20 +107,18 @@ TEST_F(UploadSystem, OverlappingWritesAndLaterBatchesFollowSubmissionOrder)
 {
     auto target = makeDestination();
     auto initial = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(initial);
     const auto zeros = std::array<std::byte, 16> {};
     const auto first = std::array {std::byte {1}, std::byte {2}, std::byte {3}, std::byte {4}};
     const auto second = std::array {std::byte {7}, std::byte {8}, std::byte {9}};
-    ASSERT_TRUE(initial->write(target, 0, zeros));
-    ASSERT_TRUE(initial->write(target, 3, first));
-    ASSERT_TRUE(initial->write(target, 5, second));
-    const auto initialPoint = initial->submit();
+    ASSERT_TRUE(initial.write(target, 0, zeros));
+    ASSERT_TRUE(initial.write(target, 3, first));
+    ASSERT_TRUE(initial.write(target, 5, second));
+    const auto initialPoint = initial.submit();
     ASSERT_TRUE(initialPoint);
     auto later = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(later);
     const auto final = std::array {std::byte {0x42}};
-    ASSERT_TRUE(later->write(target, 4, final));
-    const auto last = later->submit();
+    ASSERT_TRUE(later.write(target, 4, final));
+    const auto last = later.submit();
     ASSERT_TRUE(last);
     auto expected = zeros;
     const auto expectedBytes = std::span {expected};
@@ -137,11 +134,10 @@ TEST_F(UploadSystem, SubmittedOwnerSurvivesResetAndIsReleasedAfterCompletion)
     auto target = makeDestination(panda::BufferMemory::Device);
     const auto weak = std::weak_ptr {panda::detail::BufferResource::getResource(target)};
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch);
     const auto bytes = std::array {std::byte {1}, std::byte {2}, std::byte {3}};
-    ASSERT_TRUE(batch->write(target, 1, bytes));
+    ASSERT_TRUE(batch.write(target, 1, bytes));
     target.reset();
-    const auto point = batch->submit();
+    const auto point = batch.submit();
     ASSERT_TRUE(point);
     EXPECT_FALSE(weak.expired());
     finish(*point);
@@ -153,10 +149,9 @@ TEST_F(UploadSystem, DestructionDrainsPendingUploadsAfterApplicationOwnersAreGon
     auto target = makeDestination(panda::BufferMemory::Device);
     const auto weak = std::weak_ptr {panda::detail::BufferResource::getResource(target)};
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch);
     const auto bytes = std::array {std::byte {1}, std::byte {2}};
-    ASSERT_TRUE(batch->write(target, 0, bytes));
-    ASSERT_TRUE(batch->submit());
+    ASSERT_TRUE(batch.write(target, 0, bytes));
+    ASSERT_TRUE(batch.submit());
     target.reset();
     EXPECT_FALSE(weak.expired());
     context.reset();
@@ -167,11 +162,10 @@ TEST_F(UploadSystem, BatchAndPointRemainUsableAfterMovingEngine)
 {
     auto target = makeDestination();
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch);
     auto moved = std::move(*context);
     const auto bytes = std::array {std::byte {4}, std::byte {5}, std::byte {6}};
-    ASSERT_TRUE(batch->write(target, 3, bytes));
-    const auto point = batch->submit();
+    ASSERT_TRUE(batch.write(target, 3, bytes));
+    const auto point = batch.submit();
     ASSERT_TRUE(point);
     const auto waited = moved.getSubmissionManager().wait(*point, std::chrono::seconds {10});
     ASSERT_TRUE(waited);

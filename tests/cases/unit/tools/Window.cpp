@@ -185,8 +185,9 @@ TEST_F(WindowTest, CreationFailureReleasesSessionAndAllowsRetry)
     expectInitialization();
     expectCreation(nullptr);
     expectSessionRelease();
-    // The first status read checks hints; the second reads the creation failure.
+    // Status reads check initialization, hints, then the failed creation.
     EXPECT_CALL(glfw, glfwGetError(NotNull()))
+        .WillOnce(Return(GLFW_NO_ERROR))
         .WillOnce(Return(GLFW_NO_ERROR))
         .WillOnce(DoAll(SetArgPointee<0>("Creation failed"), Return(GLFW_PLATFORM_ERROR)))
         .RetiresOnSaturation();
@@ -212,6 +213,7 @@ TEST_F(WindowTest, HintConfigurationFailureReleasesSession)
     EXPECT_CALL(glfw, glfwDefaultWindowHints());
     EXPECT_CALL(glfw, glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API));
     expectError(GLFW_PLATFORM_ERROR, "Window hint failed");
+    EXPECT_CALL(glfw, glfwGetError(NotNull())).WillOnce(Return(GLFW_NO_ERROR)).RetiresOnSaturation();
 
     const auto failure = Window::create(size, "test");
 
@@ -249,7 +251,9 @@ TEST_F(WindowTest, MultipleWindowsShareSessionAndMoveWithoutDoubleDestruction)
             .RetiresOnSaturation();
         EXPECT_FALSE(Window::create(size, "failed third").has_value());
     }
-    EXPECT_EQ(moved.shouldClose(), false);
+    const auto closeRequested = moved.shouldClose();
+    ASSERT_TRUE(closeRequested);
+    EXPECT_FALSE(*closeRequested);
 }
 
 TEST_F(WindowTest, QueriesCurrentDimensionsMinimizationAndCloseFlag)
@@ -277,7 +281,9 @@ TEST_F(WindowTest, QueriesCurrentDimensionsMinimizationAndCloseFlag)
     EXPECT_EQ(window->isMinimized(), false);
     EXPECT_EQ(window->isMinimized(), true);
     EXPECT_EQ(window->isMinimized(), true);
-    EXPECT_EQ(window->shouldClose(), true);
+    const auto closeRequested = window->shouldClose();
+    ASSERT_TRUE(closeRequested);
+    EXPECT_TRUE(*closeRequested);
 }
 
 TEST_F(WindowTest, ResizeAndMinimizeReportBackendFailures)
@@ -446,7 +452,10 @@ TEST_F(WindowTest, FramebufferSizePreservesIconifiedQueryFailure)
     EXPECT_CALL(glfw, glfwGetError(NotNull()))
         .WillOnce(DoAll(SetArgPointee<0>(nullptr), Return(GLFW_NO_ERROR)))
         .WillOnce(DoAll(SetArgPointee<0>(nullptr), Return(GLFW_NO_ERROR)))
-        .WillOnce(DoAll(SetArgPointee<0>("Iconified query failed"), Return(GLFW_PLATFORM_ERROR)));
+        .WillOnce(DoAll(SetArgPointee<0>(nullptr), Return(GLFW_NO_ERROR)))
+        .WillOnce(DoAll(SetArgPointee<0>(nullptr), Return(GLFW_NO_ERROR)))
+        .WillOnce(DoAll(SetArgPointee<0>("Iconified query failed"), Return(GLFW_PLATFORM_ERROR)))
+        .RetiresOnSaturation();
     const auto window = Window::create(size, "test");
     ASSERT_TRUE(window.has_value());
 
@@ -629,7 +638,8 @@ TEST_F(WindowTest, RunLoopPropagatesEventPollingErrors)
         .WillOnce(DoAll(SetArgPointee<0>(nullptr), Return(GLFW_NO_ERROR)))
         .WillOnce(DoAll(SetArgPointee<0>(nullptr), Return(GLFW_NO_ERROR)))
         .WillOnce(DoAll(SetArgPointee<0>(nullptr), Return(GLFW_NO_ERROR)))
-        .WillOnce(DoAll(SetArgPointee<0>("Event polling failed"), Return(GLFW_PLATFORM_ERROR)));
+        .WillOnce(DoAll(SetArgPointee<0>("Event polling failed"), Return(GLFW_PLATFORM_ERROR)))
+        .RetiresOnSaturation();
 
     const auto result = window->runLoop([](Window::FrameInfo) -> panda::Result<panda::FrameResult> {
         return panda::FrameResult {.status = panda::FrameResult::Status::Rendered, .completion = {}};
@@ -672,7 +682,7 @@ TEST_F(WindowDeathTest, RejectsUseFromAnotherThread)
                 std::ignore = window->getId();
             }};
         },
-        "GlfwSession.cpp:.*Window operation requires the owning main thread");
+        "Window.cpp:.*Window operation requires the owning main thread");
 }
 
 TEST_F(WindowDeathTest, RejectsWaitingWithoutLiveWindow)

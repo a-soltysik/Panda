@@ -136,18 +136,17 @@ their retention is outside this creation flow and follows the
 
 |                  | Point and condition                          | Response                                                                                                                | Resulting state and next action                                                                                                         |
 |------------------|----------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
-| **Error&nbsp;1** | Step 1: manager requested from a moved-from `Engine` | Checked fatal diagnostic                                                                                         | No recoverable return; use a live `Engine`                                                                                             |
-| **Error&nbsp;2** | Step 2: upload collection fails              | Propagate its error before attempting resource creation                                                                 | No new buffer; follow the error's recovery category, not unconditional retry                                                            |
-| **Error&nbsp;3** | Step 3: invalid size, usage or memory intent | Return `InvalidArgument` or `Unsupported`                                                                               | No new native buffer; correct size, usage or intent                                                                                     |
-| **Error&nbsp;4** | Step 4: native creation fails                | Convert native status to Panda `Error`; do not adopt failed output                                                      | No published resource; inspect error category and native diagnostics                                                                    |
-| **Error&nbsp;5** | Step 5: allocation fails                     | Destroy the unpublished native buffer and propagate allocation error                                                    | No new handle or retained range for this request; existing resources remain owned; retry only if the cause is resolved                  |
-| **Error&nbsp;6** | Step 6: binding fails                        | [Destroy the buffer, then release its allocation](#error-6---cleanup-after-binding-failure); propagate the native error | No published handle; memory-pool cache/accounting need not return to their exact starting values; further use depends on error category |
+| **Error&nbsp;1** | Step 2: upload collection fails              | Propagate its error before attempting resource creation                                                                 | No new buffer; follow the error's recovery category, not unconditional retry                                                            |
+| **Error&nbsp;2** | Step 3: invalid size, usage or memory intent | Return `InvalidArgument` or `Unsupported`                                                                               | No new native buffer; correct size, usage or intent                                                                                     |
+| **Error&nbsp;3** | Step 4: native creation fails                | Convert native status to Panda `Error`; do not adopt failed output                                                      | No published resource; inspect error category and native diagnostics                                                                    |
+| **Error&nbsp;4** | Step 5: allocation fails                     | Destroy the unpublished native buffer and propagate allocation error                                                    | No new handle or retained range for this request; existing resources remain owned; retry only if the cause is resolved                  |
+| **Error&nbsp;5** | Step 6: binding fails                        | [Destroy the buffer, then release its allocation](#error-5---cleanup-after-binding-failure); propagate the native error | No published handle; memory-pool cache/accounting need not return to their exact starting values; further use depends on error category |
 
-**Errors 2–6** return errors through `Result`; that does not mean every category permits
-recovery on the same `Engine`. **Error 1 is fatal.** Catastrophic host allocation failure
+**Errors 1-5** return errors through `Result`; that does not mean every category permits
+recovery on the same `Engine`. Catastrophic host allocation failure
 follows the [shared error policy](../design/contracts/resources.md#errors).
 
-### Error 6 - Cleanup after binding failure
+### Error 5 - Cleanup after binding failure
 
 **Entry state.** Steps 1–5 completed. The unpublished `BufferResource` owns a native buffer and a
 `MemoryAllocation`. The bind call at Step 6 failed. No work was submitted by this operation
@@ -161,7 +160,7 @@ sequenceDiagram
     participant M as MemoryAllocation
     participant P as MemoryPool
     participant V as Vulkan device
-    V -->> R: Error 6 - bindBufferMemory2 failed
+    V -->> R: Error 5 - bindBufferMemory2 failed
     Note over R: bind() returns an error, create() releases unpublished state
     R ->> V: Destroy native buffer
     R ->> M: Release allocation owner

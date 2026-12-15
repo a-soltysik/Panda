@@ -304,12 +304,14 @@ default). It is separate from the platform-neutral Tools target. Tests do not en
 it implicitly; full test presets select it explicitly. Its API is in
 [`panda/tools/gui/Window.hpp`](../../include/tools/panda/tools/gui/Window.hpp).
 `Window::create` returns a move-only owner through `std::expected`; recoverable
-errors own the operation, description and native GLFW status. Size/minimization
-queries and event processing also return expected results. Ordinary absence is
-not used to hide failures.
+errors own the operation, description and native GLFW status. Size/minimization,
+close-state queries and event processing also return expected results. Ordinary
+absence is not used to hide failures.
 
 Creation, use, movement and destruction require the main thread and must not occur
-inside callbacks. A moved-from object permits only destruction and `isValid()`.
+inside callbacks. Result-returning operations report `InvalidArgument` for wrong-thread
+use before calling GLFW. Moving or destroying a `Window` on the wrong thread is fatal.
+A moved-from object permits only destruction and `isValid()`.
 Panda exclusively owns GLFW initialization/termination and its error callback
 while windows are alive; the callback that preceded the session is restored at
 the end. Multiple windows share that session, so releasing one never destroys
@@ -319,7 +321,8 @@ this lifetime. Window creation resets window hints and requests no OpenGL contex
 Window sizes are current content dimensions in screen coordinates; minimization
 uses framebuffer extent and iconification. A platform error remains distinct from
 a zero-sized framebuffer. Negative dimensions from GLFW are returned as operation
-errors rather than fatal diagnostics. `waitForInput` requires a live window and can block
+errors rather than fatal diagnostics. `GLFW_NOT_INITIALIZED` during a live Panda
+session is fatal. `waitForInput` requires a live window and can block
 indefinitely. Native window identities are borrowed and may be reused after
 destruction. This wrapper does not create Vulkan surfaces or implement rendering.
 

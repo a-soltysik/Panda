@@ -58,15 +58,11 @@ auto createUploadedMesh(const panda::Engine& context, const panda::Geometry& geo
         return std::unexpected {mesh.error()};
     }
     auto batch = context.getSubmissionManager().createUploadBatch();
-    if (!batch)
-    {
-        return std::unexpected {batch.error()};
-    }
-    if (const auto written = batch->write(*mesh, geometry); !written)
+    if (const auto written = batch.write(*mesh, geometry); !written)
     {
         return std::unexpected {written.error()};
     }
-    const auto completion = batch->submit();
+    const auto completion = batch.submit();
     if (!completion)
     {
         return std::unexpected {completion.error()};
@@ -152,15 +148,11 @@ auto createTexturedQuad(const panda::Engine& context, glm::vec2 uvMin = {0.0F, 0
         return std::unexpected {mesh.error()};
     }
     auto batch = context.getSubmissionManager().createUploadBatch();
-    if (!batch)
-    {
-        return std::unexpected {batch.error()};
-    }
-    if (const auto written = batch->write(*mesh, geometry); !written)
+    if (const auto written = batch.write(*mesh, geometry); !written)
     {
         return std::unexpected {written.error()};
     }
-    const auto completion = batch->submit();
+    const auto completion = batch.submit();
     if (!completion)
     {
         return std::unexpected {completion.error()};
@@ -480,15 +472,11 @@ auto createApplicationTexture(const panda::Engine& engine, std::array<std::uint8
         return std::unexpected {texture.error()};
     }
     auto upload = engine.getSubmissionManager().createUploadBatch();
-    if (!upload)
-    {
-        return std::unexpected {upload.error()};
-    }
-    if (const auto written = upload->write(*texture, std::as_bytes(std::span {pixel})); !written)
+    if (const auto written = upload.write(*texture, std::as_bytes(std::span {pixel})); !written)
     {
         return std::unexpected {written.error()};
     }
-    if (const auto submitted = upload->submit(); !submitted)
+    if (const auto submitted = upload.submit(); !submitted)
     {
         return std::unexpected {submitted.error()};
     }
@@ -528,7 +516,7 @@ auto storageValue(const panda::Engine& engine, float value) -> panda::Buffer
         engine.getResourceManager().createBuffer(
             {.size = sizeof(payload), .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
         "Create test storage buffer");
-    auto upload = panda::expect(engine.getSubmissionManager().createUploadBatch(), "Create storage upload");
+    auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(buffer, 0, std::as_bytes(std::span {payload})), "Upload test storage value");
     std::ignore = panda::expect(upload.submit(), "Submit storage upload");
     return buffer;
@@ -586,15 +574,11 @@ auto proceduralColorResources(const panda::Engine& engine) -> panda::Result<pand
         return std::unexpected {buffer.error()};
     }
     auto upload = engine.getSubmissionManager().createUploadBatch();
-    if (!upload)
-    {
-        return std::unexpected {upload.error()};
-    }
-    if (const auto written = upload->write(*buffer, 0, std::as_bytes(std::span {colors})); !written)
+    if (const auto written = upload.write(*buffer, 0, std::as_bytes(std::span {colors})); !written)
     {
         return std::unexpected {written.error()};
     }
-    if (const auto submitted = upload->submit(); !submitted)
+    if (const auto submitted = upload.submit(); !submitted)
     {
         return std::unexpected {submitted.error()};
     }
@@ -1210,9 +1194,8 @@ TEST_F(OffscreenRenderBackendSystem, AppliesRepeatMirroredRepeatAndClampToOutOfR
         }
         ASSERT_TRUE(texture) << texture.error().message;
         auto upload = activeEngine().getSubmissionManager().createUploadBatch();
-        ASSERT_TRUE(upload) << upload.error().message;
-        ASSERT_TRUE(upload->write(*texture, stripes));
-        const auto uploaded = upload->submit();
+        ASSERT_TRUE(upload.write(*texture, stripes));
+        const auto uploaded = upload.submit();
         ASSERT_TRUE(uploaded) << uploaded.error().message;
         const auto view = makeTexturedView(*mesh, *texture);
         ASSERT_TRUE(view) << view.error().message;
@@ -1293,9 +1276,8 @@ TEST_F(OffscreenRenderBackendSystem, SelectsSuppliedMipsAndSamplesGeneratedSrgbM
                                                  std::byte {0},
                                                  std::byte {255}};
     auto generatedUpload = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(generatedUpload) << generatedUpload.error().message;
-    ASSERT_TRUE(generatedUpload->write(*generated, checker));
-    const auto generatedUploadCompletion = generatedUpload->submit();
+    ASSERT_TRUE(generatedUpload.write(*generated, checker));
+    const auto generatedUploadCompletion = generatedUpload.submit();
     ASSERT_TRUE(generatedUploadCompletion) << generatedUploadCompletion.error().message;
     auto generatedView = makeTexturedView(*mesh, *generated);
     ASSERT_TRUE(generatedView) << generatedView.error().message;
@@ -1329,21 +1311,20 @@ TEST_F(OffscreenRenderBackendSystem, SelectsSuppliedMipsAndSamplesGeneratedSrgbM
     const auto green = solidTextureBytes({2, 2}, {0, 255, 0, 255});
     const auto blue = solidTextureBytes({1, 1}, {0, 0, 255, 255});
     auto suppliedUpload = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(suppliedUpload) << suppliedUpload.error().message;
-    ASSERT_TRUE(suppliedUpload->write(*supplied, red));
-    ASSERT_TRUE(suppliedUpload->write(*supplied,
-                                      green,
-                                      {
-                                          .extent = {2, 2},
-                                          .mipLevel = 1
+    ASSERT_TRUE(suppliedUpload.write(*supplied, red));
+    ASSERT_TRUE(suppliedUpload.write(*supplied,
+                                     green,
+                                     {
+                                         .extent = {2, 2},
+                                         .mipLevel = 1
     }));
-    ASSERT_TRUE(suppliedUpload->write(*supplied,
-                                      blue,
-                                      {
-                                          .extent = {1, 1},
-                                          .mipLevel = 2
+    ASSERT_TRUE(suppliedUpload.write(*supplied,
+                                     blue,
+                                     {
+                                         .extent = {1, 1},
+                                         .mipLevel = 2
     }));
-    const auto suppliedUploadCompletion = suppliedUpload->submit();
+    const auto suppliedUploadCompletion = suppliedUpload.submit();
     ASSERT_TRUE(suppliedUploadCompletion) << suppliedUploadCompletion.error().message;
     auto suppliedView = makeTexturedView(*mesh, *supplied);
     ASSERT_TRUE(suppliedView) << suppliedView.error().message;
@@ -1401,9 +1382,8 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     const auto sphere = activeEngine().getResourceManager().createMeshFromGeometry(*geometry);
     ASSERT_TRUE(sphere) << sphere.error().message;
     auto upload = activeEngine().getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(upload) << upload.error().message;
-    ASSERT_TRUE(upload->write(*sphere, *geometry));
-    const auto uploaded = upload->submit();
+    ASSERT_TRUE(upload.write(*sphere, *geometry));
+    const auto uploaded = upload.submit();
     ASSERT_TRUE(uploaded) << uploaded.error().message;
     const auto uploadStatus = activeEngine().getSubmissionManager().wait(*uploaded, std::chrono::seconds {10});
     ASSERT_TRUE(uploadStatus) << uploadStatus.error().message;
@@ -1652,9 +1632,8 @@ TEST_F(OffscreenRenderBackendSystem, ScalesEnvironmentLightingAndOccludesNearbyS
     ASSERT_TRUE(occlusionTexture) << occlusionTexture.error().message;
     constexpr auto occlusionPixel = std::array<std::uint8_t, 4> {128U, 255U, 255U, 255U};
     auto textureUpload = engine.getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(textureUpload) << textureUpload.error().message;
-    ASSERT_TRUE(textureUpload->write(*occlusionTexture, std::as_bytes(std::span {occlusionPixel})));
-    const auto textureCompletion = textureUpload->submit();
+    ASSERT_TRUE(textureUpload.write(*occlusionTexture, std::as_bytes(std::span {occlusionPixel})));
+    const auto textureCompletion = textureUpload.submit();
     ASSERT_TRUE(textureCompletion) << textureCompletion.error().message;
     const auto textureStatus = engine.getSubmissionManager().wait(*textureCompletion, std::chrono::seconds {10});
     ASSERT_TRUE(textureStatus) << textureStatus.error().message;

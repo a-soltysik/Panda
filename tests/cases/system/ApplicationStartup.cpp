@@ -14,5 +14,7 @@ TEST(ApplicationStartupSystem, NativeStartupEventsAndTeardown)
     ASSERT_TRUE(window.has_value());
     EXPECT_TRUE(window->isValid());
     ASSERT_TRUE(window->processInput().has_value());
-    EXPECT_EQ(window->shouldClose(), false);
+    const auto closeRequested = window->shouldClose();
+    ASSERT_TRUE(closeRequested);
+    EXPECT_FALSE(*closeRequested);
 }

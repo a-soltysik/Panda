@@ -6,7 +6,9 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <expected>
+#include <format>
 #include <glm/ext/vector_uint2.hpp>
 #include <limits>
 #include <memory>
@@ -22,6 +24,7 @@
 #include <panda/vulkan/Error.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <vulkan/vulkan.hpp>
@@ -115,6 +118,25 @@ void transitionToPresent(vk::CommandBuffer command, const SwapchainImage& image)
     recordImageBarrier(command, barrier);
 }
 
+template <typename Method, typename... Args>
+auto callWindowSurface(std::string_view operation, const WindowSurface& window, Method method, Args&&... args)
+    -> decltype((window.*method)(std::forward<Args>(args)...))
+{
+    try
+    {
+        return (window.*method)(std::forward<Args>(args)...);
+    }
+    catch (const std::exception& exception)
+    {
+        return std::unexpected {makeError(ErrorCode::BackendFailure,
+                                          std::format("WindowSurface {} threw: {}", operation, exception.what()))};
+    }
+    catch (...)
+    {
+        return std::unexpected {makeError(ErrorCode::BackendFailure, std::format("WindowSurface {} threw", operation))};
+    }
+}
+
 }
 
 WindowPresentation::WindowPresentation(const WindowPresentationCreateInfo& info)
@@ -172,11 +194,13 @@ auto WindowPresentation::beginWindowImGuiFrame() -> Result<void>
 {
     auto* const context = _guiOverlay->getContext();
     ImGui::SetCurrentContext(context);
-    if (const auto platform = _window.beginImGuiPlatformFrame(*context); !platform)
+    if (const auto platform =
+            callWindowSurface("ImGui frame update", _window, &WindowSurface::beginImGuiPlatformFrame, *context);
+        !platform)
     {
         return std::unexpected {platform.error()};
     }
-    const auto extent = _window.getFramebufferExtent();
+    const auto extent = callWindowSurface("framebuffer extent query", _window, &WindowSurface::getFramebufferExtent);
     if (!extent)
     {
         return std::unexpected {extent.error()};
@@ -281,7 +305,7 @@ auto WindowPresentation::prepareWindowFrame() -> std::expected<bool, Error>
     {
         return std::unexpected {makeError(ErrorCode::BackendFailure, "Windowed Engine is faulted")};
     }
-    const auto requested = _window.getFramebufferExtent();
+    const auto requested = callWindowSurface("framebuffer extent query", _window, &WindowSurface::getFramebufferExtent);
     if (!requested)
     {
         return std::unexpected {requested.error()};
@@ -896,7 +920,11 @@ auto WindowPresentation::initializeImGui() -> std::expected<void, Error>
         }
     }
     ImGui::SetCurrentContext(_guiOverlay->getContext());
-    if (const auto platform = _window.initializeImGuiPlatform(*_guiOverlay->getContext()); !platform)
+    if (const auto platform = callWindowSurface("ImGui platform initialization",
+                                                _window,
+                                                &WindowSurface::initializeImGuiPlatform,
+                                                *_guiOverlay->getContext());
+        !platform)
     {
         return std::unexpected {platform.error()};
     }
@@ -941,7 +969,7 @@ auto WindowPresentation::initializeAcquireSemaphores() -> std::expected<void, Er
 
 auto WindowPresentation::initializeWindowPresentation() -> std::expected<void, Error>
 {
-    const auto extent = _window.getFramebufferExtent();
+    const auto extent = callWindowSurface("framebuffer extent query", _window, &WindowSurface::getFramebufferExtent);
     if (!extent)
     {
         return std::unexpected {extent.error()};

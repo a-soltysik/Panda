@@ -98,19 +98,15 @@ auto waitForUpload(const panda::Engine& engine, panda::CompletionPoint completio
     return {};
 }
 
-auto uploadBuffer(const panda::Engine& engine, panda::Buffer& buffer, std::span<const std::byte> bytes)
+auto uploadBuffer(const panda::Engine& engine, const panda::Buffer& buffer, std::span<const std::byte> bytes)
     -> std::expected<void, Failure>
 {
     auto upload = engine.getSubmissionManager().createUploadBatch();
-    if (!upload)
-    {
-        return std::unexpected {particleFailureFromPanda(upload.error())};
-    }
-    if (const auto written = upload->write(buffer, 0, bytes); !written)
+    if (const auto written = upload.write(buffer, 0, bytes); !written)
     {
         return std::unexpected {particleFailureFromPanda(written.error())};
     }
-    const auto completion = upload->submit();
+    const auto completion = upload.submit();
     if (!completion)
     {
         return std::unexpected {particleFailureFromPanda(completion.error())};

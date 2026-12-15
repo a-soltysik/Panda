@@ -51,6 +51,12 @@ using testing::StrEq;
 class PresentationTest : public panda::test::PresentationTestSupport
 {
 protected:
+    struct SwapchainReplacement
+    {
+        std::uintptr_t oldHandle;
+        std::uintptr_t newHandle;
+    };
+
     void SetUp() override
     {
         EXPECT_CALL(submissions, construct(_, 0)).Times(testing::AnyNumber());
@@ -124,16 +130,15 @@ protected:
     }
 
     void expectModeReplacement(Sequence& flow,
-                               std::uintptr_t oldHandle,
-                               std::uintptr_t newHandle,
+                               SwapchainReplacement replacement,
                                panda::EngineOptions::PresentationMode mode)
     {
         EXPECT_CALL(swapchains, createSwapchainGeneration(_))
             .InSequence(flow)
             .WillOnce([=](const panda::core::vulkan::SwapchainGenerationRequest& request) {
-                EXPECT_EQ(request.oldSwapchain, vk::SwapchainKHR {fakeHandle<VkSwapchainKHR>(oldHandle)});
+                EXPECT_EQ(request.oldSwapchain, vk::SwapchainKHR {fakeHandle<VkSwapchainKHR>(replacement.oldHandle)});
                 EXPECT_EQ(request.presentationMode, mode);
-                return panda::test::makeGeneration(request.device, newHandle);
+                return panda::test::makeGeneration(request.device, replacement.newHandle);
             });
     }
 
@@ -823,9 +828,9 @@ TEST_F(PresentationTest, AppliesSupportedPresentationChangesAtFrameBoundaries)
     EXPECT_THAT(*supported, testing::ElementsAre(Mode::Fifo, Mode::Mailbox));
 
     auto flow = Sequence {};
-    expectModeReplacement(flow, 700, 800, Mode::Mailbox);
+    expectModeReplacement(flow, {.oldHandle = 700, .newHandle = 800}, Mode::Mailbox);
     expectAcquiredImage(flow, vk::Result::eTimeout);
-    expectModeReplacement(flow, 800, 900, Mode::Fifo);
+    expectModeReplacement(flow, {.oldHandle = 800, .newHandle = 900}, Mode::Fifo);
     expectAcquiredImage(flow, vk::Result::eTimeout);
 
     expectSupportedModes(true);

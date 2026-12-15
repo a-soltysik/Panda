@@ -18,6 +18,7 @@
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
 #include <panda/base/Error.hpp>
+#include <panda/diagnostics/Assert.hpp>
 #include <panda/geometry/Cube.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/geometry/Plane.hpp>
@@ -216,19 +217,15 @@ auto waitForUploadCompletion(const panda::Engine& context, const panda::Completi
     return {};
 }
 
-auto uploadGeometry(const panda::Engine& context, panda::Mesh& mesh, const panda::Geometry& geometry)
+auto uploadGeometry(const panda::Engine& context, const panda::Mesh& mesh, const panda::Geometry& geometry)
     -> std::expected<void, Failure>
 {
     auto uploadBatch = context.getSubmissionManager().createUploadBatch();
-    if (!uploadBatch)
-    {
-        return std::unexpected {failFromPanda(uploadBatch.error())};
-    }
-    if (const auto written = uploadBatch->write(mesh, geometry); !written)
+    if (const auto written = uploadBatch.write(mesh, geometry); !written)
     {
         return std::unexpected {failFromPanda(written.error())};
     }
-    const auto completion = uploadBatch->submit();
+    const auto completion = uploadBatch.submit();
     if (!completion)
     {
         return std::unexpected {failFromPanda(completion.error())};
@@ -326,15 +323,11 @@ auto uploadTexture(const panda::Engine& engine, const panda::Texture& texture, s
     -> std::expected<void, Failure>
 {
     auto upload = engine.getSubmissionManager().createUploadBatch();
-    if (!upload)
-    {
-        return std::unexpected {failFromPanda(upload.error())};
-    }
-    if (const auto written = upload->write(texture, pixels); !written)
+    if (const auto written = upload.write(texture, pixels); !written)
     {
         return std::unexpected {failFromPanda(written.error())};
     }
-    const auto completion = upload->submit();
+    const auto completion = upload.submit();
     if (!completion)
     {
         return std::unexpected {failFromPanda(completion.error())};
@@ -439,7 +432,7 @@ auto VulkanSmokeRunBackend::initialize(const Options& options) -> std::expected<
 
 auto VulkanSmokeRunBackend::shouldClose() const -> bool
 {
-    return checkedWindow().shouldClose();
+    return panda::expect(checkedWindow().shouldClose(), "Read window close flag");
 }
 
 auto VulkanSmokeRunBackend::getFramebufferExtent() const -> std::expected<glm::uvec2, Failure>

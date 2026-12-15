@@ -1250,7 +1250,7 @@ TEST_F(ContextResourcesIntegration, CreatesAndValidatesSixteenBitStandardGeometr
     EXPECT_EQ(mesh->getVertexStride(), panda::standardMeshVertexStrideBytes);
     EXPECT_EQ(mesh->getIndexType(), panda::MeshIndexType::UInt16);
 
-    auto batch = panda::UploadBatch {};
+    auto batch = context->getSubmissionManager().createUploadBatch();
     EXPECT_FALSE(batch.write(panda::Mesh {}, geometry).has_value());
     auto mismatched = geometry;
     mismatched.indices = std::vector<std::uint32_t> {0, 1, 2};
@@ -1261,7 +1261,7 @@ TEST_F(ContextResourcesIntegration, CreatesAndValidatesSixteenBitStandardGeometr
     auto nonIndexed = geometry;
     nonIndexed.indices = std::vector<std::uint16_t> {};
     EXPECT_FALSE(batch.write(*mesh, nonIndexed).has_value());
-    EXPECT_FALSE(batch.write(*mesh, geometry).has_value());
+    EXPECT_TRUE(batch.isValid());
 }
 
 TEST_F(ContextResourcesIntegration, CreatesThirtyTwoBitStandardGeometryMesh)
@@ -1301,7 +1301,7 @@ TEST_F(ContextResourcesIntegration, CreatesNonIndexedStandardGeometryMesh)
 
     auto indexed = geometry;
     indexed.indices = std::vector<std::uint16_t> {0};
-    auto batch = panda::UploadBatch {};
+    auto batch = context->getSubmissionManager().createUploadBatch();
     const auto write = batch.write(*mesh, indexed);
     ASSERT_FALSE(write);
     EXPECT_EQ(write.error().code, panda::ErrorCode::InvalidArgument);
@@ -1314,13 +1314,12 @@ TEST_F(ContextResourcesIntegration, ActiveBatchRejectsAnEmptyMeshAndRemainsUsabl
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
     auto batch = context->getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch);
     const auto mesh = panda::Mesh {};
-    const auto written = batch->write(mesh, {}, {});
+    const auto written = batch.write(mesh, {}, {});
 
     ASSERT_FALSE(written);
     EXPECT_EQ(written.error().code, panda::ErrorCode::InvalidArgument);
-    EXPECT_TRUE(batch->isValid());
+    EXPECT_TRUE(batch.isValid());
 }
 
 TEST_F(ContextResourcesIntegration, SharedTexturesBindAndReleaseTheOptimalImage)
@@ -1832,20 +1831,20 @@ TEST_F(ContextResourcesIntegration, BatchMovesAcrossEngineAndEmptySubmitRemainsR
     auto context = panda::Engine::create();
     ASSERT_TRUE(context);
     auto batch = context->getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch);
     auto movedEngine = std::move(*context);
-    auto movedBatch = std::move(*batch);
+    auto movedBatch = std::move(batch);
     EXPECT_TRUE(movedBatch.isValid());
-    EXPECT_FALSE(batch->isValid());
+    // isValid() is the sole supported query after moving an UploadBatch.
+    // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move,hicpp-invalid-access-moved)
+    EXPECT_FALSE(batch.isValid());
     const auto empty = movedBatch.submit();
     ASSERT_FALSE(empty);
     EXPECT_EQ(empty.error().code, panda::ErrorCode::InvalidArgument);
     EXPECT_TRUE(movedBatch.isValid());
     auto replacement = movedEngine.getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(replacement);
-    *replacement = std::move(movedBatch);
-    EXPECT_TRUE(replacement->isValid());
-    // UploadBatch explicitly supports querying its empty moved-from state.
+    ASSERT_TRUE(replacement.isValid());
+    replacement = std::move(movedBatch);
+    EXPECT_TRUE(replacement.isValid());
     // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move,hicpp-invalid-access-moved)
     EXPECT_FALSE(movedBatch.isValid());
 }
@@ -1868,7 +1867,6 @@ TEST_F(ContextResourcesIntegrationDeathTest, EngineRejectsAnUnsubmittedBatchEven
     auto context = std::optional<panda::Engine> {std::move(*created)};
     {
         const auto batch = context->getSubmissionManager().createUploadBatch();
-        ASSERT_TRUE(batch);
         EXPECT_DEATH(context.reset(), "Engine destroyed with live upload batches");
     }
 }
