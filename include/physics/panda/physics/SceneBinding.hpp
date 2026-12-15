@@ -18,7 +18,7 @@ namespace panda::physics
 class SceneBinding final
 {
 public:
-    /// @brief Creates a Scene binding or returns InvalidArgument if the PhysicsWorld is invalid on this thread.
+    /// @brief Creates a Scene binding or returns InvalidArgument when called on the wrong PhysicsWorld thread.
     [[nodiscard]] static auto create(PhysicsWorld& world, panda::scene::Scene& scene) -> Result<SceneBinding>;
 
     SceneBinding(const SceneBinding&) = delete;
@@ -29,6 +29,9 @@ public:
     auto operator=(SceneBinding&& other) noexcept -> SceneBinding&;
     /// @brief Detaches associations but leaves bodies and Scene entities alive.
     ~SceneBinding() = default;
+
+    /// @brief Reports whether this object and both current owners are valid; safe after a move.
+    [[nodiscard]] auto isValid() const noexcept -> bool;
 
     /// @brief Binds a body to a root entity and initializes its pose from that entity.
     [[nodiscard]] auto bind(const Body& body, const panda::scene::Entity& entity) -> Result<void>;

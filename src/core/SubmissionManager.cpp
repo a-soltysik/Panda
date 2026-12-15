@@ -26,7 +26,7 @@ SubmissionManager::SubmissionManager(detail::SubmissionQueue& submissions,
 {
 }
 
-auto SubmissionManager::createUploadBatch() const -> Result<UploadBatch>
+auto SubmissionManager::createUploadBatch() const -> UploadBatch
 {
     return UploadBatch {_uploads.createBatch()};
 }

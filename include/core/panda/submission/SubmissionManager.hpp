@@ -36,9 +36,9 @@ public:
     ~SubmissionManager() = default;
 
     /// @brief Creates an empty batch borrowing this Engine; may allocate.
-    /// @return A batch or an initialization/backend error. Submits no work and performs no completion wait.
+    /// @return A valid batch with no writes. Submits no work and performs no completion wait.
     /// Unsubmitted batches must be destroyed before Engine; successful submit consumes the batch.
-    [[nodiscard]] auto createUploadBatch() const -> Result<UploadBatch>;
+    [[nodiscard]] auto createUploadBatch() const -> UploadBatch;
 
     /// @brief Queries GPU completion without waiting; does not indicate display/presentation completion.
     /// @return Completion state or a backend error; empty/foreign tokens are InvalidArgument.

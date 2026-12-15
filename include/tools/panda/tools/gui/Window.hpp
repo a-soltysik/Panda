@@ -54,7 +54,7 @@ public:
 
     auto operator=(const Window&) -> Window& = delete;
 
-    /// @brief Transfers ownership; the source may only be destroyed or queried with isValid().
+    /// @brief Transfers ownership; the source becomes invalid.
     Window(Window&& other) noexcept;
 
     auto operator=(Window&&) -> Window& = delete;
@@ -66,9 +66,9 @@ public:
     [[nodiscard]] auto isValid() const noexcept -> bool;
 
     /// @brief Returns the close-request flag; does not destroy the window.
-    /// @return The flag. Moved-from use, wrong-thread use or lost GLFW initialization
-    /// is a fatal lifetime-contract violation rather than a recoverable operation error.
-    [[nodiscard]] auto shouldClose() const -> bool;
+    /// @return The flag or a GLFW backend error. Wrong-thread use returns InvalidArgument;
+    /// lost GLFW initialization is a fatal invariant violation.
+    [[nodiscard]] auto shouldClose() const -> Result<bool>;
 
     /// @brief Reports iconification or a zero-sized framebuffer.
     /// @return The state or a backend error, including negative dimensions;
@@ -122,7 +122,7 @@ public:
 private:
     Window(GLFWwindow* window, std::shared_ptr<GlfwSession> session) noexcept;
 
-    void checkUsable() const;
+    [[nodiscard]] auto checkUsable() const -> Result<void>;
 
     GLFWwindow* _window {nullptr};
     std::shared_ptr<GlfwSession> _session;

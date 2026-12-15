@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <panda/base/Error.hpp>
+#include <panda/diagnostics/Assert.hpp>
 #include <panda/physics/PhysicsWorld.hpp>
 #include <span>
 #include <string>
@@ -453,10 +454,7 @@ auto Body::operator==(const Body& other) const noexcept -> bool
 
 auto PhysicsWorld::checkThread() const -> Result<void>
 {
-    if (!_state)
-    {
-        return std::unexpected(invalid("Cannot use a moved-from PhysicsWorld"));
-    }
+    expect(_state != nullptr, "Cannot use a moved-from PhysicsWorld");
     if (std::this_thread::get_id() != _state->ownerThread)
     {
         return std::unexpected(invalid("PhysicsWorld calls must use the creating thread"));
@@ -521,6 +519,11 @@ PhysicsWorld::PhysicsWorld()
 PhysicsWorld::PhysicsWorld(PhysicsWorld&& other) noexcept = default;
 auto PhysicsWorld::operator=(PhysicsWorld&& other) noexcept -> PhysicsWorld& = default;
 PhysicsWorld::~PhysicsWorld() = default;
+
+auto PhysicsWorld::isValid() const noexcept -> bool
+{
+    return _state != nullptr;
+}
 
 auto PhysicsWorld::createBody(const BodyDesc& description) -> Result<Body>
 {

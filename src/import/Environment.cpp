@@ -125,15 +125,11 @@ auto uploadEnvironment(const SubmissionManager& submissions,
                        const panda::detail::EnvironmentMapData& maps) -> Result<void>
 {
     auto upload = submissions.createUploadBatch();
-    if (!upload)
-    {
-        return std::unexpected {std::move(upload.error())};
-    }
-    if (auto result = uploadEnvironmentMaps(*upload, environment, maps); !result)
+    if (auto result = uploadEnvironmentMaps(upload, environment, maps); !result)
     {
         return std::unexpected {std::move(result.error())};
     }
-    return waitForEnvironmentUpload(submissions, *upload);
+    return waitForEnvironmentUpload(submissions, upload);
 }
 
 auto createEnvironment(const ResourceManager& resources,

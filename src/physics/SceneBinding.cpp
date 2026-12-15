@@ -102,6 +102,8 @@ SceneBinding::SceneBinding(PhysicsWorld& world, panda::scene::Scene& scene)
 
 auto SceneBinding::create(PhysicsWorld& world, panda::scene::Scene& scene) -> Result<SceneBinding>
 {
+    expect(world.isValid(), "Cannot bind a moved-from PhysicsWorld");
+    expect(scene.isValid(), "Cannot bind a moved-from Scene");
     const auto fixedTimeStep = world.getFixedTimeStep();
     if (!fixedTimeStep)
     {
@@ -128,12 +130,20 @@ auto SceneBinding::operator=(SceneBinding&& other) noexcept -> SceneBinding&
     return *this;
 }
 
+auto SceneBinding::isValid() const noexcept -> bool
+{
+    return _world != nullptr && _scene != nullptr && _world->isValid() && _scene->isValid();
+}
+
 auto SceneBinding::checkWorld() const -> Result<void>
 {
-    if (_scene == nullptr || _world == nullptr)
+    if (_world == nullptr || _scene == nullptr)
     {
-        return std::unexpected(invalid("Cannot use a moved-from SceneBinding"));
+        expect(false, "Cannot use a moved-from SceneBinding");
+        std::unreachable();
     }
+    expect(_world->isValid(), "SceneBinding refers to a moved-from PhysicsWorld");
+    expect(_scene->isValid(), "SceneBinding refers to a moved-from Scene");
     const auto fixedTimeStep = _world->getFixedTimeStep();
     if (!fixedTimeStep)
     {

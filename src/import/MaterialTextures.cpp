@@ -140,11 +140,10 @@ auto sampler(const aiMaterial& material, aiTextureType slot, const std::array<ai
 auto uploadPixels(const SubmissionManager& submissions, const Texture& texture, std::span<const std::byte> pixels)
     -> Result<void>
 {
-    return submissions.createUploadBatch()
-        .and_then([&](UploadBatch batch) {
-            return batch.write(texture, pixels).and_then([&] {
-                return batch.submit();
-            });
+    auto batch = submissions.createUploadBatch();
+    return batch.write(texture, pixels)
+        .and_then([&] {
+            return batch.submit();
         })
         .and_then([&](auto point) {
             return submissions.wait(point, std::chrono::seconds {10});

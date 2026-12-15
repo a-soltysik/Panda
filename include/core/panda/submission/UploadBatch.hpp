@@ -48,7 +48,7 @@ struct TextureUploadRegion
 class UploadBatch final
 {
 public:
-    /// @brief Creates an empty handle; write/submit reject empty handles.
+    /// @brief Creates an empty handle; only isValid() is safe until it owns a batch.
     UploadBatch();
     UploadBatch(const UploadBatch&) = delete;
     auto operator=(const UploadBatch&) -> UploadBatch& = delete;
@@ -58,7 +58,7 @@ public:
     auto operator=(UploadBatch&& other) noexcept -> UploadBatch&;
     /// @brief Releases unsubmitted staging and retained destinations; does not wait.
     ~UploadBatch();
-    /// @brief Reports whether write/submit can be attempted.
+    /// @brief Reports whether this object owns a batch; the only operation safe after a move.
     [[nodiscard]] auto isValid() const noexcept -> bool;
     /// @brief Copies bytes into owned staging before returning; may allocate.
     /// @param destination Buffer from the same Engine with transfer-destination usage.
@@ -106,7 +106,7 @@ public:
                              std::span<const std::byte> bytes,
                              const TextureUploadRegion& region) -> Result<void>;
     /// @brief Submits all writes on Engine's graphics/compute queue without waiting for completion.
-    /// @return A committed point or a preparation/submission error; an empty batch is InvalidArgument.
+    /// @return A committed point or a preparation/submission error; a valid batch with no writes is InvalidArgument.
     /// Success consumes this handle. Engine retains command resources, staging and
     /// destinations until completion. Recoverable failure leaves the batch available to retry.
     [[nodiscard]] auto submit() -> Result<CompletionPoint>;

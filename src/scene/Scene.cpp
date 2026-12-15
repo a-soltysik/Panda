@@ -28,6 +28,11 @@ auto Scene::operator=(Scene&& other) noexcept -> Scene& = default;
 
 Scene::~Scene() = default;
 
+auto Scene::isValid() const noexcept -> bool
+{
+    return _state != nullptr;
+}
+
 auto Scene::createEntity(const EntityDesc& description) -> Result<Entity>
 {
     return expect(_state, "Cannot use a moved-from Scene").createEntity(description);

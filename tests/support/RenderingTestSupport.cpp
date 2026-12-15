@@ -331,27 +331,23 @@ auto uploadSceneMeshes(const panda::Engine& context,
         std::array {-0.5F, -0.5F, 0.0F, 1.0F, 0.2F, 0.2F, 1.0F, 0.5F, -0.5F, 0.0F, 0.2F,
                     1.0F,  0.2F,  1.0F, 0.0F, 0.5F, 0.0F, 0.2F, 0.2F, 1.0F,  0.0F};
     auto batch = context.getSubmissionManager().createUploadBatch();
-    if (!batch)
-    {
-        return std::unexpected {batch.error()};
-    }
-    if (const auto written = batch->write(meshes.cube, cubeGeometry); !written)
+    if (const auto written = batch.write(meshes.cube, cubeGeometry); !written)
     {
         return std::unexpected {written.error()};
     }
-    if (const auto written = batch->write(meshes.ground, groundGeometry); !written)
+    if (const auto written = batch.write(meshes.ground, groundGeometry); !written)
     {
         return std::unexpected {written.error()};
     }
-    if (const auto written = batch->write(meshes.triangle, std::as_bytes(std::span {triangleVertices})); !written)
+    if (const auto written = batch.write(meshes.triangle, std::as_bytes(std::span {triangleVertices})); !written)
     {
         return std::unexpected {written.error()};
     }
-    if (const auto written = writeSceneTextureMaps(*batch, meshes); !written)
+    if (const auto written = writeSceneTextureMaps(batch, meshes); !written)
     {
         return std::unexpected {written.error()};
     }
-    return finishSceneMeshUpload(context, *batch);
+    return finishSceneMeshUpload(context, batch);
 }
 
 auto createUploadedCubeGroundAndCompactTriangle(const panda::Engine& context) -> panda::Result<SceneMeshes>
@@ -448,15 +444,11 @@ auto createNormalMapFallbackMesh(const panda::Engine& context, bool hasUv) -> pa
         return std::unexpected {mesh.error()};
     }
     auto batch = context.getSubmissionManager().createUploadBatch();
-    if (!batch)
-    {
-        return std::unexpected {batch.error()};
-    }
-    if (const auto written = batch->write(*mesh, std::as_bytes(normalMapFallbackVertices(hasUv))); !written)
+    if (const auto written = batch.write(*mesh, std::as_bytes(normalMapFallbackVertices(hasUv))); !written)
     {
         return std::unexpected {written.error()};
     }
-    if (const auto uploaded = finishSceneMeshUpload(context, *batch); !uploaded)
+    if (const auto uploaded = finishSceneMeshUpload(context, batch); !uploaded)
     {
         return std::unexpected {uploaded.error()};
     }

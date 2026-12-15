@@ -25,6 +25,8 @@ public:
     static auto acquire(std::source_location source = std::source_location::current())
         -> Result<std::shared_ptr<GlfwSession>>;
 
+    void expectThread() const noexcept;
+
     GlfwSession() = default;
 
     GlfwSession(const GlfwSession&) = delete;
@@ -37,9 +39,11 @@ public:
 
     ~GlfwSession() noexcept;
 
-    void checkThread() const;
+    [[nodiscard]] auto checkThread() const -> Result<void>;
 
 private:
+    [[nodiscard]] static auto initialize(std::source_location source) -> Result<std::shared_ptr<GlfwSession>>;
+
     std::thread::id _owner {std::this_thread::get_id()};
     GLFWerrorfun _previousCallback {nullptr};
     bool _initialized {false};

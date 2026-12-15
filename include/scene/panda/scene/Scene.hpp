@@ -162,7 +162,6 @@ struct SceneSnapshot;
 /// CPU scene state is independent of Engine. Any Engine that owns a retained mesh
 /// or environment texture must outlive the Scene and snapshots holding that resource.
 /// Entities do not retain or dereference a Scene and are resolved only through a live Scene.
-/// Calling methods on a moved-from Scene violates the contract and aborts through `expect`.
 /// Calls must be serialized. Result-returning operations report InvalidArgument
 /// for stale or foreign handles; isAlive() returns false. Failed edits leave logical
 /// state unchanged; world queries may update derived caches. Mesh uploads remain the application's responsibility.
@@ -184,6 +183,9 @@ public:
 
     /// @brief Releases scene-owned mesh references and invalidates handles; snapshots retain their meshes.
     ~Scene();
+
+    /// @brief Reports whether this object owns scene state; safe after a move.
+    [[nodiscard]] auto isValid() const noexcept -> bool;
 
     /// @brief Creates an object with no parent and a validated local transform.
     /// @param description Name and initial transform.

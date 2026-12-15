@@ -37,6 +37,9 @@ auto glfwErrorCode(int code) -> ErrorCode
 
 auto makeGlfwError(int code, const char* description, std::source_location source) -> Error
 {
+    expect(code != GLFW_NOT_INITIALIZED || GlfwSession::cache().expired(),
+           "GLFW reported an uninitialized library during a live Panda session",
+           source);
     auto native = std::optional<NativeError> {};
     if (code != GLFW_NO_ERROR)
     {
@@ -61,17 +64,29 @@ void reportGlfwError(int code, const char* description) noexcept
 }
 }
 
-void GlfwSession::checkThread() const
+auto GlfwSession::checkThread() const -> Result<void>
+{
+    if (_owner != std::this_thread::get_id())
+    {
+        return std::unexpected {
+            makeError(ErrorCode::InvalidArgument, "Window operation requires the owning main thread")};
+    }
+    return {};
+}
+
+void GlfwSession::expectThread() const noexcept
 {
     expect(_owner == std::this_thread::get_id(), "Window operation requires the owning main thread");
 }
 
 GlfwSession::~GlfwSession() noexcept
 {
-    checkThread();
+    expectThread();
     if (_initialized)
     {
+        clearError();
         glfwTerminate();
+        expect(glfwGetError(nullptr) == GLFW_NO_ERROR, "Cannot safely terminate GLFW session");
     }
     std::ignore = glfwSetErrorCallback(_previousCallback);
 }
@@ -109,9 +124,17 @@ auto GlfwSession::acquire(std::source_location source) -> Result<std::shared_ptr
 {
     if (auto current {cache().lock()})
     {
-        current->checkThread();
+        if (auto checked = current->checkThread(); !checked)
+        {
+            return std::unexpected {checked.error()};
+        }
         return current;
     }
+    return initialize(source);
+}
+
+auto GlfwSession::initialize(std::source_location source) -> Result<std::shared_ptr<GlfwSession>>
+{
     auto session = std::make_shared<GlfwSession>();
     session->_previousCallback = glfwSetErrorCallback(reportGlfwError);
     clearError();
@@ -121,6 +144,10 @@ auto GlfwSession::acquire(std::source_location source) -> Result<std::shared_ptr
     }
     session->_initialized = true;
     cache() = session;
+    if (auto checked = checkError(source); !checked)
+    {
+        return std::unexpected {checked.error()};
+    }
     log::debug("GLFW session initialized");
     return session;
 }

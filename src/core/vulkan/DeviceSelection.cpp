@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <expected>
 #include <iterator>
 #include <optional>
@@ -105,7 +106,20 @@ auto requiredWindowExtensions(const WindowSurface* surface) -> Result<std::vecto
     {
         return std::vector<std::string> {};
     }
-    auto required = surface->getRequiredInstanceExtensions();
+    auto required = Result<std::vector<std::string>> {};
+    try
+    {
+        required = surface->getRequiredInstanceExtensions();
+    }
+    catch (const std::exception& exception)
+    {
+        return std::unexpected {makeError(ErrorCode::BackendFailure,
+                                          std::string {"WindowSurface extension query threw: "} + exception.what())};
+    }
+    catch (...)
+    {
+        return std::unexpected {makeError(ErrorCode::BackendFailure, "WindowSurface extension query threw")};
+    }
     if (!required)
     {
         return std::unexpected {std::move(required.error())};

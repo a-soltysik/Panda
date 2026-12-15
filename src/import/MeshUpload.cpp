@@ -18,11 +18,10 @@ namespace
 {
 auto uploadGeometry(const SubmissionManager& submissions, const Mesh& mesh, const Geometry& geometry) -> Result<void>
 {
-    return submissions.createUploadBatch()
-        .and_then([&](auto&& batch) {
-            return batch.write(mesh, geometry).and_then([&] {
-                return batch.submit();
-            });
+    auto batch = submissions.createUploadBatch();
+    return batch.write(mesh, geometry)
+        .and_then([&] {
+            return batch.submit();
         })
         .and_then([&](auto point) {
             return submissions.wait(point, std::chrono::seconds {10});

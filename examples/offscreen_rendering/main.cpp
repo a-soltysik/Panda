@@ -35,7 +35,7 @@ auto createSceneMeshes(const panda::Engine& engine) -> SceneMeshes
         .sphere =
             panda::expect(engine.getResourceManager().createMeshFromGeometry(sphereGeometry), "Create sphere mesh"),
         .plane = panda::expect(engine.getResourceManager().createMeshFromGeometry(planeGeometry), "Create plane mesh")};
-    auto upload = panda::expect(engine.getSubmissionManager().createUploadBatch(), "Create geometry upload");
+    auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(meshes.sphere, sphereGeometry), "Upload sphere geometry");
     panda::expect(upload.write(meshes.plane, planeGeometry), "Upload plane geometry");
     std::ignore = panda::expect(upload.submit(), "Submit geometry upload");

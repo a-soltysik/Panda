@@ -47,7 +47,6 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
         EXPECT_EQ(created->getUsage(), description.usage);
 
         auto batch = context->getSubmissionManager().createUploadBatch();
-        ASSERT_TRUE(batch) << batch.error().message;
         const auto top = std::vector<std::byte>(std::size_t {8} * 136, std::byte {0x25});
         const auto bottom = std::vector<std::byte>(std::size_t {32} * 8 * 4, std::byte {0x6a});
         const auto topRegion = panda::TextureUploadRegion {
@@ -58,11 +57,11 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
             .offset = glm::ivec2 {0,  8},
             .extent = glm::uvec2 {32, 8}
         };
-        const auto topUpload = batch->write(*created, top, topRegion);
+        const auto topUpload = batch.write(*created, top, topRegion);
         ASSERT_TRUE(topUpload) << topUpload.error().message;
-        const auto bottomUpload = batch->write(*created, bottom, bottomRegion);
+        const auto bottomUpload = batch.write(*created, bottom, bottomRegion);
         ASSERT_TRUE(bottomUpload) << bottomUpload.error().message;
-        const auto submitted = batch->submit();
+        const auto submitted = batch.submit();
         ASSERT_TRUE(submitted) << submitted.error().message;
         const auto waited = context->getSubmissionManager().wait(*submitted, std::chrono::seconds {10});
         ASSERT_TRUE(waited) << waited.error().message;
@@ -78,11 +77,10 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
         auto fullTexture = context->getResourceManager().createTexture(description);
         ASSERT_TRUE(fullTexture) << fullTexture.error().message;
         auto fullBatch = context->getSubmissionManager().createUploadBatch();
-        ASSERT_TRUE(fullBatch) << fullBatch.error().message;
         const auto fullBytes = std::vector<std::byte>(std::size_t {32} * 16 * 4, std::byte {0x3c});
-        const auto fullUpload = fullBatch->write(*fullTexture, fullBytes);
+        const auto fullUpload = fullBatch.write(*fullTexture, fullBytes);
         ASSERT_TRUE(fullUpload) << fullUpload.error().message;
-        const auto fullSubmitted = fullBatch->submit();
+        const auto fullSubmitted = fullBatch.submit();
         ASSERT_TRUE(fullSubmitted) << fullSubmitted.error().message;
         const auto fullWaited = context->getSubmissionManager().wait(*fullSubmitted, std::chrono::seconds {10});
         ASSERT_TRUE(fullWaited) << fullWaited.error().message;
@@ -122,27 +120,26 @@ TEST(TextureSystem, UploadsCompleteSuppliedAndGeneratedMipChains)
     ASSERT_TRUE(supplied) << supplied.error().message;
     ASSERT_EQ(supplied->getMipLevels(), 3U);
     auto suppliedBatch = context->getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(suppliedBatch) << suppliedBatch.error().message;
     const auto base = std::vector<std::byte>(std::size_t {4} * 4U * 4U, std::byte {0x11});
     const auto middle = std::vector<std::byte>(std::size_t {2} * 2U * 4U, std::byte {0x22});
     const auto smallest = std::vector<std::byte>(4U, std::byte {0x33});
-    ASSERT_TRUE(suppliedBatch->write(*supplied, base));
-    const auto incomplete = suppliedBatch->submit();
+    ASSERT_TRUE(suppliedBatch.write(*supplied, base));
+    const auto incomplete = suppliedBatch.submit();
     ASSERT_FALSE(incomplete);
     EXPECT_EQ(incomplete.error().code, panda::ErrorCode::InvalidArgument);
-    ASSERT_TRUE(suppliedBatch->write(*supplied,
-                                     middle,
-                                     {
-                                         .extent = {2, 2},
-                                         .mipLevel = 1
+    ASSERT_TRUE(suppliedBatch.write(*supplied,
+                                    middle,
+                                    {
+                                        .extent = {2, 2},
+                                        .mipLevel = 1
     }));
-    ASSERT_TRUE(suppliedBatch->write(*supplied,
-                                     smallest,
-                                     {
-                                         .extent = {1, 1},
-                                         .mipLevel = 2
+    ASSERT_TRUE(suppliedBatch.write(*supplied,
+                                    smallest,
+                                    {
+                                        .extent = {1, 1},
+                                        .mipLevel = 2
     }));
-    const auto suppliedCompletion = suppliedBatch->submit();
+    const auto suppliedCompletion = suppliedBatch.submit();
     ASSERT_TRUE(suppliedCompletion) << suppliedCompletion.error().message;
     const auto suppliedWait = context->getSubmissionManager().wait(*suppliedCompletion, std::chrono::seconds {10});
     ASSERT_TRUE(suppliedWait) << suppliedWait.error().message;
@@ -157,7 +154,6 @@ TEST(TextureSystem, UploadsCompleteSuppliedAndGeneratedMipChains)
     ASSERT_TRUE(generated) << generated.error().message;
     ASSERT_EQ(generated->getMipLevels(), 2U);
     auto generatedBatch = context->getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(generatedBatch) << generatedBatch.error().message;
     const auto generatedBase = std::vector<std::byte> {std::byte {0},
                                                        std::byte {0},
                                                        std::byte {0},
@@ -174,8 +170,8 @@ TEST(TextureSystem, UploadsCompleteSuppliedAndGeneratedMipChains)
                                                        std::byte {0},
                                                        std::byte {0},
                                                        std::byte {255}};
-    ASSERT_TRUE(generatedBatch->write(*generated, generatedBase));
-    const auto generatedCompletion = generatedBatch->submit();
+    ASSERT_TRUE(generatedBatch.write(*generated, generatedBase));
+    const auto generatedCompletion = generatedBatch.submit();
     ASSERT_TRUE(generatedCompletion) << generatedCompletion.error().message;
     const auto generatedWait = context->getSubmissionManager().wait(*generatedCompletion, std::chrono::seconds {10});
     ASSERT_TRUE(generatedWait) << generatedWait.error().message;
@@ -209,8 +205,7 @@ TEST(TextureSystem, UploadsEveryCubemapFaceAndSuppliedMipBeforeSubmission)
     const auto levels =
         std::array {std::vector<std::byte>(128U), std::vector<std::byte>(32U), std::vector<std::byte>(8U)};
     auto batch = context->getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch) << batch.error().message;
-    const auto wholeCubemapWrite = batch->write(*cubemap, levels.front());
+    const auto wholeCubemapWrite = batch.write(*cubemap, levels.front());
     ASSERT_FALSE(wholeCubemapWrite);
     EXPECT_EQ(wholeCubemapWrite.error().code, panda::ErrorCode::InvalidArgument);
     for (auto mipLevel = std::uint32_t {}; mipLevel < levels.size(); ++mipLevel)
@@ -221,13 +216,13 @@ TEST(TextureSystem, UploadsEveryCubemapFaceAndSuppliedMipBeforeSubmission)
             .mipLevel = mipLevel,
             .arrayLayer = 0
         };
-        ASSERT_TRUE(batch->write(*cubemap, levels.at(mipLevel), region));
+        ASSERT_TRUE(batch.write(*cubemap, levels.at(mipLevel), region));
         if (mipLevel == 0)
         {
-            EXPECT_FALSE(batch->write(*cubemap, levels.at(mipLevel), region));
+            EXPECT_FALSE(batch.write(*cubemap, levels.at(mipLevel), region));
         }
     }
-    const auto incomplete = batch->submit();
+    const auto incomplete = batch.submit();
     ASSERT_FALSE(incomplete);
     EXPECT_EQ(incomplete.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -236,16 +231,16 @@ TEST(TextureSystem, UploadsEveryCubemapFaceAndSuppliedMipBeforeSubmission)
         for (auto mipLevel = std::uint32_t {}; mipLevel < levels.size(); ++mipLevel)
         {
             const auto extent = 4U >> mipLevel;
-            ASSERT_TRUE(batch->write(*cubemap,
-                                     levels.at(mipLevel),
-                                     {
-                                         .extent = {extent, extent},
-                                         .mipLevel = mipLevel,
-                                         .arrayLayer = arrayLayer
+            ASSERT_TRUE(batch.write(*cubemap,
+                                    levels.at(mipLevel),
+                                    {
+                                        .extent = {extent, extent},
+                                        .mipLevel = mipLevel,
+                                        .arrayLayer = arrayLayer
             }));
         }
     }
-    const auto completion = batch->submit();
+    const auto completion = batch.submit();
     ASSERT_TRUE(completion) << completion.error().message;
     const auto waited = context->getSubmissionManager().wait(*completion, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
@@ -289,40 +284,39 @@ TEST(TextureSystem, GeneratesAndUploadsPrefilteredCubemapMipChain)
 
     auto sourceFaces = std::array<std::vector<std::uint16_t>, 6> {};
     auto batch = context->getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch) << batch.error().message;
     for (auto face = std::uint32_t {}; face < 6U; ++face)
     {
         sourceFaces.at(face).assign(std::size_t {2U} * 2U * 4U, 0x3c00);
-        ASSERT_TRUE(batch->write(*cubemap,
-                                 std::as_bytes(std::span {
-                                     sourceFaces.at(face)
+        ASSERT_TRUE(batch.write(*cubemap,
+                                std::as_bytes(std::span {
+                                    sourceFaces.at(face)
         }),
-                                 {.extent = {2, 2}, .arrayLayer = face}));
+                                {.extent = {2, 2}, .arrayLayer = face}));
         if (face == 0)
         {
-            const auto duplicate = batch->write(*cubemap,
-                                                std::as_bytes(std::span {
-                                                    sourceFaces.at(face)
+            const auto duplicate = batch.write(*cubemap,
+                                               std::as_bytes(std::span {
+                                                   sourceFaces.at(face)
             }),
-                                                {.extent = {2, 2}, .arrayLayer = face});
+                                               {.extent = {2, 2}, .arrayLayer = face});
             ASSERT_FALSE(duplicate);
             EXPECT_EQ(duplicate.error().code, panda::ErrorCode::InvalidArgument);
         }
         if (face == 4)
         {
-            const auto incomplete = batch->submit();
+            const auto incomplete = batch.submit();
             ASSERT_FALSE(incomplete);
             EXPECT_EQ(incomplete.error().code, panda::ErrorCode::InvalidArgument);
         }
     }
-    const auto duplicateAfterGeneration = batch->write(*cubemap,
-                                                       std::as_bytes(std::span {
-                                                           sourceFaces.front()
+    const auto duplicateAfterGeneration = batch.write(*cubemap,
+                                                      std::as_bytes(std::span {
+                                                          sourceFaces.front()
     }),
-                                                       {.extent = {2, 2}, .arrayLayer = 0});
+                                                      {.extent = {2, 2}, .arrayLayer = 0});
     ASSERT_FALSE(duplicateAfterGeneration);
     EXPECT_EQ(duplicateAfterGeneration.error().code, panda::ErrorCode::InvalidArgument);
-    const auto completion = batch->submit();
+    const auto completion = batch.submit();
     ASSERT_TRUE(completion) << completion.error().message;
     const auto waited = context->getSubmissionManager().wait(*completion, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;

@@ -111,9 +111,9 @@ Framebuffer extents use pixels and can differ on high-DPI displays. A zero
 framebuffer extent means presentation is suspended; it is not a window-creation
 failure.
 
-**Close request.** A close flag reported by `Window::shouldClose()` does not
-destroy the native window. The application decides when to leave its loop and
-release the RAII owner.
+**Close request.** `Window::shouldClose()` returns `Result<bool>` and does not
+destroy the native window. The application handles an operation error, then
+decides when to leave its loop and release the RAII owner.
 
 ## Variants and errors
 
@@ -123,7 +123,9 @@ release the RAII owner.
 | **Error&nbsp;2** | Step 2: GLFW initialization fails                                                                  | Return the mapped GLFW error with its message and native status when available; release the uninitialized session and restore the previous callback | No `Window` is published and `glfwTerminate()` is not called for a failed initialization; resolve the platform/runtime cause before retrying                 |
 | **Error&nbsp;3** | Step 3: configuring window hints reports an error                                                  | Return the GLFW error; release this call's session owner                                                                                            | No native window is created; the session is terminated and its callback restored only if this was the last owner; correct the reported cause before retrying |
 | **Error&nbsp;4** | Step 4: GLFW cannot create the native window                                                       | Return the GLFW error; release this call's session owner                                                                                            | No `Window` is published; existing windows keep their session alive, otherwise last-owner cleanup runs; resolve the reported cause before retrying           |
-| **Error&nbsp;5** | Steps 2–6: an operation, move or destruction occurs on the wrong thread, or inside a GLFW callback | This violates the lifetime contract and is a fatal check, not a recoverable `Result`                                                                | Keep all operations and release on the owning main thread, outside callbacks; a process that reached the fatal check cannot recover in place                 |
+| **Error&nbsp;5** | A Result-returning operation uses a live Window from the wrong thread                                                     | Return `InvalidArgument` before calling GLFW                                                                                                         | Retry on the window's owning thread                                                                                                                        |
+| **Error&nbsp;6** | The live Panda session reports `GLFW_NOT_INITIALIZED`                                                                    | `expect` emits a fatal diagnostic                                                                                                                     | The session initialization guarantee was broken; the process cannot recover in place                                                                      |
+| **Error&nbsp;7** | A move, destruction or direct-value query runs on the wrong thread                                                       | `expect` emits a fatal diagnostic                                                                                                                     | Keep moves, direct reads and release on the owning main thread                                                                                             |
 
 The error mapper categorizes GLFW's unavailable API, format, platform or version
 as `Unsupported`, out-of-memory as `ResourceExhausted`, and other failures as

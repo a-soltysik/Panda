@@ -21,7 +21,8 @@ buffer-only writes; texture and mesh writes add layout and atomicity rules.
 
 ## Main flow
 
-1. **Create a batch.** The application calls `SubmissionManager::createUploadBatch()`.
+1. **Create a batch.** The application calls `SubmissionManager::createUploadBatch()`,
+   which returns a valid batch with no writes.
    A successfully created Engine already owns the shared initialized queue and an
    empty `UploadManager`. Creating the returned move-only batch borrows Engine,
    allocates no staging memory, submits no work and performs no completion wait.
@@ -118,11 +119,10 @@ submission.
 
 |                  | Point and condition                                                                                 | Response                                             | Resulting state and next action                                                                             |
 |------------------|-----------------------------------------------------------------------------------------------------|------------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
-| **Error&nbsp;1** | Step 1: manager requested from a moved-from `Engine`                                                  | Checked fatal diagnostic                             | No recoverable result; use a live `Engine`                                                                  |
-| **Error&nbsp;2** | Step 2: empty bytes, foreign/empty buffer, missing transfer-destination usage or out-of-range write | Return a validation error before appending the write | Earlier writes remain in the batch; correct the request or discard the batch                                |
-| **Error&nbsp;3** | Step 2: completion query, staging allocation, mapped write or cache flush fails                     | Propagate the error without appending this write     | Earlier writes remain available; retry only when the error category permits it                              |
-| **Error&nbsp;4** | Step 3: submit is called with no writes                                                             | Return `InvalidArgument`                             | The batch remains valid; add a write or destroy it                                                          |
-| **Error&nbsp;5** | Steps 3–4: capacity check, command preparation or queue submission fails                            | Return the error without a `CompletionPoint`         | The batch retains its writes and pages for a permitted retry; device loss does not promise recovery         |
+| **Error&nbsp;1** | Step 2: empty bytes, foreign/empty buffer, missing transfer-destination usage or out-of-range write | Return a validation error before appending the write | Earlier writes remain in the batch; correct the request or discard the batch                                |
+| **Error&nbsp;2** | Step 2: completion query, staging allocation, mapped write or cache flush fails                     | Propagate the error without appending this write     | Earlier writes remain available; retry only when the error category permits it                              |
+| **Error&nbsp;3** | Step 3: submit is called with no writes                                                             | Return `InvalidArgument`                             | The batch remains valid; add a write or destroy it                                                          |
+| **Error&nbsp;4** | Steps 3–4: capacity check, command preparation or queue submission fails                            | Return the error without a `CompletionPoint`         | The batch retains its writes and pages for a permitted retry; device loss does not promise recovery         |
 
 ## Outcomes
 
@@ -143,7 +143,7 @@ This uploads four integers into a storage buffer created with the
 
 ```cpp
 constexpr auto values = std::array<std::uint32_t, 4> {1, 2, 3, 4};
-auto batch = panda::expect(engine.getSubmissionManager().createUploadBatch(), "Create upload batch");
+auto batch = engine.getSubmissionManager().createUploadBatch();
 panda::expect(batch.write(buffer, 0, std::as_bytes(std::span {values})), "Stage values");
 const auto completion = panda::expect(batch.submit(), "Submit upload");
 ```

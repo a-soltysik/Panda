@@ -453,9 +453,8 @@ TEST(WindowRenderingSystem, CapturesPresentedViewIntoOffscreenTarget)
     auto mesh = context.getResourceManager().createMeshFromGeometry(geometry);
     ASSERT_TRUE(mesh.has_value()) << mesh.error().message;
     auto batch = context.getSubmissionManager().createUploadBatch();
-    ASSERT_TRUE(batch.has_value()) << batch.error().message;
-    ASSERT_TRUE(batch->write(*mesh, geometry));
-    ASSERT_TRUE(rendering::finishSceneMeshUpload(context, *batch));
+    ASSERT_TRUE(batch.write(*mesh, geometry));
+    ASSERT_TRUE(rendering::finishSceneMeshUpload(context, batch));
     const auto camera = rendering::makeTestCamera(rendering::renderExtent);
     ASSERT_TRUE(camera.has_value()) << camera.error().message;
     auto view = panda::RenderView {.camera = *camera,

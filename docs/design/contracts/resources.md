@@ -110,6 +110,17 @@ Do not throw exceptions for Panda error propagation. Catch exceptions from
 dependencies at a meaningful adapter boundary and convert them once into the public
 error model.
 
+For `Engine`, `Scene`, `Window`, `PhysicsWorld`, `SceneBinding` and `UploadBatch`,
+only `isValid()` is safe after a move. Every other operation on an invalid owner is
+a fatal contract violation checked with `expect`, even when the signature returns
+`Result`; normal destruction still releases the moved-from shell. A wrong-thread `Window` or `PhysicsWorld` operation that returns
+`Result` returns `InvalidArgument` before backend access; moving or destroying a
+`Window` on the wrong thread is fatal. `GLFW_NOT_INITIALIZED` during a live Panda
+session is fatal because it breaks the session's initialization guarantee.
+
+Exceptions from `WindowSurface` operations invoked by Engine are converted to
+`BackendFailure`. Its shutdown hook is `noexcept` and must not throw.
+
 Do not wrap every `std::vector::push_back` or allocation in a catch block. Catastrophic
 allocation failure and broken fundamental invariants may terminate with a useful
 diagnostic. An explicit checked fatal/expect operation is allowed and must remain

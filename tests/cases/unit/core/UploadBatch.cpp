@@ -2,55 +2,43 @@
 
 #include <array>
 #include <cstddef>
-#include <panda/base/Error.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/submission/UploadBatch.hpp>
+#include <tuple>
 #include <utility>
 
-TEST(UploadBatch, EmptyHandleRejectsWriteAndSubmit)
+TEST(UploadBatchDeathTest, EmptyHandleAllowsOnlyValidityQuery)
 {
     auto batch = panda::UploadBatch {};
     const auto target = panda::Buffer {};
     const auto bytes = std::array {std::byte {1}};
     EXPECT_FALSE(batch.isValid());
-    const auto written = batch.write(target, 0, bytes);
-    ASSERT_FALSE(written);
-    EXPECT_EQ(written.error().code, panda::ErrorCode::InvalidArgument);
-    const auto submitted = batch.submit();
-    ASSERT_FALSE(submitted);
-    EXPECT_EQ(submitted.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_DEATH(std::ignore = batch.write(target, 0, bytes), "Cannot use an empty or moved-from UploadBatch");
+    EXPECT_DEATH(std::ignore = batch.submit(), "Cannot use an empty or moved-from UploadBatch");
 }
 
-TEST(UploadBatch, EmptyHandleRejectsTextureWrites)
+TEST(UploadBatchDeathTest, EmptyHandleRejectsTextureWrites)
 {
     auto batch = panda::UploadBatch {};
     const auto target = panda::Texture {};
     const auto bytes = std::array {std::byte {1}};
     const auto region = panda::TextureUploadRegion {};
 
-    const auto fullImageWrite = batch.write(target, bytes);
-    ASSERT_FALSE(fullImageWrite);
-    EXPECT_EQ(fullImageWrite.error().code, panda::ErrorCode::InvalidArgument);
-
-    const auto regionWrite = batch.write(target, bytes, region);
-    ASSERT_FALSE(regionWrite);
-    EXPECT_EQ(regionWrite.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_DEATH(std::ignore = batch.write(target, bytes), "Cannot use an empty or moved-from UploadBatch");
+    EXPECT_DEATH(std::ignore = batch.write(target, bytes, region), "Cannot use an empty or moved-from UploadBatch");
     EXPECT_FALSE(batch.isValid());
 }
 
-TEST(UploadBatch, EmptyHandleRejectsMeshWrite)
+TEST(UploadBatchDeathTest, EmptyHandleRejectsMeshWrite)
 {
     auto batch = panda::UploadBatch {};
     const auto target = panda::Mesh {};
-    const auto written = batch.write(target, {}, {});
-
-    ASSERT_FALSE(written);
-    EXPECT_EQ(written.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_DEATH(std::ignore = batch.write(target, {}, {}), "Cannot use an empty or moved-from UploadBatch");
     EXPECT_FALSE(batch.isValid());
 }
 
-TEST(UploadBatch, MovingAndReplacingEmptyHandlesPreservesInvalidState)
+TEST(UploadBatchDeathTest, MovingAndReplacingEmptyHandlesPreservesInvalidState)
 {
     auto original = panda::UploadBatch {};
     auto moved = std::move(original);
@@ -63,6 +51,6 @@ TEST(UploadBatch, MovingAndReplacingEmptyHandlesPreservesInvalidState)
     // The wrapper intentionally supports querying an empty moved-from handle.
     // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move,hicpp-invalid-access-moved)
     EXPECT_FALSE(moved.isValid());
-    EXPECT_FALSE(original.submit());
-    EXPECT_FALSE(moved.submit());
+    EXPECT_DEATH(std::ignore = original.submit(), "Cannot use an empty or moved-from UploadBatch");
+    EXPECT_DEATH(std::ignore = moved.submit(), "Cannot use an empty or moved-from UploadBatch");
 }
