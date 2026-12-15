@@ -168,7 +168,7 @@ meshes through Core, attach them with `Scene::setMesh()`, and call
 cubemaps, applications may set scene-wide lighting and skybox handles with
 `Scene::setEnvironment()` and `Scene::setSkybox()`.
 
-The [scene_demo example](../../../examples/scene_demo/README.md) shows this Scene API
+The [scene hierarchy example](../../../examples/scene_hierarchy/README.md) shows this Scene API
 with independently transformed objects. The shorter [simple_scene example](../../../examples/simple_scene/README.md)
 shows the direct-renderer route without Scene. The application owns the loop and any
 physics or compute stepping; rendering reports a submitted completion point or an

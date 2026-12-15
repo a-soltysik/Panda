@@ -1,10 +1,10 @@
-# Use the Panda model viewer
+# Use the Panda Scene Studio
 
 ## Goal and boundary
 
-`panda_example_app` opens the interactive scene editor displayed as **Panda - Model viewer**. It loads or builds a Scene, applies editor actions, prepares a render view and presents frames until the user closes the window or the application reports an unrecoverable Engine error. The application owns the window, Engine, Scene, editor state and frame loop. Panda supplies rendering, Scene validation, import and optional camera/debug utilities.
+`panda_example_app` opens the interactive scene editor displayed as **Panda - Scene Studio**. It loads or builds a Scene, applies editor actions, prepares a render view and presents frames until the user closes the window or the application reports an unrecoverable Engine error. The application owns the window, Engine, Scene, editor state and frame loop. Panda supplies rendering, Scene validation, import and optional camera/debug utilities.
 
-This is the high-level flow for the Scene Composer example. Its editor UI is application code, not a scene-editor framework supplied by Panda. Exact controls, asset paths and command-line options belong in the [example README](../../examples/application/README.md). Headless ImGui rendering is covered by the [scene and tools contract](../design/contracts/scene.md#imgui-and-prototype-utilities).
+This is the high-level flow for the Panda Scene Studio example. Its editor UI is application code, not a scene-editor framework supplied by Panda. Exact controls, asset paths and command-line options belong in the [example README](../../examples/application/README.md). Headless ImGui rendering is covered by the [scene and tools contract](../design/contracts/scene.md#imgui-and-prototype-utilities).
 
 ## Preconditions
 
@@ -13,7 +13,7 @@ This is the high-level flow for the Scene Composer example. Its editor UI is app
 
 ## Main flow
 
-1. **Create the viewer.** `Application` creates a `Window` and an Engine with `EngineOptions::enableImGui`, then loads or builds the initial Scene and applies the example's studio environment.
+1. **Create the studio.** `Application` creates a `Window` and an Engine with `EngineOptions::enableImGui`, then loads or builds the initial Scene and applies the example's studio environment.
 2. **Begin an active frame.** The application processes window input and checks the framebuffer. A zero extent waits for input and skips drawing; otherwise `WindowRenderer::beginFrame()` returns a `RenderFrame` with the Engine-owned ImGui context.
 3. **Collect editor actions.** The editor reads a Scene snapshot and returns an `EditorActions` value describing requested edits, imports, lights and application settings. Drawing the panels does not mutate the Scene.
 4. **Apply the update.** The application applies checked Scene edits and requested lights, imports a model through [UC Import and instantiate a static model](import-static-model.md), and updates camera navigation from input not captured by the UI. Debug markers and editor controls remain application-owned state.
@@ -30,7 +30,7 @@ sequenceDiagram
     participant UI as Application editor
     participant S as Scene
     participant I as Importer
-    U->>A: Start viewer with optional scene document
+    U->>A: Start Scene Studio with optional scene document
     A->>W: Step 1 - Create window
     A->>E: Step 1 - Create Engine with ImGui enabled
     A->>S: Step 1 - Load or build initial Scene and apply studio environment
@@ -75,14 +75,14 @@ sequenceDiagram
 |                    | Point and condition | Response | Resulting state and next action |
 |--------------------|---------------------|----------|---------------------------------|
 | **Variant&nbsp;1** | Step 2: the framebuffer extent is zero | Wait for input and skip UI, updates and rendering | Recheck the extent on the next loop iteration |
-| **Error&nbsp;1** | Step 1: loading the initial Scene or document returns an error | Print the error and exit before the viewer loop | The application has not adopted a partial Scene; local owners are released normally |
+| **Error&nbsp;1** | Step 1: loading the initial Scene or document returns an error | Print the error and exit before the studio loop | The application has not adopted a partial Scene; local owners are released normally |
 | **Error&nbsp;2** | Step 1: window, Engine or studio environment creation fails inside `panda::expect` | Treat the failed expectation as fatal | The process aborts without stack unwinding |
 | **Error&nbsp;3** | Step 4: a runtime model import or Scene edit returns an error | Display the error; a failed model instance publishes no partial hierarchy | Keep editing after correcting the request; other completed actions remain applied |
 | **Error&nbsp;4** | Step 6: frame creation or rendering fails inside `panda::expect` | Treat the failed expectation as fatal | The process aborts without stack unwinding |
 
 ## Outcomes
 
-**Success.** The viewer presents the current Scene with enabled gizmos and transient debug visuals. UI and camera updates affect the next prepared render view.
+**Success.** Scene Studio presents the current Scene with enabled gizmos and transient debug visuals. UI and camera updates affect the next prepared render view.
 
 **Failure.** Returned editor and import errors are displayed while the application continues. Initialization errors end the application before the loop; fatal `panda::expect` failures abort without stack unwinding. Failed model instantiation leaves no partial imported hierarchy.
 
@@ -92,4 +92,4 @@ sequenceDiagram
 - [UC Prepare a render view from scene objects](render-scene-transforms.md) explains how the Scene snapshot is built.
 - [UC Save and load a scene document](save-load-scene-document.md) defines persisted Scene state and the new-Scene adoption boundary.
 - [UC Render and present an application view](render-view.md) explains frame validation, submission and presentation.
-- [Panda model viewer example](../../examples/application/README.md) documents its UI, controls, assets and CLI.
+- [Panda Scene Studio example](../../examples/application/README.md) documents its UI, controls, assets and CLI.

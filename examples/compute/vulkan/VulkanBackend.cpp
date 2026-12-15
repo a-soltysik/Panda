@@ -1,8 +1,7 @@
 #include "VulkanBackend.hpp"
 
 #include <cstddef>
-#include <cstdint>
-#include <demo/vulkan_compute/ShaderResources.hpp>
+#include <demo/compute/ShaderResources.hpp>
 #include <memory>
 #include <panda/Engine.hpp>
 #include <panda/compute/ComputeManager.hpp>
@@ -12,11 +11,12 @@
 #include <panda/rendering/ShaderProgram.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
+#include "../ParticleData.hpp"
 #include "ComputeBackend.hpp"
-#include "ParticleData.hpp"
 
 namespace demo::compute
 {
@@ -42,8 +42,7 @@ void VulkanBackend::update(float deltaSeconds)
     {
         return;
     }
-    const auto particleTotal = static_cast<std::uint32_t>(_buffer.getSize() / sizeof(ParticleData));
-    const auto workgroupCount = (particleTotal + particleWorkgroupSize - 1U) / particleWorkgroupSize;
+    constexpr auto workgroupCount = (particleCount + particleWorkgroupSize - 1U) / particleWorkgroupSize;
     const auto completion = panda::expect(
         _manager.submitWork(_program,
                             _resources,
@@ -61,7 +60,7 @@ void VulkanBackend::update(float deltaSeconds)
 
 auto createVulkanBackend(const panda::Engine& engine) -> std::unique_ptr<ComputeBackend>
 {
-    const auto shader = panda::expect(demo::vulkan_compute::findShader("vulkan/advance.comp"), "Find compute shader");
+    const auto shader = panda::expect(demo::compute::findShader("vulkan/advance.comp"), "Find compute shader");
     auto program =
         panda::expect(engine.getResourceManager().createComputeProgram(
                           {.words = shader.words, .stage = panda::ShaderStage::Compute, .label = shader.key}),
@@ -72,10 +71,9 @@ auto createVulkanBackend(const panda::Engine& engine) -> std::unique_ptr<Compute
                                 "Create compute storage buffer");
     auto resources = panda::ComputeResources {std::vector {
         panda::ComputeBufferBinding {.name = "particleBuffer", .buffer = buffer, .size = buffer.getSize()}}};
-    auto backend = std::make_unique<VulkanBackend>(engine.getComputeManager(),
-                                                   std::move(program),
-                                                   std::move(buffer),
-                                                   std::move(resources));
-    return std::unique_ptr<ComputeBackend> {std::move(backend)};
+    return std::make_unique<VulkanBackend>(engine.getComputeManager(),
+                                           std::move(program),
+                                           std::move(buffer),
+                                           std::move(resources));
 }
 }

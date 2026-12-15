@@ -9,7 +9,7 @@ if(TARGET Panda::Window)
             LIBRARIES Panda::Panda Panda::Tools Panda::Window)
         panda_add_shaders(panda_system_benchmark_reference
             NAMESPACE demo::particle_shader
-            SOURCE_ROOT "${PROJECT_SOURCE_DIR}/examples/gpu_particles"
+            SOURCE_ROOT "${PROJECT_SOURCE_DIR}/benchmarks/shaders/gpu_particles"
             SOURCES particle.vert particle.frag)
     endif()
     panda_add_test(panda_system_application_startup system

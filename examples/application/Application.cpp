@@ -19,7 +19,6 @@
 #include "ApplicationEditor.hpp"
 #include "ApplicationOptions.hpp"
 #include "ApplicationScene.hpp"
-#include "panda/EngineOptions.hpp"
 
 namespace panda::application
 {
@@ -29,12 +28,10 @@ class Application final
 {
 public:
     Application()
-        : _window(expect(tools::Window::create({1280, 720}, "Panda - Model viewer"), "Create the window")),
-          _engine(expect(Engine::createWithSurface(_window,
-                                                   {.applicationName = "Panda model viewer",
-                                                    .enableImGui = true,
-                                                    .presentationMode = EngineOptions::PresentationMode::Immediate}),
-                         "Create the Engine"))
+        : _window(expect(tools::Window::create({1280, 720}, "Panda - Scene Studio"), "Create the window")),
+          _engine(expect(
+              Engine::createWithSurface(_window, {.applicationName = "Panda - Scene Studio", .enableImGui = true}),
+              "Create the Engine"))
     {
     }
 

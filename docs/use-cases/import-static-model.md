@@ -63,6 +63,6 @@ sequenceDiagram
 ## Related information
 
 - [Import adapter contract](../design/contracts/scene.md#import-adapter) defines path containment, tested formats, supported material content and warning behavior.
-- [UC Use the Panda model viewer](application-model-viewer.md) shows a higher-level application that imports a requested model while editing a Scene.
+- [UC Use the Panda Scene Studio](application-model-viewer.md) shows a higher-level application that imports a requested model while editing a Scene.
 - [UC Save and load a scene document](save-load-scene-document.md) explains how source selectors become portable document references.
-- [Panda model viewer example](../../examples/application/README.md) documents the example's model paths and command-line options.
+- [Panda Scene Studio example](../../examples/application/README.md) documents the example's model paths and command-line options.

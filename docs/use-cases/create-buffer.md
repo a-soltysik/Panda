@@ -185,6 +185,18 @@ owner before `Engine` destruction.
 owners. It does not roll back unrelated completed-upload collection or promise
 byte-for-byte restoration of pool caches, nor recover a lost device.
 
+## Minimal storage-buffer recipe
+
+```cpp
+const auto buffer = panda::expect(engine.getResourceManager().createBuffer({
+    .size = 4096,
+    .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
+    "Create storage buffer");
+```
+
+This allocates storage only; its initial bytes are undefined. Use the separate
+[upload flow](upload-buffer.md) to initialize it before GPU reads.
+
 ## Related information
 
 - [Ownership](../design/contracts/resources.md#ownership),

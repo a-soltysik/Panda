@@ -14,8 +14,7 @@ namespace
 {
 __global__ void advanceParticles(ParticleData* particles, std::uint32_t count, float deltaSeconds)
 {
-    constexpr auto launchHeight = 0.15F;
-    constexpr auto gravityAcceleration = 4.8F;
+    static constexpr auto gravityAcceleration = 4.8F;
     const auto index = (blockIdx.x * blockDim.x) + threadIdx.x;
     if (index >= count)
     {
@@ -26,6 +25,7 @@ __global__ void advanceParticles(ParticleData* particles, std::uint32_t count, f
     auto& particle = particles[index];
     if (particle.velocityAndAge.w >= particle.initialVelocityAndLife.w)
     {
+        static constexpr auto launchHeight = 0.15F;
         particle.positionAndSize = {0.0F, launchHeight, 0.0F, particle.positionAndSize.w};
         particle.velocityAndAge = {particle.initialVelocityAndLife.x,
                                    particle.initialVelocityAndLife.y,

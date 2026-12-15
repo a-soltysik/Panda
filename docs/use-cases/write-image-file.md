@@ -69,4 +69,4 @@ A filesystem write error returns `BackendFailure`; an encoder allocation failure
 - [Offscreen output](../design/contracts/rendering.md#offscreen-output) defines
   pixel extent, order, channel layout and color space.
 - [Offscreen rendering example](../../examples/offscreen_rendering/README.md)
-  renders a cube and saves usable PNG, BMP, JPEG and raw RGBA files.
+  renders a fixed product-style view and saves one PNG after its render completes.

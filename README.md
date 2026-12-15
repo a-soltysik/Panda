@@ -16,7 +16,7 @@ The commands below build the direct rendering example from the source checkout.
 For your own CMake application, the
 [package and toolchain guide](docs/design/package-and-toolchain.md) shows both
 `add_subdirectory` and CPM consumption. See the
-[Simple scene example](examples/simple_scene/README.md) for its rendering flow.
+[First frame example](examples/simple_scene/README.md) for its rendering flow.
 
 ### Windows
 

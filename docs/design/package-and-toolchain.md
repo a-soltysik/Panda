@@ -252,9 +252,10 @@ the build directory when replacing its recorded toolchain/SDK installation.
 
 ### Examples
 
-[`buffer_allocation`](../../examples/buffer_allocation/README.md) demonstrates
-headless Engine-owned allocation, Buffer diagnostics and RAII shutdown through the
-public API. It uses Core only and submits no GPU work.
+[UC Create a buffer](../use-cases/create-buffer.md) and [UC Upload bytes into a
+buffer](../use-cases/upload-buffer.md) show the public allocation and upload
+operations. Allocation publishes an Engine-owned resource without submitting GPU
+work; upload is a separate ordered submission.
 
 `PANDA_BUILD_EXAMPLES` (OFF by default) enables Engine, Tools, Window, Scene,
 Physics, Import and SceneFileIO so the in-tree examples can build together. It does
@@ -267,10 +268,10 @@ framebuffer is suspended. Closing the window ends the loop; destruction releases
 the Engine before the Window, including failure or exception unwinding. Creation,
 event and frame errors are logged and return a failing process exit status.
 
-[`scene_demo`](../../examples/scene_demo/README.md) puts meshes, a camera and a
-directional light into scene objects and renders snapshots from
-`Scene::createRenderView()`. An animated hierarchy demonstrates shared meshes and
-derived world transforms.
+[The scene hierarchy example](../../examples/scene_hierarchy/README.md) puts
+meshes, a camera and a directional light into Scene objects and renders snapshots
+from `Scene::createRenderView()`. Its animated hierarchy demonstrates local
+transforms and derived world transforms.
 
 The [`application`](../../examples/application/README.md) example imports and
 persists a model using the same importer and scene file I/O libraries.

@@ -1,43 +1,34 @@
-# Headless offscreen rendering example
+# Offscreen rendering: one PNG
 
-`offscreen_rendering` creates a headless Engine with `Engine::create()`, uploads a cube,
-and renders four animated frames into one RGBA8 sRGB `OffscreenTarget`. Each frame
-uses `OffscreenRenderer::beginFrame(target)` and `RenderFrame::render(view)`,
-followed by an explicit `readPixels()` call.
-This demonstrates GPU rendering and readback without a display or window-system
-surface.
+`offscreen_rendering` renders a small product-style poster without creating a
+window. It draws three colored spheres on a light plane from a fixed camera with
+one directional light and shadows. A successful run writes one 960 by 640
+`offscreen.png` and prints its path and size.
 
-It also generates a 2048×2048 stripe texture in memory, maps it onto a plane that
-recedes into the distance, and writes `texture_filtering_comparison.png`. The 2×2
-image compares Nearest, Bilinear, Trilinear and Anisotropic 8x with the same camera
-and 4x MSAA request. The program reports the effective sample count and anisotropy;
-unsupported anisotropy is capped or falls back according to the Engine contract.
-The panel order is Nearest (top left), Bilinear (top right), Trilinear (bottom left),
-and Anisotropic 8x (bottom right). MSAA is held constant so the comparison isolates
-texture filtering and texture aliasing. Fine stripes fade toward gray as the mip
-levels average them at a distance; anisotropy retains more detail on the oblique
-surface. MSAA smooths geometric edges and does not restore that texture detail. No
-image assets are required.
+The main path creates an `Engine`, uploads one sphere mesh and one plane mesh in
+one `UploadBatch`, then calls `beginFrame(target)`, `render(view)`,
+`readPixels(target, completion)` and `writePng()`. Readback is tied to the render
+completion point. The target uses Panda's default RGBA8 sRGB format. This example
+needs a Vulkan device but no display server.
 
-For each frame, the program writes PNG, raw RGBA, BMP and JPEG files in its
-working directory (`offscreen_frame_0.*` through `offscreen_frame_3.*`). The raw
-file contains tightly packed, top-to-bottom RGBA bytes without extent metadata.
+## Build and run
 
-Run from the repository root. The example requires the optional `Panda::Tools`
-component for image file export.
+From the repository root:
 
-Windows (MSVC):
+Windows:
 
 ```powershell
 cmake --preset msvc-development
 cmake --build --preset msvc-development --target offscreen_rendering --parallel
-.\build-msvc-development\examples\offscreen_rendering\offscreen_rendering.exe
+Push-Location .\build-msvc-development\examples\offscreen_rendering
+.\offscreen_rendering.exe
+Pop-Location
 ```
 
-Linux (GCC):
+Linux:
 
 ```sh
 cmake --preset gcc-development
 cmake --build --preset gcc-development --target offscreen_rendering --parallel
-./build-gcc-development-Linux/examples/offscreen_rendering/offscreen_rendering
+(cd build-gcc-development-Linux/examples/offscreen_rendering && ./offscreen_rendering)
 ```

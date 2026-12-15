@@ -12,7 +12,7 @@ camera, updates the scene and owns the frame loop. This flow ends with a complet
 or an `Error`; rendering follows
 [UC Render and present an application view](render-view.md).
 
-The [scene demo](../../examples/scene_demo/README.md) shows this path.
+The [scene hierarchy example](../../examples/scene_hierarchy/README.md) shows this path.
 The [simple scene example](../../examples/simple_scene/README.md) shows direct
 renderer use without Scene. For persistence, see
 [UC Save and load a scene document](save-load-scene-document.md).
@@ -144,4 +144,4 @@ the authoritative transforms or component values.
 - [Scene API and transforms](../design/contracts/scene.md#entities-and-transforms) owns hierarchy, TRS validation and
   shear rules.
 - [UC Render and present an application view](render-view.md) explains submission and mesh retention.
-- [Scene demo](../../examples/scene_demo/README.md) shows the complete application loop.
+- [Scene hierarchy](../../examples/scene_hierarchy/README.md) shows the complete application loop.

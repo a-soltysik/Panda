@@ -76,4 +76,9 @@ auto createCudaBackend(panda::Engine& engine) -> std::unique_ptr<ComputeBackend>
     auto backend = std::make_unique<CudaBackend>(engine, std::move(imported));
     return std::unique_ptr<ComputeBackend> {std::move(backend)};
 }
+
+auto cudaBackendAvailable() noexcept -> bool
+{
+    return true;
+}
 }

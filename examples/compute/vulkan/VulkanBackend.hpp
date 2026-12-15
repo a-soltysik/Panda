@@ -7,6 +7,11 @@
 
 #include "ComputeBackend.hpp"
 
+namespace panda
+{
+class Engine;
+}
+
 namespace demo::compute
 {
 class VulkanBackend final : public ComputeBackend

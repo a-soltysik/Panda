@@ -5,7 +5,7 @@
 | Profile | Workload |
 | --- | --- |
 | `smoke` | A fixed floor/cube/sphere scene with a configurable light and shadow workload; mesh uploads happen before timing. |
-| `gpu-particles` | One procedural draw using the [GPU particles example](../examples/gpu_particles/README.md), at 10,000, 100,000 or 1,000,000 instances. |
+| `gpu-particles` | One procedural draw using the benchmark [vertex](shaders/gpu_particles/particle.vert) and [fragment](shaders/gpu_particles/particle.frag) shaders at 10,000, 100,000 or 1,000,000 instances. |
 | `reference-1080p-v1` | A fixed 1920 by 1080 reference fixture with three 30-second measurements after five-second warmups. |
 
 All profiles need a graphical display and a Vulkan 1.3 device with timestamp query support. Use an optimized Release build for performance comparisons and compare the effective settings and device/driver recorded in each report. The [benchmark methodology](../docs/development/benchmarking.md) defines sample boundaries and comparison requirements.

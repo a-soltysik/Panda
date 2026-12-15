@@ -6,7 +6,6 @@ struct Particle
 {
     vec4 positionAndSize;
     vec4 velocityAndAge;
-    vec4 color;
     vec4 initialVelocityAndLife;
 };
 
@@ -20,6 +19,9 @@ layout(push_constant) uniform UpdateParameters
     float deltaSeconds;
 } updateParameters;
 
+const float launchHeight = 0.15;
+const float gravityAcceleration = 4.8;
+
 void main()
 {
     const uint index = gl_GlobalInvocationID.x;
@@ -30,12 +32,12 @@ void main()
     Particle particle = particleBuffer.particles[index];
     if (particle.velocityAndAge.w >= particle.initialVelocityAndLife.w)
     {
-        particle.positionAndSize.xyz = vec3(0.0, 0.15, 0.0);
+        particle.positionAndSize.xyz = vec3(0.0, launchHeight, 0.0);
         particle.velocityAndAge.xyz = particle.initialVelocityAndLife.xyz;
         particle.velocityAndAge.w = 0.0;
     }
     particle.positionAndSize.xyz += particle.velocityAndAge.xyz * updateParameters.deltaSeconds;
-    particle.velocityAndAge.y -= 4.8 * updateParameters.deltaSeconds;
+    particle.velocityAndAge.y -= gravityAcceleration * updateParameters.deltaSeconds;
     particle.velocityAndAge.w += updateParameters.deltaSeconds;
     particleBuffer.particles[index] = particle;
 }

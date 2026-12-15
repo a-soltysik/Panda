@@ -16,6 +16,7 @@
 #include <glm/ext/vector_uint2.hpp>
 #include <limits>
 #include <memory>
+#include <panda/Stopwatch.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/diagnostics/Logger.hpp>
 #include <panda/vulkan/Error.hpp>
@@ -93,6 +94,54 @@ auto isWindowIconified(GLFWwindow* window) -> Result<bool>
         return std::unexpected {std::move(result.error())};
     }
     return iconified;
+}
+
+struct WindowLoopClock
+{
+    Stopwatch stopwatch;
+    bool resetDelta {true};
+};
+
+auto waitForInputAndResetClock(WindowLoopClock& clock) -> Result<void>
+{
+    if (const auto waited = Window::waitForInput(); !waited)
+    {
+        return std::unexpected {waited.error()};
+    }
+    clock.stopwatch.start();
+    clock.resetDelta = true;
+    return {};
+}
+
+auto runActiveFrame(const Window& window,
+                    const Window::FrameCallback& callback,
+                    glm::uvec2 extent,
+                    WindowLoopClock& clock) -> Result<void>
+{
+    const auto deltaSeconds = clock.resetDelta ? 0.0F : clock.stopwatch.deltaSeconds();
+    clock.resetDelta = false;
+    const auto frame = callback(Window::FrameInfo {.framebufferExtent = extent, .deltaSeconds = deltaSeconds});
+    if (!frame)
+    {
+        return std::unexpected {frame.error()};
+    }
+    if (frame->status == FrameResult::Status::Suspended)
+    {
+        return waitForInputAndResetClock(clock);
+    }
+    return window.processInput();
+}
+
+auto processFrame(const Window& window,
+                  const Window::FrameCallback& callback,
+                  glm::uvec2 extent,
+                  WindowLoopClock& clock) -> Result<void>
+{
+    if (extent.x == 0 || extent.y == 0)
+    {
+        return waitForInputAndResetClock(clock);
+    }
+    return runActiveFrame(window, callback, extent, clock);
 }
 }
 
@@ -281,6 +330,31 @@ auto Window::waitForInput() -> Result<void>
     GlfwSession::clearError();
     glfwWaitEvents();
     return GlfwSession::checkError();
+}
+
+auto Window::runLoop(const FrameCallback& callback) const -> Result<void>
+{
+    checkUsable();
+    if (!callback)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Window run loop requires a frame callback")};
+    }
+
+    auto clock = WindowLoopClock {};
+    clock.stopwatch.start();
+    while (!shouldClose())
+    {
+        const auto extent = getFramebufferExtent();
+        if (!extent)
+        {
+            return std::unexpected {extent.error()};
+        }
+        if (const auto processed = processFrame(*this, callback, *extent, clock); !processed)
+        {
+            return processed;
+        }
+    }
+    return {};
 }
 
 auto Window::getId() const -> Id

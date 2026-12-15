@@ -136,6 +136,22 @@ writes and releases unsubmitted staging and destination owners. Engine must
 outlive the batch; destroying Engine with a live unsubmitted batch is a fatal
 lifetime violation.
 
+## Minimal upload recipe
+
+This uploads four integers into a storage buffer created with the
+[buffer allocation recipe](create-buffer.md#minimal-storage-buffer-recipe):
+
+```cpp
+constexpr auto values = std::array<std::uint32_t, 4> {1, 2, 3, 4};
+auto batch = panda::expect(engine.getSubmissionManager().createUploadBatch(), "Create upload batch");
+panda::expect(batch.write(buffer, 0, std::as_bytes(std::span {values})), "Stage values");
+const auto completion = panda::expect(batch.submit(), "Submit upload");
+```
+
+The upload is ordered by Panda before later uses of the same resource. Wait on
+`completion` only when the CPU needs to observe upload completion; ordinary GPU
+use does not require a per-frame CPU wait.
+
 ## Related information
 
 - [UC Reclaim completed upload packets](reclaim-completed-uploads.md) explains when

@@ -54,7 +54,7 @@ void addCamera(scene::Scene& scene)
     const auto camera =
         expect(scene.createEntity({
                    .name = "Still life camera",
-                   .transform = {.position = position, .rotation = rotationToward(position, {0.0F, 0.95F, 0.0F})}
+                   .transform = {.position = position, .rotation = rotationToward(position, {0.25F, 0.95F, 0.0F})}
     }),
                "Create still life camera");
     expect(scene.setCamera(camera,

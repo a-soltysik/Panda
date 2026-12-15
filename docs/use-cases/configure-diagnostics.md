@@ -90,6 +90,37 @@ They do not become recoverable log entries. See the [resource error contract](..
 | **Error&nbsp;1**   | Step 1: `FileSink::open()` cannot append to the requested path | Return its path-bearing error without registering a sink                 | Existing sinks remain active; create the parent directory or choose a writable path, then retry |
 | **Error&nbsp;2**   | Step 4: a sink write or flush fails                            | Report the sink failure directly to stderr and continue with other sinks | The logging call does not return that sink error; repair or remove the failing sink             |
 
+## Example: correct a rejected request
+
+Panda API errors are returned to the caller; they are not automatically written
+to the logger. Inspect the error category and message, and retry only after a
+known input error has been corrected:
+
+```cpp
+auto description = panda::BufferDesc {.size = 0, .usage = panda::BufferUsage::Storage};
+auto buffer = engine.getResourceManager().createBuffer(description);
+if (!buffer)
+{
+    const auto& error = buffer.error();
+    panda::log::error("Buffer request failed: {}", error.message);
+    if (error.code != panda::ErrorCode::InvalidArgument)
+    {
+        return std::unexpected {error};
+    }
+    description.size = 4096;
+    buffer = engine.getResourceManager().createBuffer(description);
+}
+if (!buffer)
+{
+    return std::unexpected {buffer.error()};
+}
+```
+
+An allocation or backend failure needs its own recovery policy; changing the
+size and retrying blindly would hide the original cause. `panda::expect()` and
+`panda::panic()` are fail-fast diagnostics and do not replace this recoverable
+`Result` handling.
+
 ## Outcomes
 
 **Delivered.** Each enabled entry is synchronously offered to every registered
