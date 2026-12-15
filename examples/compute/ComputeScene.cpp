@@ -1,6 +1,8 @@
 #include "ComputeScene.hpp"
 
-#include <demo/compute_scene/ShaderResources.hpp>
+#include <array>
+#include <cstddef>
+#include <demo/compute/ShaderResources.hpp>
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/trigonometric.hpp>
 #include <panda/Engine.hpp>
@@ -11,22 +13,19 @@
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/submission/UploadBatch.hpp>
+#include <ranges>
 #include <span>
 #include <tuple>
-#include <utility>
 #include <vector>
 
 #include "ParticleData.hpp"
 
 namespace demo::compute
 {
-namespace
+auto createParticleProgram(const panda::Engine& engine) -> panda::ShaderProgram
 {
-auto createProgram(const panda::Engine& engine) -> panda::ShaderProgram
-{
-    const auto vertex = panda::expect(demo::compute_scene::findShader("particles.vert"), "Find particle vertex shader");
-    const auto fragment =
-        panda::expect(demo::compute_scene::findShader("particles.frag"), "Find particle fragment shader");
+    const auto vertex = panda::expect(demo::compute::findShader("particles.vert"), "Find particle vertex shader");
+    const auto fragment = panda::expect(demo::compute::findShader("particles.frag"), "Find particle fragment shader");
     return panda::expect(
         engine.getResourceManager().createShaderProgram({
             .vertex = {.words = vertex.words,   .stage = panda::ShaderStage::Vertex,   .label = vertex.key  },
@@ -37,11 +36,21 @@ auto createProgram(const panda::Engine& engine) -> panda::ShaderProgram
         "Create particle program");
 }
 
+namespace
+{
+struct alignas(4U * sizeof(float)) ParticleDrawParameters
+{
+    float aspectRatio {};
+    std::array<float, 3> padding {};
+};
+
+static_assert(sizeof(ParticleDrawParameters) == 4U * sizeof(float));
+
 auto createCamera(glm::uvec2 extent) -> panda::RenderCamera
 {
     return panda::expect(panda::createPerspectiveCamera({
-                             .position = {3.8F, 3.2F, 6.5F},
-                             .target = {0.0F, 1.2F, 0.0F},
+                             .position = {1.2F, 1.4F, 2.0F},
+                             .target = {0.0F, 0.8F, 0.0F},
                              .up = {0.0F, 1.0F, 0.0F},
                              .verticalFieldOfViewRadians = glm::radians(55.0F),
                              .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
@@ -50,11 +59,21 @@ auto createCamera(glm::uvec2 extent) -> panda::RenderCamera
     }),
                          "Create camera");
 }
-}
 
-auto createScene(const panda::Engine& engine) -> Scene
+auto createResources(const panda::Buffer& buffer, glm::uvec2 extent) -> panda::ShaderResources
 {
-    return {.program = createProgram(engine)};
+    const auto parameters =
+        ParticleDrawParameters {.aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y)};
+    const auto bytes = std::as_bytes(std::span {&parameters, std::size_t {1}});
+    return panda::ShaderResources {
+        std::vector {panda::ShaderResourceBinding {
+                         .name = "particleBuffer",
+                         .resource = panda::ShaderBufferRange {.buffer = buffer, .size = buffer.getSize()}},
+                     panda::ShaderResourceBinding {
+                         .name = "drawParameters",
+                         .resource = panda::ShaderUniformBlock {.bytes = std::vector(std::from_range, bytes)}}}
+    };
+}
 }
 
 void uploadInitialParticles(const panda::Engine& engine, const panda::Buffer& buffer)
@@ -65,24 +84,23 @@ void uploadInitialParticles(const panda::Engine& engine, const panda::Buffer& bu
     std::ignore = panda::expect(upload.submit(), "Submit particle upload");
 }
 
-auto createView(const Scene& scene, const panda::Buffer& buffer, glm::uvec2 extent) -> panda::RenderView
+auto createView(const panda::ShaderProgram& program, const panda::Buffer& buffer, glm::uvec2 extent)
+    -> panda::RenderView
 {
-    auto resources = panda::ShaderResources {std::vector {panda::ShaderResourceBinding {
-        .name = "particleBuffer",
-        .resource = panda::ShaderBufferRange {.buffer = buffer, .size = buffer.getSize()}}}};
     return {.camera = createCamera(extent),
             .lights = {},
             .meshes = {},
             .environment = {},
             .skybox = {},
-            .proceduralDraws = {{.shaderProgram = scene.program,
-                                 .shaderResources = std::move(resources),
+            .proceduralDraws = {{.shaderProgram = program,
+                                 .shaderResources = createResources(buffer, extent),
                                  .vertexCount = 6,
                                  .instanceCount = particleCount}}};
 }
 
-void updateCamera(panda::RenderView& view, glm::uvec2 extent)
+void updateView(panda::RenderView& view, const panda::Buffer& buffer, glm::uvec2 extent)
 {
     view.camera = createCamera(extent);
+    view.proceduralDraws.front().shaderResources = createResources(buffer, extent);
 }
 }

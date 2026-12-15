@@ -1,8 +1,7 @@
-#include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <expected>
@@ -11,12 +10,12 @@
 #include <glm/ext/vector_float4.hpp>
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/geometric.hpp>
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
 #include <iostream>
 #include <memory>
 #include <panda/Engine.hpp>
-#include <panda/Stopwatch.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/diagnostics/Logger.hpp>
@@ -31,82 +30,36 @@
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Mesh.hpp>
-#include <panda/resources/ResourceManager.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/Scene.hpp>
-#include <panda/submission/CompletionPoint.hpp>
-#include <panda/submission/SubmissionManager.hpp>
 #include <panda/submission/UploadBatch.hpp>
 #include <panda/tools/gui/Window.hpp>
 #include <string>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace
 {
-constexpr auto hammerPivot = glm::vec3 {0.0F, 4.4F, 0.0F};
-constexpr auto hammerHandleHalfExtents = glm::vec3 {0.12F, 1.75F, 0.12F};
-constexpr auto hammerHeadHalfExtents = glm::vec3 {0.85F, 0.22F, 1.8F};
-constexpr auto hammerSupportHalfExtents = glm::vec3 {1.1F, 0.14F, 0.18F};
-constexpr auto endStopHalfExtents = glm::vec3 {0.25F, 1.2F, 3.4F};
-constexpr auto hammerHandleCenterOffset = 1.75F;
-constexpr auto hammerHeadCenterOffset = 3.55F;
-constexpr auto hammerSwingRange = 0.75F;
-constexpr auto poolColumns = std::size_t {8};
-constexpr auto poolRows = std::size_t {6};
-constexpr auto ballRadius = 0.5F;
-constexpr auto hammerSupportTint = glm::vec4 {0.24F, 0.28F, 0.34F, 1.0F};
+constexpr auto targetHeight = 2.4F;
+constexpr auto pendulumRestGap = 0.1F;
+constexpr auto pendulumHalfLength = (targetHeight - pendulumRestGap) / 2.0F;
+constexpr auto pendulumHalfExtents = glm::vec3 {0.12F, pendulumHalfLength, 0.18F};
+constexpr auto pendulumPeriod = 4.0F;
+constexpr auto ballRadius = 0.24F;
+constexpr auto ballClearance = 0.04F;
 
-auto createAccumulator(const panda::physics::PhysicsWorld& world) -> panda::physics::FixedStepAccumulator
-{
-    static constexpr auto maximumCatchUpSteps = std::size_t {5};
-    const auto fixedStep = panda::expect(world.getFixedTimeStep(), "Read fixed time step");
-    return panda::expect(panda::physics::FixedStepAccumulator::create(fixedStep, maximumCatchUpSteps),
-                         "Create fixed-step accumulator");
-}
-
-auto createScaledCubeGeometry(glm::vec3 halfExtents) -> panda::Geometry
-{
-    static constexpr auto cubeScaleFactor = 2.0F;
-    static constexpr auto geometryTolerance = 0.0001F;
-    auto geometry = panda::createCubeGeometry();
-    for (auto& vertex : geometry.vertices)
-    {
-        vertex.position *= cubeScaleFactor * halfExtents;
-    }
-    const auto hasColliderCorner = std::ranges::any_of(geometry.vertices, [halfExtents](const auto& vertex) {
-        const auto absolutePosition = glm::abs(vertex.position);
-        return std::abs(absolutePosition.x - halfExtents.x) <= geometryTolerance &&
-               std::abs(absolutePosition.y - halfExtents.y) <= geometryTolerance &&
-               std::abs(absolutePosition.z - halfExtents.z) <= geometryTolerance;
-    });
-    panda::expect(hasColliderCorner, "Scaled hammer mesh does not match its collider extents");
-    return geometry;
-}
-
-auto getHammerPose(float angle, float localHeight) -> panda::physics::Pose
-{
-    const auto vertical = glm::vec3 {glm::sin(angle), -glm::cos(angle), 0.0F};
-    return {.position = hammerPivot + localHeight * vertical,
-            .rotation = glm::angleAxis(angle, glm::vec3 {0.0F, 0.0F, 1.0F})};
-}
-
-void submitGeometry(const panda::Engine& engine, panda::UploadBatch& batch)
-{
-    const auto completion = panda::expect(batch.submit(), "Submit geometry upload");
-    const auto status = panda::expect(engine.getSubmissionManager().wait(completion, std::chrono::seconds {10}),
-                                      "Wait for geometry upload");
-    panda::expect(status == panda::WaitStatus::Completed, "Geometry upload did not complete");
-}
-
-struct Meshes
+struct SceneMeshes
 {
     panda::Mesh sphere;
-    panda::Mesh ground;
-    panda::Mesh hammerHandle;
-    panda::Mesh hammerHead;
-    panda::Mesh hammerSupport;
-    panda::Mesh endStop;
+    panda::Mesh floor;
+    panda::Mesh pendulum;
+};
+
+struct Ball
+{
+    panda::physics::Body body;
+    glm::vec3 initialPosition;
 };
 
 struct Demo
@@ -115,274 +68,244 @@ struct Demo
     panda::physics::PhysicsWorld world;
     panda::physics::SceneBinding binding {
         panda::expect(panda::physics::SceneBinding::create(world, scene), "Create Scene binding")};
-    panda::scene::Entity hammerHandle;
-    panda::scene::Entity hammerHead;
-    panda::physics::FixedStepAccumulator accumulator {createAccumulator(world)};
+    panda::scene::Entity pendulum;
+    std::vector<Ball> balls;
     float simulationTime {};
+    std::uint32_t cycle {};
 };
 
-auto createMeshes(const panda::Engine& engine) -> Meshes
+auto createAccumulator(const panda::physics::PhysicsWorld& world) -> panda::physics::FixedStepAccumulator
 {
-    const auto sphereGeometry = panda::expect(panda::createSphereGeometry(), "Create sphere geometry");
-    const auto groundGeometry = panda::createPlaneGeometry();
-    const auto hammerHandleGeometry = createScaledCubeGeometry(hammerHandleHalfExtents);
-    const auto hammerHeadGeometry = createScaledCubeGeometry(hammerHeadHalfExtents);
-    const auto hammerSupportGeometry = createScaledCubeGeometry(hammerSupportHalfExtents);
-    const auto endStopGeometry = createScaledCubeGeometry(endStopHalfExtents);
-    auto meshes = Meshes {
+    constexpr auto maximumCatchUpSteps = std::size_t {5};
+    const auto fixedStep = panda::expect(world.getFixedTimeStep(), "Read physics fixed step");
+    return panda::expect(panda::physics::FixedStepAccumulator::create(fixedStep, maximumCatchUpSteps),
+                         "Create fixed-step accumulator");
+}
+
+auto createSceneMeshes(const panda::Engine& engine) -> SceneMeshes
+{
+    auto sphereGeometry = panda::expect(panda::createSphereGeometry(), "Create sphere geometry");
+    constexpr auto sphereDiameter = 2.0F * ballRadius;
+    for (auto& vertex : sphereGeometry.vertices)
+    {
+        vertex.position *= sphereDiameter;
+    }
+    const auto floorGeometry = panda::createPlaneGeometry();
+    auto pendulumGeometry = panda::createCubeGeometry();
+    static constexpr auto pendulumSize = 2.0F * pendulumHalfExtents;
+    for (auto& vertex : pendulumGeometry.vertices)
+    {
+        vertex.position *= pendulumSize;
+    }
+    auto meshes = SceneMeshes {
         .sphere =
             panda::expect(engine.getResourceManager().createMeshFromGeometry(sphereGeometry), "Create sphere mesh"),
-        .ground =
-            panda::expect(engine.getResourceManager().createMeshFromGeometry(groundGeometry), "Create ground mesh"),
-        .hammerHandle = panda::expect(engine.getResourceManager().createMeshFromGeometry(hammerHandleGeometry),
-                                      "Create hammer handle mesh"),
-        .hammerHead = panda::expect(engine.getResourceManager().createMeshFromGeometry(hammerHeadGeometry),
-                                    "Create hammer head mesh"),
-        .hammerSupport = panda::expect(engine.getResourceManager().createMeshFromGeometry(hammerSupportGeometry),
-                                       "Create hammer support mesh"),
-        .endStop = panda::expect(engine.getResourceManager().createMeshFromGeometry(endStopGeometry),
-                                 "Create ball stop mesh")};
-    auto batch = panda::expect(engine.getSubmissionManager().createUploadBatch(), "Create geometry upload batch");
-    panda::expect(batch.write(meshes.sphere, sphereGeometry), "Upload sphere geometry");
-    panda::expect(batch.write(meshes.ground, groundGeometry), "Upload ground geometry");
-    panda::expect(batch.write(meshes.hammerHandle, hammerHandleGeometry), "Upload hammer handle mesh");
-    panda::expect(batch.write(meshes.hammerHead, hammerHeadGeometry), "Upload hammer head mesh");
-    panda::expect(batch.write(meshes.hammerSupport, hammerSupportGeometry), "Upload hammer support mesh");
-    panda::expect(batch.write(meshes.endStop, endStopGeometry), "Upload ball stop mesh");
-    submitGeometry(engine, batch);
+        .floor = panda::expect(engine.getResourceManager().createMeshFromGeometry(floorGeometry), "Create floor mesh"),
+        .pendulum = panda::expect(engine.getResourceManager().createMeshFromGeometry(pendulumGeometry),
+                                  "Create pendulum mesh")};
+    auto upload = panda::expect(engine.getSubmissionManager().createUploadBatch(), "Create geometry upload");
+    panda::expect(upload.write(meshes.sphere, sphereGeometry), "Upload sphere mesh");
+    panda::expect(upload.write(meshes.floor, floorGeometry), "Upload floor mesh");
+    panda::expect(upload.write(meshes.pendulum, pendulumGeometry), "Upload pendulum mesh");
+    std::ignore = panda::expect(upload.submit(), "Submit geometry upload");
     return meshes;
 }
 
 auto createObject(panda::scene::Scene& scene,
-                  panda::scene::MeshInstance mesh,
-                  panda::Transform transform = {},
-                  std::string name = {}) -> panda::scene::Entity
+                  panda::Mesh mesh,
+                  glm::vec4 tint,
+                  panda::Transform transform,
+                  std::string name) -> panda::scene::Entity
 {
     const auto entity =
         panda::expect(scene.createEntity({.name = std::move(name), .transform = transform}), "Create scene object");
-    panda::expect(scene.setMesh(entity, std::move(mesh)), "Attach scene mesh");
+    panda::expect(scene.setMesh(entity, panda::scene::MeshInstance {.mesh = std::move(mesh), .tint = tint}),
+                  "Attach scene mesh");
     return entity;
 }
 
-void setupScene(panda::scene::Scene& scene, const Meshes& meshes)
+void setupScene(Demo& demo, const SceneMeshes& meshes)
 {
-    static constexpr auto cameraFieldOfView = 50.0F;
-    static constexpr auto cameraPosition = glm::vec3 {6.0F, 5.0F, 9.0F};
-    const auto camera = panda::expect(scene.createEntity({
-                                          .name = "Camera",
-                                          .transform = {.position = cameraPosition,
-                                                        .rotation = glm::quatLookAtRH(glm::normalize(-cameraPosition),
-                                                        glm::vec3 {0.0F, 1.0F, 0.0F})}
+    static constexpr auto trackTint = glm::vec4 {0.72F, 0.76F, 0.82F, 1.0F};
+    const auto cameraPosition = glm::vec3 {2.4F, 2.8F, 7.5F};
+    const auto cameraTarget = glm::vec3 {0.0F, 1.0F, 0.0F};
+    const auto camera =
+        panda::expect(demo.scene.createEntity({
+                          .name = "Camera",
+                          .transform = {.position = cameraPosition,
+                                        .rotation = glm::quatLookAtRH(glm::normalize(cameraTarget - cameraPosition),
+                                        {0.0F, 1.0F, 0.0F})}
     }),
-                                      "Create camera");
-    panda::expect(scene.setCamera(
-                      camera,
-                      panda::scene::PerspectiveCamera {.verticalFieldOfViewRadians = glm::radians(cameraFieldOfView)}),
-                  "Attach camera lens");
-    panda::expect(scene.setActiveCamera(camera), "Select camera");
-    const auto light = panda::expect(
-        scene.createEntity({.name = "Sun",
-                            .transform = {.rotation = glm::quatLookAtRH(glm::normalize(glm::vec3 {0.4F, -0.8F, 0.5F}),
-                                                                        glm::vec3 {0.0F, 1.0F, 0.0F})}}),
-        "Create light");
-    panda::expect(scene.setLight(light, panda::scene::DirectionalLight {.shadow = panda::ShadowSettings {}}),
-                  "Attach directional light");
-    const auto ground = createObject(scene,
-                                     panda::scene::MeshInstance {
-                                         .mesh = meshes.ground
+                      "Create camera");
+    panda::expect(
+        demo.scene.setCamera(camera,
+                             panda::scene::PerspectiveCamera {.verticalFieldOfViewRadians = glm::radians(33.0F)}),
+        "Attach camera lens");
+    panda::expect(demo.scene.setActiveCamera(camera), "Select camera");
+    const auto light =
+        panda::expect(demo.scene.createEntity(
+                          {.name = "Key light",
+                           .transform = {.rotation = glm::quatLookAtRH(glm::normalize(glm::vec3 {0.45F, -0.8F, -0.5F}),
+                                                                       {0.0F, 1.0F, 0.0F})}}),
+                      "Create directional light");
+    panda::expect(demo.scene.setLight(light, panda::scene::DirectionalLight {}), "Attach directional light");
+    static_cast<void>(createObject(demo.scene,
+                                   meshes.floor,
+                                   trackTint,
+                                   {
+                                       .position = {0.0F, -0.04F, 0.0F},
+                                       .scale = {8.0F, 1.0F,   8.0F}
     },
-                                     {.position = {0.0F, -0.05F, 0.0F}, .scale = {20.0F, 1.0F, 20.0F}},
-                                     "Ground");
-    static_cast<void>(ground);
+                                   "Track"));
 }
 
-void createStaticCollider(Demo& demo)
+auto pendulumPose(float time) -> panda::physics::Pose
 {
-    static_cast<void>(panda::expect(
-        demo.world.createBody({.type = panda::physics::BodyType::Static, .shape = panda::physics::PlaneShape {}}),
-        "Create floor collider"));
+    static constexpr auto swingDegrees = 40.0F;
+    static constexpr auto swingRadians = glm::radians(swingDegrees);
+    const auto angle = swingRadians * std::sin(glm::two_pi<float>() * time / pendulumPeriod);
+    const auto direction = glm::vec3 {std::sin(angle), -std::cos(angle), 0.0F};
+    const auto position = glm::vec3 {0.0F, targetHeight, 0.0F} + direction * pendulumHalfExtents.y;
+    const auto rotation = glm::angleAxis(angle, glm::vec3 {0.0F, 0.0F, 1.0F});
+    return {.position = position, .rotation = rotation};
 }
 
-void createEndStop(Demo& demo, const Meshes& meshes)
+void createPendulum(Demo& demo, const SceneMeshes& meshes)
 {
-    static constexpr auto bumperPosition = glm::vec3 {4.3F, 1.2F, 0.0F};
-    const auto wall = createObject(demo.scene,
-                                   panda::scene::MeshInstance {.mesh = meshes.endStop, .tint = hammerSupportTint},
-                                   {.position = bumperPosition},
-                                   "Ball end stop");
+    static constexpr auto pendulumTint = glm::vec4 {0.94F, 0.55F, 0.17F, 1.0F};
+    const auto pose = pendulumPose(0.0F);
+    demo.pendulum = createObject(demo.scene,
+                                 meshes.pendulum,
+                                 pendulumTint,
+                                 {.position = pose.position, .rotation = pose.rotation},
+                                 "Pendulum");
     const auto body =
-        panda::expect(demo.world.createBody({.type = panda::physics::BodyType::Static,
-                                             .shape = panda::physics::BoxShape {.halfExtents = endStopHalfExtents},
-                                             .pose = {.position = bumperPosition}}),
-                      "Create ball end stop");
-    panda::expect(demo.binding.bind(body, wall), "Bind ball end stop");
-}
-
-void createPendulumSupport(Demo& demo, const Meshes& meshes)
-{
-    const auto support =
-        createObject(demo.scene,
-                     panda::scene::MeshInstance {.mesh = meshes.hammerSupport, .tint = hammerSupportTint},
-                     {.position = hammerPivot},
-                     "Pendulum support");
-    const auto body = panda::expect(
-        demo.world.createBody({.type = panda::physics::BodyType::Static,
-                               .shape = panda::physics::BoxShape {.halfExtents = hammerSupportHalfExtents},
-                               .pose = {.position = hammerPivot}}),
-        "Create pendulum support");
-    panda::expect(demo.binding.bind(body, support), "Bind pendulum support");
-}
-
-void createKinematicHammer(Demo& demo, const Meshes& meshes)
-{
-    static constexpr auto hammerHandleTint = glm::vec4 {0.5F, 0.24F, 0.08F, 1.0F};
-    static constexpr auto hammerHeadTint = glm::vec4 {0.72F, 0.76F, 0.82F, 1.0F};
-    static constexpr auto initialAngle = -hammerSwingRange;
-    const auto initialHandlePose = getHammerPose(initialAngle, hammerHandleCenterOffset);
-    const auto initialHeadPose = getHammerPose(initialAngle, hammerHeadCenterOffset);
-    demo.hammerHandle = createObject(demo.scene,
-                                     panda::scene::MeshInstance {.mesh = meshes.hammerHandle, .tint = hammerHandleTint},
-                                     {.position = initialHandlePose.position, .rotation = initialHandlePose.rotation},
-                                     "Hammer handle");
-    demo.hammerHead = createObject(demo.scene,
-                                   panda::scene::MeshInstance {.mesh = meshes.hammerHead, .tint = hammerHeadTint},
-                                   {.position = initialHeadPose.position, .rotation = initialHeadPose.rotation},
-                                   "Hammer head");
-    const auto handleBody =
         panda::expect(demo.world.createBody({.type = panda::physics::BodyType::Kinematic,
-                                             .shape = panda::physics::BoxShape {.halfExtents = hammerHandleHalfExtents},
-                                             .pose = initialHandlePose}),
-                      "Create kinematic hammer handle");
-    const auto headBody =
-        panda::expect(demo.world.createBody({.type = panda::physics::BodyType::Kinematic,
-                                             .shape = panda::physics::BoxShape {.halfExtents = hammerHeadHalfExtents},
-                                             .pose = initialHeadPose}),
-                      "Create kinematic hammer head");
-    panda::expect(demo.binding.bind(handleBody, demo.hammerHandle), "Bind hammer handle");
-    panda::expect(demo.binding.bind(headBody, demo.hammerHead), "Bind hammer head");
+                                             .shape = panda::physics::BoxShape {.halfExtents = pendulumHalfExtents},
+                                             .pose = pose}),
+                      "Create kinematic pendulum");
+    panda::expect(demo.binding.bind(body, demo.pendulum), "Bind pendulum to Scene");
 }
 
-void createDynamicBall(Demo& demo, const Meshes& meshes, glm::vec3 position, glm::vec4 tint)
+void createBall(Demo& demo,
+                const SceneMeshes& meshes,
+                const glm::vec4& tint,
+                glm::vec3 position,
+                panda::scene::MaterialId materialId)
 {
-    static constexpr auto ballFriction = 0.45F;
-    static constexpr auto ballRestitution = 0.7F;
-    const auto ball = createObject(demo.scene,
-                                   panda::scene::MeshInstance {.mesh = meshes.sphere, .tint = tint},
-                                   {.position = position});
-    const auto ballBody =
-        panda::expect(demo.world.createBody({.shape = panda::physics::SphereShape {.radius = ballRadius},
-                                             .pose = {.position = position},
-                                             .restitution = ballRestitution,
-                                             .friction = ballFriction}),
-                      "Create dynamic sphere collider");
-    panda::expect(demo.binding.bind(ballBody, ball), "Bind dynamic sphere");
+    static constexpr auto ballRestitution = 0.18F;
+    static constexpr auto ballFriction = 0.72F;
+    const auto entity =
+        panda::expect(demo.scene.createEntity({.name = "Ball", .transform = {.position = position}}), "Create ball");
+    panda::expect(
+        demo.scene.setMesh(entity,
+                           panda::scene::MeshInstance {.mesh = meshes.sphere, .tint = tint, .materialId = materialId}),
+        "Attach glossy sphere mesh");
+    const auto body = panda::expect(demo.world.createBody({.shape = panda::physics::SphereShape {.radius = ballRadius},
+                                                           .pose = {.position = position},
+                                                           .restitution = ballRestitution,
+                                                           .friction = ballFriction}),
+                                    "Create dynamic ball");
+    panda::expect(demo.binding.bind(body, entity), "Bind ball to Scene");
+    demo.balls.push_back({.body = body, .initialPosition = position});
 }
 
-void createShowcaseBallRow(Demo& demo, const Meshes& meshes, std::size_t row)
+void createBalls(Demo& demo, const SceneMeshes& meshes)
 {
-    static constexpr auto poolSpacing = 2.0F * ballRadius;
-    static constexpr auto poolStartX = -static_cast<float>(poolColumns - 1) * poolSpacing / 2.0F;
-    static constexpr auto poolStartZ = -static_cast<float>(poolRows - 1) * poolSpacing / 2.0F;
-    static constexpr auto poolTints = std::array {
-        glm::vec4 {0.2F,  0.55F, 1.0F,  1.0F},
-        glm::vec4 {1.0F,  0.68F, 0.15F, 1.0F},
-        glm::vec4 {0.25F, 0.9F,  0.5F,  1.0F},
+    static constexpr auto ballTints = std::array {
+        glm::vec4 {0.12F, 0.52F, 0.92F, 1.0F},
+        glm::vec4 {0.94F, 0.25F, 0.22F, 1.0F},
+        glm::vec4 {0.22F, 0.76F, 0.43F, 1.0F},
+        glm::vec4 {0.96F, 0.68F, 0.12F, 1.0F},
+        glm::vec4 {0.62F, 0.31F, 0.87F, 1.0F},
+        glm::vec4 {0.12F, 0.77F, 0.78F, 1.0F},
     };
-    const auto rowOffset = static_cast<float>(row) * poolSpacing;
-    for (auto column = std::size_t {}; column < poolColumns; ++column)
+    auto ballMaterial = panda::Material {};
+    ballMaterial.metallic = 0.15F;
+    ballMaterial.roughness = 0.14F;
+    const auto materialId = panda::expect(demo.scene.registerMaterial(ballMaterial), "Register glossy ball material");
+    static constexpr auto ballSpacing = (2.0F * ballRadius) + ballClearance;
+    static constexpr auto rowHalfWidth = static_cast<float>(ballTints.size() - 1U) * ballSpacing / 2.0F;
+    for (auto index = std::size_t {}; index < ballTints.size(); ++index)
     {
-        const auto columnOffset = static_cast<float>(column) * poolSpacing;
-        const auto position = glm::vec3 {poolStartX + columnOffset, ballRadius, poolStartZ + rowOffset};
-        createDynamicBall(demo, meshes, position, poolTints.at(column % poolTints.size()));
+        const auto x = -rowHalfWidth + (static_cast<float>(index) * ballSpacing);
+        createBall(demo, meshes, ballTints[index], {x, ballRadius, 0.0F}, materialId);
     }
 }
 
-void createShowcaseBalls(Demo& demo, const Meshes& meshes)
+void setupDemo(Demo& demo, const SceneMeshes& meshes)
 {
-    for (auto row = std::size_t {}; row < poolRows; ++row)
-    {
-        createShowcaseBallRow(demo, meshes, row);
-    }
+    setupScene(demo, meshes);
+    std::ignore = panda::expect(
+        demo.world.createBody({.type = panda::physics::BodyType::Static, .shape = panda::physics::PlaneShape {}}),
+        "Create static track plane");
+    createPendulum(demo, meshes);
+    createBalls(demo, meshes);
 }
 
-void setupDemo(Demo& demo, const Meshes& meshes)
+auto resetBallsForCycle(Demo& demo) -> panda::Result<void>
 {
-    setupScene(demo.scene, meshes);
-    createStaticCollider(demo);
-    createEndStop(demo, meshes);
-    createPendulumSupport(demo, meshes);
-    createKinematicHammer(demo, meshes);
-    createShowcaseBalls(demo, meshes);
+    const auto cycle = static_cast<std::uint32_t>(demo.simulationTime / pendulumPeriod);
+    if (cycle != demo.cycle)
+    {
+        for (const auto& ball : demo.balls)
+        {
+            if (const auto reset = demo.world.teleport(ball.body, {.position = ball.initialPosition}); !reset)
+            {
+                return std::unexpected(reset.error());
+            }
+        }
+        demo.cycle = cycle;
+    }
+    return {};
 }
 
-auto setEntityPose(panda::scene::Scene& scene, const panda::scene::Entity& entity, const panda::physics::Pose& pose)
-    -> panda::Result<void>
+auto advanceOneStep(Demo& demo, const panda::physics::FixedStepAccumulator& accumulator) -> panda::Result<void>
 {
-    auto transform = scene.getLocalTransform(entity);
-    if (!transform)
+    demo.simulationTime += accumulator.getFixedTimeStep();
+    if (const auto reset = resetBallsForCycle(demo); !reset)
     {
-        return std::unexpected(transform.error());
+        return std::unexpected(reset.error());
     }
-    transform->position = pose.position;
-    transform->rotation = pose.rotation;
-    return scene.setLocalTransform(entity, *transform);
-}
-
-auto advanceOneStep(Demo& demo) -> panda::Result<void>
-{
-    static constexpr auto hammerSwingRate = 1.8F;
-    demo.simulationTime += demo.accumulator.getFixedTimeStep();
-    const auto angle = -hammerSwingRange * glm::cos(demo.simulationTime * hammerSwingRate);
-    const auto handlePose = getHammerPose(angle, hammerHandleCenterOffset);
-    const auto headPose = getHammerPose(angle, hammerHeadCenterOffset);
-    if (auto result = setEntityPose(demo.scene, demo.hammerHandle, handlePose); !result)
+    const auto target = pendulumPose(demo.simulationTime);
+    if (const auto update =
+            demo.scene.setLocalTransform(demo.pendulum, {.position = target.position, .rotation = target.rotation});
+        !update)
     {
-        return std::unexpected(result.error());
-    }
-    if (auto result = setEntityPose(demo.scene, demo.hammerHead, headPose); !result)
-    {
-        return std::unexpected(result.error());
+        return std::unexpected(update.error());
     }
     return demo.binding.step();
 }
 
-void renderScene(const panda::tools::Window& window, const panda::Engine& engine, panda::scene::Scene& scene)
+auto renderFrame(const panda::Engine& engine, panda::scene::Scene& scene, glm::uvec2 extent)
+    -> panda::Result<panda::FrameResult>
 {
-    const auto extent = panda::expect(window.getFramebufferExtent(), "Read framebuffer extent");
-    const auto aspect = static_cast<float>(extent.x) / static_cast<float>(extent.y);
-    auto view = panda::expect(scene.createRenderView(aspect), "Create render view");
-    const auto frame = panda::expect(engine.getWindowRenderer().beginFrame().and_then([&](auto&& scope) {
-        return scope.render(view);
-    }),
-                                     "Render physics scene");
-    panda::expect(frame.status == panda::FrameResult::Status::Suspended ? panda::tools::Window::waitForInput()
-                                                                        : window.processInput(),
-                  "Process window input");
+    auto view = scene.createRenderView(static_cast<float>(extent.x) / static_cast<float>(extent.y));
+    if (!view)
+    {
+        return std::unexpected {view.error()};
+    }
+    return engine.getWindowRenderer().beginFrame().and_then([&](auto&& scope) {
+        return scope.render(*view);
+    });
 }
 
-void run(const panda::tools::Window& window, const panda::Engine& engine)
+void run(const panda::tools::Window& window, const panda::Engine& engine, const SceneMeshes& meshes)
 {
-    const auto meshes = createMeshes(engine);
     auto demo = Demo {};
     setupDemo(demo, meshes);
-    auto stopwatch = panda::Stopwatch {};
-    stopwatch.start();
-    while (!window.shouldClose())
-    {
-        if (panda::expect(window.isMinimized(), "Check minimized state"))
-        {
-            panda::expect(panda::tools::Window::waitForInput(), "Wait while minimized");
-            stopwatch.start();
-            continue;
-        }
-        const auto elapsed = stopwatch.deltaSeconds();
-        std::ignore = panda::expect(demo.accumulator.advance(elapsed,
-                                                             [&demo] {
-                                                                 return advanceOneStep(demo);
-                                                             }),
-                                    "Advance physics at a fixed rate");
-        renderScene(window, engine, demo.scene);
-    }
+    auto accumulator = createAccumulator(demo.world);
+    panda::expect(window.runLoop([&](panda::tools::Window::FrameInfo frame) -> panda::Result<panda::FrameResult> {
+        return accumulator
+            .advance(frame.deltaSeconds,
+                     [&demo, &accumulator] {
+                         return advanceOneStep(demo, accumulator);
+                     })
+            .and_then([&](auto) {
+                return renderFrame(engine, demo.scene, frame.framebufferExtent);
+            });
+    }),
+                  "Run physics demo");
 }
 }
 
@@ -392,12 +315,12 @@ auto main() -> int
     {
         std::ignore = panda::log::Logger::instance().addSink(std::make_unique<panda::log::StreamSink>(std::clog));
         const auto window =
-            panda::expect(panda::tools::Window::create({1280, 720}, "Panda - Physics prototype"), "Create window");
-        const auto engine = panda::expect(
-            panda::Engine::createWithSurface(window,
-                                             {.applicationName = "Panda physics prototype", .enableValidation = true}),
-            "Create Engine");
-        run(window, engine);
+            panda::expect(panda::tools::Window::create({1280, 720}, "Panda - Physics demo"), "Create window");
+        const auto engine =
+            panda::expect(panda::Engine::createWithSurface(window, {.applicationName = "Panda physics demo"}),
+                          "Create Engine");
+        const auto meshes = createSceneMeshes(engine);
+        run(window, engine, meshes);
         return EXIT_SUCCESS;
     }
     catch (const std::exception& error)

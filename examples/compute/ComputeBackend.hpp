@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <memory>
 #include <panda/resources/Buffer.hpp>
-#include <string_view>
 
 namespace panda
 {
@@ -18,7 +17,6 @@ enum class BackendKind : std::uint8_t
     Cuda
 };
 
-/// @brief Application-facing operations common to the Vulkan and CUDA examples.
 class ComputeBackend
 {
 public:
@@ -33,8 +31,7 @@ public:
     virtual void update(float deltaSeconds) = 0;
 };
 
-[[nodiscard]] auto parseBackendKind(std::string_view name) -> BackendKind;
-[[nodiscard]] auto createBackend(panda::Engine& engine, BackendKind kind) -> std::unique_ptr<ComputeBackend>;
+[[nodiscard]] auto cudaBackendAvailable() noexcept -> bool;
 [[nodiscard]] auto createVulkanBackend(const panda::Engine& engine) -> std::unique_ptr<ComputeBackend>;
 [[nodiscard]] auto createCudaBackend(panda::Engine& engine) -> std::unique_ptr<ComputeBackend>;
 }

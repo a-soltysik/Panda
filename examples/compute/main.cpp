@@ -1,11 +1,12 @@
 #include <cstddef>
+#include <cstdlib>
 #include <exception>
 #include <glm/ext/vector_uint2.hpp>
+#include <iostream>
+#include <memory>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
-#include <panda/Stopwatch.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/rendering/FrameResult.hpp>
 #include <panda/tools/gui/Window.hpp>
 #include <span>
 #include <string_view>
@@ -20,54 +21,58 @@ auto parseArguments(int argc, char** argv) -> demo::compute::BackendKind
     const auto arguments = std::span {argv, static_cast<std::size_t>(argc)};
     panda::expect(arguments.size() == 1 || (arguments.size() == 3 && std::string_view {arguments[1]} == "--backend"),
                   "Usage: compute_backend_demo [--backend vulkan|cuda]");
-    return demo::compute::parseBackendKind(arguments.size() == 1 ? "vulkan" : arguments[2]);
+    const auto backend = std::string_view {arguments.size() == 1 ? "vulkan" : arguments[2]};
+    if (backend == "vulkan")
+    {
+        return demo::compute::BackendKind::Vulkan;
+    }
+    if (backend == "cuda")
+    {
+        return demo::compute::BackendKind::Cuda;
+    }
+    panda::panic("Compute backend must be 'vulkan' or 'cuda'");
 }
 
 void run(const panda::tools::Window& window,
          const panda::Engine& engine,
-         const demo::compute::Scene& scene,
-         demo::compute::ComputeBackend& backend)
+         demo::compute::ComputeBackend& backend,
+         glm::uvec2 initialExtent)
 {
+    const auto particles = backend.getBuffer();
+    demo::compute::uploadInitialParticles(engine, particles);
+    const auto drawProgram = demo::compute::createParticleProgram(engine);
+    auto view = demo::compute::createView(drawProgram, particles, initialExtent);
     const auto& renderer = engine.getWindowRenderer();
-    auto extent = glm::uvec2 {1280, 720};
-    auto view = demo::compute::createView(scene, backend.getBuffer(), extent);
-    auto stopwatch = panda::Stopwatch {};
-    stopwatch.start();
-    while (!window.shouldClose())
-    {
-        if (panda::expect(window.isMinimized(), "Check whether the window is minimized"))
-        {
-            panda::expect(panda::tools::Window::waitForInput(), "Wait while window is suspended");
-            stopwatch.start();
-            continue;
-        }
-        extent = panda::expect(window.getFramebufferExtent(), "Read framebuffer size");
-        demo::compute::updateCamera(view, extent);
-        backend.update(stopwatch.deltaSeconds());
-        const auto frame = panda::expect(renderer.beginFrame().and_then([&](auto&& scope) {
+
+    panda::expect(window.runLoop([&](panda::tools::Window::FrameInfo frame) {
+        demo::compute::updateView(view, particles, frame.framebufferExtent);
+        backend.update(frame.deltaSeconds);
+        return renderer.beginFrame().and_then([&](auto&& scope) {
             return scope.render(view);
-        }),
-                                         "Render compute-updated confetti");
-        panda::expect(frame.status == panda::FrameResult::Status::Suspended ? panda::tools::Window::waitForInput()
-                                                                            : window.processInput(),
-                      "Process window input");
-    }
+        });
+    }),
+                  "Run compute particle fountain");
 }
 
 void runExample(demo::compute::BackendKind kind)
 {
-    const auto* const title =
-        kind == demo::compute::BackendKind::Vulkan ? "Panda - Vulkan confetti" : "Panda - CUDA confetti";
-    const auto window = panda::expect(panda::tools::Window::create({1280, 720}, title), "Create window");
+    constexpr auto initialExtent = glm::uvec2 {1280, 720};
+    const auto* const title = kind == demo::compute::BackendKind::Vulkan ? "Panda - Vulkan particle fountain"
+                                                                         : "Panda - CUDA particle fountain";
+    const auto window = panda::expect(panda::tools::Window::create(initialExtent, title), "Create window");
     auto engine = panda::expect(panda::Engine::createWithSurface(
                                     window,
-                                    {.applicationName = "Panda compute confetti",
+                                    {.applicationName = "Panda particle fountain",
                                      .externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Optional}),
                                 "Create Engine");
-    const auto backend = demo::compute::createBackend(engine, kind);
-    demo::compute::uploadInitialParticles(engine, backend->getBuffer());
-    const auto scene = demo::compute::createScene(engine);
-    run(window, engine, scene, *backend);
+    if (kind == demo::compute::BackendKind::Cuda)
+    {
+        run(window, engine, *demo::compute::createCudaBackend(engine), initialExtent);
+    }
+    else
+    {
+        run(window, engine, *demo::compute::createVulkanBackend(engine), initialExtent);
+    }
 }
 }
 
@@ -75,8 +80,14 @@ auto main(int argc, char** argv) -> int
 {
     try
     {
-        runExample(parseArguments(argc, argv));
-        return 0;
+        const auto kind = parseArguments(argc, argv);
+        if (kind == demo::compute::BackendKind::Cuda && !demo::compute::cudaBackendAvailable())
+        {
+            std::cerr << "The CUDA backend is not included in this build.\n";
+            return EXIT_FAILURE;
+        }
+        runExample(kind);
+        return EXIT_SUCCESS;
     }
     catch (const std::exception& error)
     {

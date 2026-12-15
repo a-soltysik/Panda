@@ -92,4 +92,4 @@ sequenceDiagram
 - [Scene document and persistence contract](../design/contracts/scene.md#scene-documents-and-application-configuration) defines stored data, versions and portable references.
 - [Import adapter contract](../design/contracts/scene.md#import-adapter) defines model path containment and selectors.
 - [UC Import and instantiate a static model](import-static-model.md) explains first-time hierarchy instantiation, separate from document restoration.
-- [Panda model viewer example](../../examples/application/README.md) documents its startup `--save`/`--load` behavior and application-owned state.
+- [Panda Scene Studio example](../../examples/application/README.md) documents its startup `--save`/`--load` behavior and application-owned state.

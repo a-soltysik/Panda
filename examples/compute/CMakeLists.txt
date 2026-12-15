@@ -1,29 +1,18 @@
-add_library(compute_example_scene STATIC
-    ComputeScene.cpp ComputeScene.hpp
-    ParticleData.cpp ParticleData.hpp
-    particles.vert particles.frag)
-set_target_properties(compute_example_scene PROPERTIES
-    FOLDER "Panda/Examples/Compute"
-    UNITY_BUILD "${PANDA_ENABLE_UNITY}")
-target_link_libraries(compute_example_scene PUBLIC Panda::Panda)
-panda_configure_target(compute_example_scene)
-panda_add_shaders(compute_example_scene
-    NAMESPACE demo::compute_scene
-    SOURCES particles.vert particles.frag)
-
 add_executable(compute_backend_demo
     main.cpp
-    ComputeBackend.hpp ComputeBackendFactory.cpp
+    ComputeBackend.hpp
+    ComputeScene.hpp ComputeScene.cpp
+    ParticleData.hpp ParticleData.cpp
     vulkan/VulkanBackend.hpp vulkan/VulkanBackend.cpp)
 set_target_properties(compute_backend_demo PROPERTIES
     FOLDER "Panda/Examples/Compute"
     UNITY_BUILD "${PANDA_ENABLE_UNITY}")
 target_include_directories(compute_backend_demo PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(compute_backend_demo PRIVATE compute_example_scene Panda::Panda Panda::Tools Panda::Window)
+target_link_libraries(compute_backend_demo PRIVATE Panda::Panda Panda::Tools Panda::Window)
 panda_configure_target(compute_backend_demo)
 panda_add_shaders(compute_backend_demo
-    NAMESPACE demo::vulkan_compute
-    SOURCES vulkan/advance.comp)
+    NAMESPACE demo::compute
+    SOURCES particles.vert particles.frag vulkan/advance.comp)
 
 if(TARGET Panda::Cuda)
     add_library(compute_cuda_kernel STATIC cuda/CudaUpdate.cu cuda/ComputeCudaBoundary.hpp ParticleData.hpp)

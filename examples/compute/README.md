@@ -1,41 +1,54 @@
-# Compute before render
+# Compute: a GPU particle fountain
 
-`compute_backend_demo` shows a live confetti burst in a window. The CPU uploads
-particle positions, velocities and colors once. The selected backend updates that
-buffer before each frame, and the vertex shader draws colored squares from it.
-Close the window to exit.
+`compute_backend_demo` shows a continuous fountain of colored particles. Each
+particle rises from one point, follows an arc under gravity, then returns to the
+emitter. Its color shifts from cool to warm with age. The same scene and particle
+record are used by the Vulkan and optional CUDA backends.
 
-The common example owns the window, scene and frame loop through the same
-`getBuffer()` and `update(deltaSeconds)` interface. It updates once per frame using
-elapsed frame time, so particles are already in motion on the first frame.
-`vulkan/VulkanBackend.*` and `cuda/CudaBackend.*` contain backend-specific buffer
-creation, update and synchronization. Vulkan passes elapsed time as a push constant;
-CUDA passes it to the kernel. CMake includes CUDA code only when `Panda::Cuda` is
-available. The compute system test separately verifies shader visibility and CPU
-image readback.
+The main path uploads one deterministic starting state, advances the particles,
+and renders procedurally from the same buffer. The Vulkan path directly calls
+`ComputeManager::submitWork()` and `ComputeEncoder::dispatch()`, passing delta
+time in a push constant. The shader bounds each invocation by the particle
+count. Both modes use Panda's Vulkan renderer and the same particle draw program;
+the selected backend only updates the shared buffer. The optional CUDA path keeps
+external-buffer ownership and timeline handoff in its own backend. There is no
+per-frame readback or CPU wait.
+`ParticleData` is three ordered `vec4` fields;
+its size, alignment and offsets are checked in C++ and the field order is shared
+with `advance.comp`, `particles.vert` and the CUDA kernel.
+The procedural vertex shader derives each particle's cool-to-warm color from its
+age and corrects its billboard width with the framebuffer aspect ratio.
 
-The fast-preset commands below enable `Panda::Cuda` and compile its CUDA20 kernel,
-so they require a compatible CUDA Toolkit and NVCC. Use the development preset for
-a Vulkan-only build; it leaves CUDA disabled.
+The CUDA path uses the Vulkan device UUID, an external buffer and a timeline
+semaphore. Its ownership sequence is
+`releaseToExternal()`, `SharedCudaBuffer::submitWork()`,
+`acquireFromExternal()` and then handling `workResult`, including after a
+successful signal. If the build has no CUDA backend, `--backend cuda` prints why
+it is unavailable and exits.
 
-## Windows
+## Build and run without CUDA
+
+The development presets build the Vulkan demo without requiring CUDA.
+
+Windows:
 
 ```powershell
-cmake --preset msvc-fast
-cmake --build --preset msvc-fast --target compute_backend_demo --parallel
-.\build-msvc-fast\examples\compute\compute_backend_demo.exe --backend vulkan
+cmake --preset msvc-development
+cmake --build --preset msvc-development --target compute_backend_demo --parallel
+Push-Location .\build-msvc-development\examples\compute
+.\compute_backend_demo.exe --backend vulkan
+Pop-Location
 ```
 
-When CUDA support and matching Vulkan/CUDA interop are available, use
-`compute_backend_demo.exe --backend cuda` to select the CUDA implementation.
-
-## Linux
+Linux:
 
 ```sh
-cmake --preset gcc-fast
-cmake --build --preset gcc-fast --target compute_backend_demo --parallel
-./build-gcc-fast-Linux/examples/compute/compute_backend_demo --backend vulkan
+cmake --preset gcc-development
+cmake --build --preset gcc-development --target compute_backend_demo --parallel
+(cd build-gcc-development-Linux/examples/compute && ./compute_backend_demo --backend vulkan)
 ```
 
-When CUDA support and matching Vulkan/CUDA interop are available, use
-`compute_backend_demo --backend cuda` to select the CUDA implementation.
+Close the window to exit. To request CUDA, build with an existing preset that
+enables `PANDA_BUILD_CUDA` and a compatible CUDA Toolkit, then pass
+`--backend cuda`. A successful CUDA build alone does not establish that the
+selected Vulkan device supports the required interop.

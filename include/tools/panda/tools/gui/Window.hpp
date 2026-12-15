@@ -6,10 +6,12 @@
 /// GLFW window ownership and event processing.
 
 #include <cstdint>
+#include <functional>
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/vec2.hpp>
 #include <memory>
 #include <panda/base/Error.hpp>
+#include <panda/rendering/FrameResult.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
 #include <string>
 #include <vector>
@@ -29,6 +31,18 @@ class Window final : public WindowSurface
 public:
     /// @brief Non-owning native window identity, valid only for a live Window.
     using Id = std::uintptr_t;
+
+    /// @brief Framebuffer extent and active time passed to a frame callback.
+    struct FrameInfo
+    {
+        /// Framebuffer width and height in pixels for this frame.
+        glm::uvec2 framebufferExtent;
+        /// Active seconds since the previous callback; zero on the first frame and after suspension.
+        float deltaSeconds {};
+    };
+
+    /// @brief Synchronous callback that updates the application and returns its frame result.
+    using FrameCallback = std::function<Result<FrameResult>(FrameInfo)>;
 
     /// @brief Creates a window and shares the GLFW session, or returns an owned error.
     /// @param size Positive content dimensions in screen coordinates, each at most INT_MAX.
@@ -98,6 +112,12 @@ public:
     /// @brief Waits for events; requires a live Panda window and may block indefinitely.
     /// @return Success or a GLFW event-processing error.
     [[nodiscard]] static auto waitForInput() -> Result<void>;
+
+    /// @brief Runs a rendering loop until the window receives a close request.
+    /// The first callback and the first callback after suspension receive zero delta time.
+    /// @param callback Updates application state using FrameInfo and returns the frame result or an error.
+    /// @return Success on close, or the first window/callback error.
+    [[nodiscard]] auto runLoop(const FrameCallback& callback) const -> Result<void>;
 
 private:
     Window(GLFWwindow* window, std::shared_ptr<GlfwSession> session) noexcept;

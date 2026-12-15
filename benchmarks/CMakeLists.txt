@@ -56,7 +56,7 @@ panda_configure_target(panda-bench
 )
 panda_add_shaders(panda-bench
     NAMESPACE demo::particle_shader
-    SOURCE_ROOT "${PROJECT_SOURCE_DIR}/examples/gpu_particles"
+    SOURCE_ROOT "${PROJECT_SOURCE_DIR}/benchmarks/shaders/gpu_particles"
     SOURCES particle.vert particle.frag)
 if(TARGET panda_static_analysis)
     add_dependencies(panda_static_analysis panda_bench_revision)

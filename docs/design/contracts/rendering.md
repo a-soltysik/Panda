@@ -245,9 +245,12 @@ scene keeps each object and its transform separate; only the render snapshot com
 and determinant sign must match. Custom-program objects and blended objects remain separate so custom push constants
 and the existing per-object transparency sort keep their behavior.
 
-The `gpu_particles` example uses simple screen-space circles colored by GPU velocity. The planned `cloud-v1` workload
-uses lit opaque sphere impostors, with the sphere surface used for camera and shadow depth. Its silhouette limitations,
-data layout and shadow variant are defined below, including near-plane projection edge cases.
+The compute example uses one procedural instanced draw to display particles from
+the buffer updated by its selected backend. The independent `gpu-particles`
+benchmark uses the screen-space particle shaders under `benchmarks/shaders`.
+The `cloud-v1` workload uses lit opaque sphere impostors, with the sphere surface
+used for camera and shadow depth. Its silhouette limitations, data layout and
+shadow variant are defined below, including near-plane projection edge cases.
 
 Changing a GPU-only renderable's count or buffers follows the resource publication rules.
 

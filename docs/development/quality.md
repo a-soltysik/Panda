@@ -380,7 +380,7 @@ failed expectations report context and abort even in Release, without stack
 unwinding. Use `shouldBe` only when a warning and a checked boolean suffice.
 Keep deliberate recovery branches for optional capabilities. Put
 error propagation, recovery and detailed diagnostics in the dedicated
-[error handling example](../../examples/error_handling/README.md). Allocation-free fatal reporting
+[diagnostics use case](../use-cases/configure-diagnostics.md). Allocation-free fatal reporting
 belongs in the engine diagnostics, not in a generic example exception handler.
 `PANDA_BUILD_DOCS=ON` adds `panda_docs`. `docs/api/CMakeLists.txt` collects header
 sets from `panda_base`, `panda_core`, `panda_scene`, `panda_tools` and `panda_cuda`

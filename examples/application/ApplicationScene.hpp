@@ -10,7 +10,7 @@
 
 namespace panda::application
 {
-/// Creates the loaded scene or the default still-life model viewer scene.
+/// Creates the loaded scene or the default still-life scene for Scene Studio.
 [[nodiscard]] auto createApplicationScene(const Engine& engine,
                                           const ApplicationOptions& options,
                                           const std::filesystem::path& assetRoot) -> Result<scene::Scene>;

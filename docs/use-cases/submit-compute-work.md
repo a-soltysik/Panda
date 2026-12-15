@@ -72,5 +72,5 @@ before dispatch.
   resource ownership and CUDA interop.
 - [UC Alternate Vulkan and CUDA work on a shared buffer](alternate-shared-buffer-work.md)
   follows the separate external-memory handoff.
-- [Compute examples](../../examples/compute/README.md) show both paths on the same
+- The [compute example](../../examples/compute/README.md) shows both paths on the same
   scene and storage buffer.

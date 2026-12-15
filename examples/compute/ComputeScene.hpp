@@ -8,13 +8,9 @@
 
 namespace demo::compute
 {
-struct Scene
-{
-    panda::ShaderProgram program;
-};
-
-[[nodiscard]] auto createScene(const panda::Engine& engine) -> Scene;
+[[nodiscard]] auto createParticleProgram(const panda::Engine& engine) -> panda::ShaderProgram;
 void uploadInitialParticles(const panda::Engine& engine, const panda::Buffer& buffer);
-[[nodiscard]] auto createView(const Scene& scene, const panda::Buffer& buffer, glm::uvec2 extent) -> panda::RenderView;
-void updateCamera(panda::RenderView& view, glm::uvec2 extent);
+[[nodiscard]] auto createView(const panda::ShaderProgram& program, const panda::Buffer& buffer, glm::uvec2 extent)
+    -> panda::RenderView;
+void updateView(panda::RenderView& view, const panda::Buffer& buffer, glm::uvec2 extent);
 }

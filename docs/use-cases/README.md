@@ -76,7 +76,7 @@ calculations.
 
 | Flow | Boundary |
 | --- | --- |
-| [UC Use the Panda model viewer](application-model-viewer.md) | High-level Scene Composer window loop, editor updates and rendering |
+| [UC Use the Panda Scene Studio](application-model-viewer.md) | High-level Scene Studio window loop, editor updates and rendering |
 | [UC Import and instantiate a static model](import-static-model.md) | Resolve model and sidecar paths, upload supported static content and publish its hierarchy in a Scene |
 | [UC Reparent a scene object while preserving its world transform](reparent-scene-object.md) | Change hierarchy when the resulting local transform is representable as TRS |
 | [UC Prepare a render view from scene objects](render-scene-transforms.md) | Collect visible meshes, active camera, lights, scene environment and skybox into a renderer snapshot |
