@@ -15,7 +15,7 @@ again; `Engine` borrows the `WindowSurface` for its lifetime under the
 pixels, not logical window-content units; x is width and y is height. Panda
 samples it during the frame call rather than relying on a resize callback.
 The application can also query `WindowRenderer::getSupportedPresentationModes()`
-and call `setPresentationMode()`. A supported request is held until the next
+and call `requestPresentationMode()`. A supported request is held until the next
 nonzero frame call. Read `getEffectivePresentationMode()` to inspect the current
 generation.
 

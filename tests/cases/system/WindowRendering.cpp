@@ -181,10 +181,8 @@ void verifyRuntimeMsaa(const panda::Engine& context)
 {
     const auto& renderer = context.getWindowRenderer();
     const auto& offscreenRenderer = context.getOffscreenRenderer();
-    const auto windowCounts = renderer.getSupportedSampleCounts();
-    const auto offscreenCounts = offscreenRenderer.getSupportedSampleCounts();
-    ASSERT_TRUE(windowCounts) << windowCounts.error().message;
-    ASSERT_TRUE(offscreenCounts) << offscreenCounts.error().message;
+    const auto supportedCounts = context.getSupportedSampleCounts();
+    ASSERT_TRUE(supportedCounts) << supportedCounts.error().message;
     const auto meshes = rendering::createUploadedCubeGroundAndCompactTriangle(context);
     ASSERT_TRUE(meshes) << meshes.error().message;
     auto view = rendering::makeCubeAndGroundView(rendering::renderExtent, *meshes);
@@ -192,7 +190,7 @@ void verifyRuntimeMsaa(const panda::Engine& context)
     const auto target = rendering::createTestTarget(context);
     ASSERT_TRUE(target) << target.error().message;
 
-    verifySampleCountSwitches(*windowCounts,
+    verifySampleCountSwitches(*supportedCounts,
                               panda::PresentationStatus::Presented,
                               *view,
                               [&](const panda::RenderView& input) {
@@ -200,7 +198,7 @@ void verifyRuntimeMsaa(const panda::Engine& context)
                                       return frameScope.render(input);
                                   });
                               });
-    verifySampleCountSwitches(*offscreenCounts,
+    verifySampleCountSwitches(*supportedCounts,
                               panda::PresentationStatus::NotApplicable,
                               *view,
                               [&](const panda::RenderView& input) {
@@ -209,6 +207,9 @@ void verifyRuntimeMsaa(const panda::Engine& context)
                                   });
                               });
     verifyCaptureSampleCount(context, *view, *target);
+    const auto supportedCountsAfterFrames = context.getSupportedSampleCounts();
+    ASSERT_TRUE(supportedCountsAfterFrames) << supportedCountsAfterFrames.error().message;
+    EXPECT_EQ(*supportedCountsAfterFrames, *supportedCounts);
 }
 
 }
@@ -497,7 +498,8 @@ TEST(WindowRenderingSystem, ChangesPresentationModeWithSubmittedFrames)
         });
         ASSERT_TRUE(initial) << initial.error().message;
         ASSERT_TRUE(initial->submission->completion.isValid());
-        ASSERT_TRUE(renderer.setPresentationMode(*alternate));
+        ASSERT_TRUE(renderer.requestPresentationMode(*alternate));
+        EXPECT_EQ(renderer.getRequestedPresentationMode(), *alternate);
         EXPECT_EQ(renderer.getEffectivePresentationMode(), Mode::Fifo);
         const auto target = rendering::createTestTarget(*context);
         ASSERT_TRUE(target) << target.error().message;
@@ -515,7 +517,7 @@ TEST(WindowRenderingSystem, ChangesPresentationModeWithSubmittedFrames)
         ASSERT_TRUE(switched) << switched.error().message;
         ASSERT_TRUE(switched->submission->completion.isValid());
         EXPECT_EQ(renderer.getEffectivePresentationMode(), *alternate);
-        ASSERT_TRUE(renderer.setPresentationMode(Mode::Fifo));
+        ASSERT_TRUE(renderer.requestPresentationMode(Mode::Fifo));
         const auto restored = renderer.beginFrame().and_then([&](auto&& frameScope) {
             return frameScope.render(view);
         });

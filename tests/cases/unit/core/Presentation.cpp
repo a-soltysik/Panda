@@ -838,14 +838,14 @@ TEST_F(PresentationTest, AppliesSupportedPresentationChangesAtFrameBoundaries)
     expectAcquiredImage(flow, vk::Result::eTimeout);
 
     expectSupportedModes(true);
-    ASSERT_TRUE(windowPresentation.setPresentationMode(Mode::Mailbox));
+    ASSERT_TRUE(windowPresentation.requestPresentationMode(Mode::Mailbox));
     EXPECT_EQ(windowPresentation.getRequestedPresentationMode(), Mode::Mailbox);
     EXPECT_EQ(windowPresentation.getEffectivePresentationMode(), Mode::Fifo);
     ASSERT_TRUE(windowPresentation.render(panda::RenderView {}));
     EXPECT_EQ(windowPresentation.getEffectivePresentationMode(), Mode::Mailbox);
 
     expectSupportedModes(true);
-    ASSERT_TRUE(windowPresentation.setPresentationMode(Mode::Fifo));
+    ASSERT_TRUE(windowPresentation.requestPresentationMode(Mode::Fifo));
     EXPECT_EQ(windowPresentation.getRequestedPresentationMode(), Mode::Fifo);
     EXPECT_EQ(windowPresentation.getEffectivePresentationMode(), Mode::Mailbox);
     ASSERT_TRUE(windowPresentation.render(panda::RenderView {}));
@@ -861,7 +861,7 @@ TEST_F(PresentationTest, RejectsUnsupportedPresentationModeWithoutReplacingSwapc
     auto& windowPresentation = **presentation;
 
     expectSupportedModes(false);
-    const auto request = windowPresentation.setPresentationMode(Mode::Mailbox);
+    const auto request = windowPresentation.requestPresentationMode(Mode::Mailbox);
     ASSERT_FALSE(request);
     EXPECT_EQ(request.error().code, panda::ErrorCode::Unsupported);
     EXPECT_EQ(windowPresentation.getRequestedPresentationMode(), Mode::Fifo);

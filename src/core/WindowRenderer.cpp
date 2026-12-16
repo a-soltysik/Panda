@@ -9,7 +9,6 @@
 #include <panda/EngineOptions.hpp>
 #include <panda/Stopwatch.hpp>
 #include <panda/base/Error.hpp>
-#include <panda/rendering/SampleCount.hpp>
 #include <panda/rendering/WindowRenderer.hpp>
 #include <utility>
 #include <vector>
@@ -124,14 +123,9 @@ void WindowRenderer::discardImGuiDrawData() const noexcept
     _presentation.discardImGuiDrawData();
 }
 
-auto WindowRenderer::setPresentationMode(EngineOptions::PresentationMode mode) const -> Result<void>
+auto WindowRenderer::requestPresentationMode(EngineOptions::PresentationMode mode) const -> Result<void>
 {
-    return _presentation.setPresentationMode(mode);
-}
-
-auto WindowRenderer::getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>
-{
-    return _presentation.getSupportedSampleCounts();
+    return _presentation.requestPresentationMode(mode);
 }
 
 auto WindowRenderer::renderFrame(const RenderView& view, const std::optional<OffscreenTarget>& capture) const

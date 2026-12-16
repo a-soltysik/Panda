@@ -11,10 +11,12 @@
 #include <panda/interop/ExternalBufferManager.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/PerformanceManager.hpp>
+#include <panda/rendering/SampleCount.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
 #include <panda/rendering/WindowRenderer.hpp>
 #include <panda/resources/ResourceManager.hpp>
 #include <panda/submission/SubmissionManager.hpp>
+#include <vector>
 
 namespace panda
 {
@@ -84,6 +86,10 @@ public:
     /// @brief Copies the optional-feature snapshot negotiated during creation.
     /// @return Effective availability for this Engine.
     [[nodiscard]] auto getFeatures() const -> EngineFeatures;
+
+    /// @brief Queries sample counts supported by this Engine's internal HDR and depth attachments.
+    /// @return Supported counts, independent of swapchain readiness, or a device capability error.
+    [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>;
 
     /// @brief Returns the Engine-wide texture filtering preset used for subsequent frames.
     [[nodiscard]] auto getTextureFilteringPreset() const -> TextureFilteringPreset;

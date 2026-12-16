@@ -19,7 +19,7 @@ struct FrameSubmission
     /// @brief Color/depth sample count used by this submission.
     SampleCount effectiveSampleCount {SampleCount::One};
     /// @brief Effective anisotropy limit for trilinear mipmapped material samplers.
-    float effectiveAnisotropy {1.0F};
+    float effectiveAnisotropyLimit {1.0F};
 };
 
 /// @brief Outcome of requesting presentation for a submitted frame.

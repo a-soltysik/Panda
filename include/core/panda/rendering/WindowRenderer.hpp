@@ -7,11 +7,10 @@
 #include <cstdint>
 #include <optional>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>             // IWYU pragma: export
-#include <panda/rendering/FrameResult.hpp>  // IWYU pragma: export
-#include <panda/rendering/RenderFrame.hpp>  // IWYU pragma: export
-#include <panda/rendering/RenderView.hpp>   // IWYU pragma: export
-#include <panda/rendering/SampleCount.hpp>
+#include <panda/base/Error.hpp>                 // IWYU pragma: export
+#include <panda/rendering/FrameResult.hpp>      // IWYU pragma: export
+#include <panda/rendering/RenderFrame.hpp>      // IWYU pragma: export
+#include <panda/rendering/RenderView.hpp>       // IWYU pragma: export
 #include <panda/resources/OffscreenTarget.hpp>  // IWYU pragma: export
 #include <vector>
 
@@ -76,12 +75,7 @@ public:
     /// @return Success if queued, Unsupported if unavailable, or a validation/backend error.
     /// A rejected request leaves the previous request intact. Applying a request may block
     /// during swapchain recreation and may fail in the render call.
-    [[nodiscard]] auto setPresentationMode(EngineOptions::PresentationMode mode) const -> Result<void>;
-
-    /// @brief Queries mesh sample counts supported for the current swapchain's color format.
-    /// @return Supported counts or an error. Returns Unsupported before the first swapchain exists.
-    /// For a capture frame, use the offscreen renderer's query instead.
-    [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>;
+    [[nodiscard]] auto requestPresentationMode(EngineOptions::PresentationMode mode) const -> Result<void>;
 
 private:
     friend class Engine;
