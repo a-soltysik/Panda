@@ -7,9 +7,9 @@ one directional light and shadows. A successful run writes one 960 by 640
 
 The main path creates an `Engine`, uploads one sphere mesh and one plane mesh in
 one `UploadBatch`, then calls `beginFrame(target)`, `render(view)`,
-`readPixels(target, completion)` and `writePng()`. Readback is tied to the render
-completion point. The target uses Panda's default RGBA8 sRGB format. This example
-needs a Vulkan device but no display server.
+`beginReadback(target, completion)`, waits on its completion point, calls
+`ReadbackRequest::tryRead()` and writes the PNG. The target uses Panda's default
+RGBA8 sRGB format. This example needs a Vulkan device but no display server.
 
 ## Build and run
 

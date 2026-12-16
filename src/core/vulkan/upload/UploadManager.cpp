@@ -348,9 +348,10 @@ auto UploadManager::validateTextureWrite(const std::shared_ptr<TextureResource>&
 
 auto UploadManager::createStaging(std::uint64_t size) const -> Result<std::shared_ptr<BufferResource>>
 {
-    const auto description = api_detail::BufferResourceCreateInfo {.size = size,
-                                                                   .usage = vk::BufferUsageFlagBits::eTransferSrc,
-                                                                   .memory = BufferMemory::Upload};
+    const auto description =
+        api_detail::BufferResourceCreateInfo {.size = size,
+                                              .usage = vk::BufferUsageFlagBits::eTransferSrc,
+                                              .memory = ::panda::detail::BufferMemoryIntent::Upload};
     return BufferResource::createNative(_device, _pool, description);
 }
 

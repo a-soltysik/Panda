@@ -28,18 +28,18 @@ using core::vulkan::resources::MemoryRequest;
 
 namespace
 {
-void configureMemory(MemoryRequest& request, BufferMemory intent)
+void configureMemory(MemoryRequest& request, BufferMemoryIntent intent)
 {
     switch (intent)
     {
-    case BufferMemory::Device:
+    case BufferMemoryIntent::Device:
         request.requiredProperties = vk::MemoryPropertyFlagBits::eDeviceLocal;
         break;
-    case BufferMemory::Upload:
+    case BufferMemoryIntent::Upload:
         request.requiredProperties = vk::MemoryPropertyFlagBits::eHostVisible;
         request.preferredProperties = vk::MemoryPropertyFlagBits::eHostCoherent;
         break;
-    case BufferMemory::Readback:
+    case BufferMemoryIntent::Readback:
         request.requiredProperties = vk::MemoryPropertyFlagBits::eHostVisible;
         request.preferredProperties = vk::MemoryPropertyFlagBits::eHostCached;
         break;
@@ -106,8 +106,8 @@ auto createNativeBuffer(const vk::raii::Device& device,
 auto BufferResource::validateDescription(const BufferResourceCreateInfo& description) -> Result<void>
 {
     if (description.size == 0 || !description.usage ||
-        (description.memory != BufferMemory::Device && description.memory != BufferMemory::Upload &&
-         description.memory != BufferMemory::Readback))
+        (description.memory != BufferMemoryIntent::Device && description.memory != BufferMemoryIntent::Upload &&
+         description.memory != BufferMemoryIntent::Readback))
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Invalid buffer size, usage or memory intent")};
     }
@@ -128,7 +128,7 @@ auto BufferResource::create(const vk::raii::Device& device, MemoryPool& pool, co
         return std::unexpected {usage.error()};
     }
     const auto nativeDescription =
-        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = description.memory};
+        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = BufferMemoryIntent::Device};
     const auto valid = validateDescription(nativeDescription);
     if (!valid)
     {
@@ -149,6 +149,19 @@ auto BufferResource::createNative(const vk::raii::Device& device,
     return createInternal(device, pool, description, {});
 }
 
+auto BufferResource::createReadback(const Buffer& source, std::uint64_t size) -> Result<std::shared_ptr<BufferResource>>
+{
+    const auto& sourceResource = getResource(source);
+    if (!sourceResource || size == 0)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Readback needs a valid source and size")};
+    }
+    return createNative(
+        sourceResource->_device,
+        sourceResource->_pool,
+        {.size = size, .usage = vk::BufferUsageFlagBits::eTransferDst, .memory = BufferMemoryIntent::Readback});
+}
+
 auto BufferResource::createExportable(const vk::raii::Device& device,
                                       MemoryPool& pool,
                                       const BufferDesc& description,
@@ -156,17 +169,13 @@ auto BufferResource::createExportable(const vk::raii::Device& device,
     -> Result<std::shared_ptr<BufferResource>>
 {
     const auto handleTypes = vk::ExternalMemoryHandleTypeFlags {handleType};
-    if (description.memory != BufferMemory::Device)
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Exported buffers require device-local memory")};
-    }
     const auto usage = mapBufferUsage(description.usage);
     if (!usage)
     {
         return std::unexpected {usage.error()};
     }
     const auto nativeDescription =
-        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = description.memory};
+        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = BufferMemoryIntent::Device};
     const auto valid = validateDescription(nativeDescription);
     if (!valid)
     {
@@ -191,7 +200,7 @@ auto BufferResource::createInternal(const vk::raii::Device& device,
         return std::unexpected {std::move(buffer.error())};
     }
     auto resource = std::shared_ptr<BufferResource> {
-        new BufferResource {pool, std::move(*buffer), description}
+        new BufferResource {device, pool, std::move(*buffer), description}
     };
     const auto bound = resource->bind(device, description, handleTypes);
     if (!bound)
@@ -201,8 +210,12 @@ auto BufferResource::createInternal(const vk::raii::Device& device,
     return resource;
 }
 
-BufferResource::BufferResource(MemoryPool& pool, vk::raii::Buffer buffer, const BufferResourceCreateInfo& description)
-    : _pool {pool},
+BufferResource::BufferResource(const vk::raii::Device& device,
+                               MemoryPool& pool,
+                               vk::raii::Buffer buffer,
+                               const BufferResourceCreateInfo& description)
+    : _device {device},
+      _pool {pool},
       _buffer {std::move(buffer)},
       _size {description.size},
       _usage {description.usage},
@@ -317,7 +330,7 @@ auto BufferResource::getMappedBytes() const -> Result<std::span<std::byte>>
 
 auto BufferResource::writeMapped(std::uint64_t offset, std::span<const std::byte> bytes) const -> Result<void>
 {
-    if (_intent != BufferMemory::Upload || bytes.empty() || offset > _size || bytes.size() > _size - offset)
+    if (_intent != BufferMemoryIntent::Upload || bytes.empty() || offset > _size || bytes.size() > _size - offset)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Mapped upload bytes exceed staging range")};
     }

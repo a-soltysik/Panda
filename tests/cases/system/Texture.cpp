@@ -63,7 +63,7 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
         ASSERT_TRUE(bottomUpload) << bottomUpload.error().message;
         const auto submitted = batch.submit();
         ASSERT_TRUE(submitted) << submitted.error().message;
-        const auto waited = context->getSubmissionManager().wait(*submitted, std::chrono::seconds {10});
+        const auto waited = context->getSubmissionManager().waitCompletion(*submitted, std::chrono::seconds {10});
         ASSERT_TRUE(waited) << waited.error().message;
         ASSERT_EQ(*waited, panda::WaitStatus::Completed);
 
@@ -82,7 +82,8 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
         ASSERT_TRUE(fullUpload) << fullUpload.error().message;
         const auto fullSubmitted = fullBatch.submit();
         ASSERT_TRUE(fullSubmitted) << fullSubmitted.error().message;
-        const auto fullWaited = context->getSubmissionManager().wait(*fullSubmitted, std::chrono::seconds {10});
+        const auto fullWaited =
+            context->getSubmissionManager().waitCompletion(*fullSubmitted, std::chrono::seconds {10});
         ASSERT_TRUE(fullWaited) << fullWaited.error().message;
         ASSERT_EQ(*fullWaited, panda::WaitStatus::Completed);
         fullTexture->reset();
@@ -141,7 +142,8 @@ TEST(TextureSystem, UploadsCompleteSuppliedAndGeneratedMipChains)
     }));
     const auto suppliedCompletion = suppliedBatch.submit();
     ASSERT_TRUE(suppliedCompletion) << suppliedCompletion.error().message;
-    const auto suppliedWait = context->getSubmissionManager().wait(*suppliedCompletion, std::chrono::seconds {10});
+    const auto suppliedWait =
+        context->getSubmissionManager().waitCompletion(*suppliedCompletion, std::chrono::seconds {10});
     ASSERT_TRUE(suppliedWait) << suppliedWait.error().message;
     ASSERT_EQ(*suppliedWait, panda::WaitStatus::Completed);
 
@@ -173,7 +175,8 @@ TEST(TextureSystem, UploadsCompleteSuppliedAndGeneratedMipChains)
     ASSERT_TRUE(generatedBatch.write(*generated, generatedBase));
     const auto generatedCompletion = generatedBatch.submit();
     ASSERT_TRUE(generatedCompletion) << generatedCompletion.error().message;
-    const auto generatedWait = context->getSubmissionManager().wait(*generatedCompletion, std::chrono::seconds {10});
+    const auto generatedWait =
+        context->getSubmissionManager().waitCompletion(*generatedCompletion, std::chrono::seconds {10});
     ASSERT_TRUE(generatedWait) << generatedWait.error().message;
     EXPECT_EQ(*generatedWait, panda::WaitStatus::Completed);
 }
@@ -242,7 +245,7 @@ TEST(TextureSystem, UploadsEveryCubemapFaceAndSuppliedMipBeforeSubmission)
     }
     const auto completion = batch.submit();
     ASSERT_TRUE(completion) << completion.error().message;
-    const auto waited = context->getSubmissionManager().wait(*completion, std::chrono::seconds {10});
+    const auto waited = context->getSubmissionManager().waitCompletion(*completion, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
     EXPECT_EQ(*waited, panda::WaitStatus::Completed);
 }
@@ -318,7 +321,7 @@ TEST(TextureSystem, GeneratesAndUploadsPrefilteredCubemapMipChain)
     EXPECT_EQ(duplicateAfterGeneration.error().code, panda::ErrorCode::InvalidArgument);
     const auto completion = batch.submit();
     ASSERT_TRUE(completion) << completion.error().message;
-    const auto waited = context->getSubmissionManager().wait(*completion, std::chrono::seconds {10});
+    const auto waited = context->getSubmissionManager().waitCompletion(*completion, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
     EXPECT_EQ(*waited, panda::WaitStatus::Completed);
 }

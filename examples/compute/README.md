@@ -6,9 +6,9 @@ emitter. Its color shifts from cool to warm with age. The same scene and particl
 record are used by the Vulkan and optional CUDA backends.
 
 The main path uploads one deterministic starting state, advances the particles,
-and renders procedurally from the same buffer. The Vulkan path directly calls
-`ComputeManager::submitWork()` and `ComputeEncoder::dispatch()`, passing delta
-time in a push constant. The shader bounds each invocation by the particle
+and renders procedurally from the same buffer. The Vulkan path records a
+`ComputeBatch` with `setPushConstants()` and `dispatch()`, passing delta time in a
+push constant. The shader bounds each invocation by the particle
 count. Both modes use Panda's Vulkan renderer and the same particle draw program;
 the selected backend only updates the shared buffer. The optional CUDA path keeps
 external-buffer ownership and timeline handoff in its own backend. There is no

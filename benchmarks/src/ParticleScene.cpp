@@ -86,7 +86,7 @@ auto makeParticleInstances(std::uint32_t count) -> std::vector<ParticleInstance>
 
 auto waitForUpload(const panda::Engine& engine, panda::CompletionPoint completion) -> std::expected<void, Failure>
 {
-    const auto waited = engine.getSubmissionManager().wait(completion, std::chrono::seconds {30});
+    const auto waited = engine.getSubmissionManager().waitCompletion(completion, std::chrono::seconds {30});
     if (!waited)
     {
         return std::unexpected {particleFailureFromPanda(waited.error())};

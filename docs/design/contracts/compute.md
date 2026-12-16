@@ -34,20 +34,27 @@ storage-buffer descriptor layout; they do not inherit graphics material or shado
 bindings. `ComputeResources` binds same-Engine storage-buffer ranges by reflected
 GLSL instance name.
 
-`ComputeManager::submitWork(program, resources, callback)` records dispatches from
-one callback into one command buffer and submits them to the Engine's serialized
-graphics/compute queue. `ComputeEncoder::dispatch(x, y, z)` records the Vulkan
-workgroup counts selected by the application. A program may declare one push-constant
-block at offset zero; `ComputeEncoder::setPushConstants` copies bytes matching its
-reflected size before dispatch. The callback runs synchronously while the command
-buffer is recorded; its encoder is borrowed and cannot escape. A callback error
-discards the unsubmitted command buffer. The API returns a `CompletionPoint` after
-successful submission, not GPU completion.
+`ComputeManager::createBatch(program, resources)` validates the bindings and captures
+the program version for one deferred submission. Its move-only `ComputeBatch` stores
+the program, resource handles and CPU commands while borrowing the Engine.
+`setPushConstants` copies bytes matching the reflected size of the program's optional
+push-constant block. `dispatch(x, y, z)` validates the application-selected Vulkan
+workgroup counts and records them in the CPU command list. These operations do not
+create or record a Vulkan command buffer.
 
-The Engine retains the program, bound buffers, descriptors and command resources
-through that completion point. A compute-write memory barrier orders each dispatch
-before later compute or graphics shader accesses on the same queue. Applications
-submit their compute update before `beginFrame`/`render`; this needs no CPU wait.
+`ComputeBatch::submit()` requires at least one dispatch, then creates the native
+command buffer, records dispatches and memory barriers, and submits them to the
+Engine's serialized graphics/compute queue. An empty batch returns `InvalidArgument`.
+A failure before queue acceptance leaves the CPU command list available for retry;
+success consumes the batch and returns a `CompletionPoint`. Destroying an unsubmitted
+batch discards its commands without GPU work. Engine destruction with a live compute
+batch is fatal.
+
+After queue acceptance, the Engine retains the program version, bound buffers,
+descriptors and command resources through that completion point. A compute-write
+memory barrier orders each dispatch before later compute or graphics shader accesses
+on the same queue. Applications submit their compute update before `beginFrame` or
+`render`; this needs no CPU wait.
 The first version uses storage buffers, one optional push-constant block and
 application-selected dispatch counts.
 

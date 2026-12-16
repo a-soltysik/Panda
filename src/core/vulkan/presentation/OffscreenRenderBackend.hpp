@@ -69,6 +69,12 @@ struct WindowCaptureRequest
     std::optional<std::size_t>& submittedPerformanceSlot;
 };
 
+struct ReadbackTicket
+{
+    std::uint64_t id;
+    CompletionPoint completion;
+};
+
 class OffscreenRenderBackend final
 {
 public:
@@ -91,8 +97,11 @@ public:
                               std::optional<std::size_t>& submittedPerformanceSlot)
         -> std::expected<FrameResult, Error>;
     [[nodiscard]] auto renderWithCapture(const WindowCaptureRequest& request) -> std::expected<FrameResult, Error>;
-    [[nodiscard]] auto readPixels(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource,
-                                  CompletionPoint completion) -> std::expected<ImageReadback, Error>;
+    [[nodiscard]] auto beginReadback(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource,
+                                     CompletionPoint completion) -> Result<ReadbackTicket>;
+    [[nodiscard]] auto tryReadback(std::uint64_t id) -> Result<std::optional<ImageReadback>>;
+    void abandonReadback(std::uint64_t id) noexcept;
+    [[nodiscard]] auto hasActiveReadbackRequest() const noexcept -> bool;
     [[nodiscard]] auto drain() -> std::expected<void, Error>;
 
 private:
@@ -109,12 +118,14 @@ private:
 
     struct PendingReadback
     {
+        std::uint64_t id;
         vk::raii::CommandPool commandPool {nullptr};
         vk::CommandBuffer command {};
         std::shared_ptr<::panda::detail::BufferResource> buffer;
         std::shared_ptr<::panda::detail::OffscreenTargetResource> target;
         vk::Extent2D extent {};
         std::uint64_t completion {0};
+        bool requestActive {true};
     };
 
     [[nodiscard]] auto recordFrame(std::size_t slotIndex,
@@ -128,13 +139,11 @@ private:
     [[nodiscard]] auto submitFrame(std::size_t slotIndex,
                                    const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
                                    const FrameRequest& request) -> std::expected<FrameResult, Error>;
-    [[nodiscard]] auto submitReadback(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target)
-        -> std::expected<ImageReadback, Error>;
     [[nodiscard]] auto submitReadbackCommands(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
                                               std::shared_ptr<::panda::detail::BufferResource> buffer,
-                                              vk::Extent2D extent) -> std::expected<void, Error>;
+                                              vk::Extent2D extent,
+                                              std::uint64_t id) -> Result<ReadbackTicket>;
     [[nodiscard]] auto waitPendingReadback() -> std::expected<void, Error>;
-    [[nodiscard]] auto collectPendingReadback() -> std::expected<ImageReadback, Error>;
     [[nodiscard]] static auto copyReadbackBytes(const ::panda::detail::BufferResource& buffer, vk::Extent2D extent)
         -> std::expected<ImageReadback, Error>;
 
@@ -149,6 +158,7 @@ private:
     std::uint32_t _maxLights;
     std::unique_ptr<FrameExecution> _execution;
     std::optional<PendingReadback> _pendingReadback;
+    std::uint64_t _nextReadbackId {1};
     std::size_t _nextSlot {0};
     bool _imguiFrameActive {false};
 };

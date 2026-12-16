@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <concepts>
 #include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Logger.hpp>
@@ -12,14 +11,11 @@
 
 namespace
 {
-template <std::derived_from<panda::Engine> ConcreteEngine>
-void exerciseOwnership(ConcreteEngine& context, panda::BufferMemory intent)
+void exerciseOwnership(panda::Engine& context)
 {
-    auto created = context.getResourceManager().createBuffer(
-        {.size = 257, .usage = ::panda::BufferUsage::Storage, .memory = intent});
+    auto created = context.getResourceManager().createBuffer({.size = 257, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(created) << created.error().message;
-    auto second = context.getResourceManager().createBuffer(
-        {.size = 257, .usage = ::panda::BufferUsage::Storage, .memory = intent});
+    auto second = context.getResourceManager().createBuffer({.size = 257, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(second) << second.error().message;
     auto copy = *created;
     EXPECT_EQ(copy.getSize(), 257);
@@ -35,12 +31,12 @@ void exerciseOwnership(ConcreteEngine& context, panda::BufferMemory intent)
     second->reset();
 }
 
-class BufferSystem : public testing::TestWithParam<panda::BufferMemory>
+class BufferSystem : public testing::Test
 {
 };
 }
 
-TEST_P(BufferSystem, CreatesAndReleasesPublicOwnersWithoutValidationErrors)
+TEST_F(BufferSystem, CreatesAndReleasesPublicOwnersWithoutValidationErrors)
 {
     auto records = panda::test::LogRecords {};
     const auto capture = panda::test::ProcessSinkRegistration {records};
@@ -51,15 +47,9 @@ TEST_P(BufferSystem, CreatesAndReleasesPublicOwnersWithoutValidationErrors)
             GTEST_SKIP() << context.error().message;
         }
         ASSERT_TRUE(context) << context.error().message;
-        exerciseOwnership(*context, GetParam());
+        exerciseOwnership(*context);
     }
     EXPECT_FALSE(std::ranges::any_of(records.entries, [](const auto& entry) {
         return entry.level == panda::log::Level::Error;
     }));
 }
-
-INSTANTIATE_TEST_SUITE_P(MemoryIntents,
-                         BufferSystem,
-                         testing::Values(panda::BufferMemory::Device,
-                                         panda::BufferMemory::Upload,
-                                         panda::BufferMemory::Readback));

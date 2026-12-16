@@ -42,11 +42,12 @@ public:
 
     /// @brief Queries GPU completion without waiting; does not indicate display/presentation completion.
     /// @return Completion state or a backend error; empty/foreign tokens are InvalidArgument.
-    [[nodiscard]] auto poll(CompletionPoint point) const -> Result<bool>;
+    [[nodiscard]] auto pollCompletion(CompletionPoint point) const -> Result<bool>;
 
     /// @brief Explicitly waits for GPU work; timeout is in nanoseconds and must be nonnegative.
     /// @return Completed, Timeout, or a backend error; rejects empty/foreign tokens.
-    [[nodiscard]] auto wait(CompletionPoint point, std::chrono::nanoseconds timeout) const -> Result<WaitStatus>;
+    [[nodiscard]] auto waitCompletion(CompletionPoint point, std::chrono::nanoseconds timeout) const
+        -> Result<WaitStatus>;
 
 private:
     friend class Engine;

@@ -1,12 +1,12 @@
-# UC Submit Vulkan compute work before rendering
+# Submit Vulkan compute work before rendering
 
 ## Goal and boundary
 
-The application selects one Vulkan compute update per frame and submits it before rendering.
-Panda records the application's Vulkan dispatches in one command buffer, orders that
-submission before later rendering on the Engine queue, and retains referenced
-resources through GPU completion. The application owns the algorithm, elapsed time
-and workgroup counts. This flow does not cover shader authoring or CUDA handoff.
+An application records one Vulkan compute update and submits it before rendering.
+Panda retains the program and buffers through GPU completion. The application owns
+the algorithm, elapsed time, workgroup counts and the point in its update loop when
+compute and rendering are requested. This flow does not cover shader authoring or
+CUDA handoff.
 
 ## Preconditions
 
@@ -15,13 +15,21 @@ and workgroup counts. This flow does not cover shader authoring or CUDA handoff.
 
 ## Main flow
 
-1. **Record the update.** The application calls
-   `ComputeManager::submitWork` with the program, resources and a callback. The
-   callback sets its push-constant bytes and calls `ComputeEncoder::dispatch` once.
-2. **Submit the batch.** Panda records the dispatches and memory barriers into one
-   command buffer, submits it to the Engine queue and returns a `CompletionPoint`.
-   The program, descriptors and buffers remain retained until that point completes.
-3. **Render the result.** The application submits a view that binds the same buffer
+1. **Create a batch.** The application calls
+   `ComputeManager::createBatch(program, resources)`. Panda validates the program
+   and bindings, captures the program version and returns a move-only
+   `ComputeBatch` that borrows the Engine.
+2. **Record CPU commands.** The application calls `setPushConstants()` when the
+   program declares a push-constant block, then calls `dispatch(x, y, z)` for each
+   selected workload. Push-constant bytes are copied into the batch; dispatch
+   counts are checked against the selected device limits. These calls do not create
+   or record a Vulkan command buffer.
+3. **Submit the batch.** `ComputeBatch::submit()` requires at least one dispatch.
+   Panda creates a command buffer, records the dispatches and memory barriers, and
+   submits it on the Engine's serialized graphics/compute queue. Success returns a
+   `CompletionPoint` and consumes the batch. A failure before queue acceptance
+   returns no point and leaves its CPU commands available for retry.
+4. **Render the result.** The application submits a view that binds the same buffer
    to a vertex shader. The renderer submits later on the Engine queue; the compute
    writes are made visible before the shader reads.
 
@@ -29,42 +37,48 @@ and workgroup counts. This flow does not cover shader authoring or CUDA handoff.
 sequenceDiagram
     participant A as Application
     participant M as ComputeManager
+    participant B as ComputeBatch
     participant Q as Engine queue
     participant R as Renderer
-    A->>M: Step 1 - submitWork(program, resources, callback)
-    M->>A: Step 1 - invoke callback(ComputeEncoder)
-    A->>A: Step 1 - setPushConstants(deltaSeconds)
-    A->>A: Step 1 - dispatch once
-    M-)Q: Step 2 - submit command buffer with dispatch and barriers
-    M-->>A: Step 2 - return CompletionPoint
-    A->>R: Step 3 - render with the same storage buffer
-    R-)Q: Step 3 - submit vertex shader reads after compute
+    A->>M: Step 1 - createBatch(program, resources)
+    M-->>A: Step 1 - ComputeBatch
+    A->>B: Step 2 - setPushConstants(deltaSeconds)
+    A->>B: Step 2 - dispatch(workgroup counts)
+    A->>B: Step 3 - submit()
+    B->>M: Step 3 - create and record command buffer
+    M-)Q: Step 3 - submit dispatches and barriers
+    Q-->>M: Accepted submission
+    M-->>A: Step 3 - CompletionPoint; batch consumed
+    A->>R: Step 4 - render with the same storage buffer
+    R-)Q: Step 4 - submit vertex shader reads after compute
 ```
 
 ## Variants and errors
 
-|                    | Point and condition                                           | Response                                                     | Resulting state and next action                                      |
-|--------------------|---------------------------------------------------------------|--------------------------------------------------------------|----------------------------------------------------------------------|
-| **Variant&nbsp;1** | Step 1: the application selects zero dispatches               | The empty batch returns `InvalidArgument`                    | No compute submission was queued; render the unchanged buffer         |
-| **Error&nbsp;1**   | Step 1: a binding is missing, foreign, or outside its buffer  | Return `InvalidArgument` before invoking the callback        | No compute submission was queued; correct the resource snapshot       |
-| **Error&nbsp;2**   | Step 1: callback returns an error or dispatch counts are bad  | Discard the unsubmitted command buffer and return the error  | No compute submission was queued; correct the callback and retry      |
-| **Error&nbsp;3**   | Step 2: command recording or queue submission fails           | Return the backend error                                     | No completion point is published; handle the failure before rendering |
+| Condition | Response | Resulting state and next action |
+|-----------|----------|---------------------------------|
+| The program or a binding is invalid, foreign, or outside its buffer | `createBatch()` returns `InvalidArgument` | No batch is created; correct the program or resource snapshot |
+| The batch has no dispatches when submitted | `submit()` returns `InvalidArgument` | No GPU work is submitted; record commands or destroy the batch |
+| Push-constant bytes do not match the program, or a dispatch count is invalid | The recording call returns a validation error | No invalid command is appended; correct the value and continue recording |
+| Command recording or queue submission fails | Return the backend error without a completion point | The batch retains its CPU commands and can be retried if the error permits |
 
 ## Notes
 
-**Dispatch sizing.** `dispatch(x, y, z)` receives workgroup counts for that Vulkan
-command. The shader declares the number of invocations in each workgroup. These
-values stay in the Vulkan-facing callback; Panda does not infer a workload from the
-buffer or select application policy.
+**Dispatch sizing.** `dispatch(x, y, z)` receives workgroup counts for one Vulkan
+command. The shader declares the number of invocations in each workgroup. Panda
+does not infer workload from the buffer or select application policy.
 
 **Ordering and completion.** The shared Engine queue orders compute before later
 render submissions, while explicit memory barriers expose shader writes to later
 shader accesses. Returning a `CompletionPoint` means the submission was accepted;
-GPU completion can be observed through `SubmissionManager::poll` or `wait`.
+GPU completion can be observed through `SubmissionManager::pollCompletion()` or
+`waitCompletion()`.
 
-**Per-update values.** One reflected push-constant block can carry values such as
-elapsed frame time. Its byte size must match the shader block, and it must be set
-before dispatch.
+**Ownership.** The batch borrows its Engine and retains its program version and
+resource handles. Destroying it before successful submission discards the CPU
+commands without submitting work. Destroy the batch before its Engine; Engine
+destruction with a live compute batch is fatal. After submission, Engine retains
+the native command resources and buffers until completion.
 
 ## Related information
 

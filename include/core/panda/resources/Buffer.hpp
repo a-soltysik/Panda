@@ -17,17 +17,6 @@ class BufferResource;
 class ExternalBufferInterop;
 }
 
-/// @brief Allocation intent; does not grant CPU access or synchronize GPU use.
-enum class BufferMemory : std::uint8_t
-{
-    /// Require device-local memory.
-    Device,
-    /// Require host-visible memory and prefer host coherence.
-    Upload,
-    /// Require host-visible memory and prefer host caching.
-    Readback
-};
-
 /// @brief Supported operations for a public buffer.
 enum class BufferUsage : std::uint8_t
 {
@@ -48,8 +37,6 @@ struct BufferDesc
     std::uint64_t size {0};
     /// Nonzero combination of supported buffer operations.
     BufferUsage usage {BufferUsage::None};
-    /// Required device-local or host-visible memory, with intent-specific preferences.
-    BufferMemory memory {BufferMemory::Device};
 };
 
 /// @brief Copyable resource owner. Engine outlives every copy.

@@ -172,9 +172,7 @@ TEST_F(UploadManagerTest, ValidatesBufferOwnershipUsageAndRangeWithoutStaging)
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
     auto destination = std::shared_ptr<BufferResource> {};
-    const auto description = panda::BufferDesc {.size = 32,
-                                                .usage = ::panda::BufferUsage::TransferDestination,
-                                                .memory = panda::BufferMemory::Device};
+    const auto description = panda::BufferDesc {.size = 32, .usage = ::panda::BufferUsage::TransferDestination};
     EXPECT_CALL(bufferMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
     auto created = BufferResource::create(device, *pool, description);
     ASSERT_TRUE(created);
@@ -208,9 +206,7 @@ TEST_F(UploadManagerTest, RejectsWritesToAnExternallyOwnedBuffer)
     EXPECT_CALL(submission, construct(_, 0));
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
-    const auto description = panda::BufferDesc {.size = 32,
-                                                .usage = ::panda::BufferUsage::TransferDestination,
-                                                .memory = panda::BufferMemory::Device};
+    const auto description = panda::BufferDesc {.size = 32, .usage = ::panda::BufferUsage::TransferDestination};
     EXPECT_CALL(bufferMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
     auto created = BufferResource::create(device, *pool, description);
     ASSERT_TRUE(created);
@@ -230,15 +226,14 @@ TEST_F(UploadManagerTest, CreatesUploadStagingWithTransferSourceUsage)
     EXPECT_CALL(submission, construct(_, 0));
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
-    EXPECT_CALL(
-        bufferMock,
-        createNative(
-            Ref(device),
-            Ref(*pool),
-            testing::AllOf(
-                testing::Field(&panda::detail::BufferResourceCreateInfo::size, 2048),
-                testing::Field(&panda::detail::BufferResourceCreateInfo::usage, vk::BufferUsageFlagBits::eTransferSrc),
-                testing::Field(&panda::detail::BufferResourceCreateInfo::memory, panda::BufferMemory::Upload))))
+    EXPECT_CALL(bufferMock,
+                createNative(Ref(device),
+                             Ref(*pool),
+                             testing::AllOf(testing::Field(&panda::detail::BufferResourceCreateInfo::size, 2048),
+                                            testing::Field(&panda::detail::BufferResourceCreateInfo::usage,
+                                                           vk::BufferUsageFlagBits::eTransferSrc),
+                                            testing::Field(&panda::detail::BufferResourceCreateInfo::memory,
+                                                           panda::detail::BufferMemoryIntent::Upload))))
         .WillOnce(Return(panda::Result<void> {}));
 
     const auto staging = uploads.createStaging(2048);

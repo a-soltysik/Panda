@@ -20,6 +20,7 @@
 #include <panda/Engine.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/vulkan/Error.hpp>
+#include <ranges>
 #include <span>
 #include <utility>
 
@@ -70,24 +71,40 @@ auto graphicsQueueFamily(const Engine& engine) -> Result<std::uint32_t>
 }
 }
 
-VulkanBufferReadback::VulkanBufferReadback(Buffer source, Buffer destination)
+VulkanBufferReadback::VulkanBufferReadback(Buffer source,
+                                           std::shared_ptr<detail::BufferResource> destination,
+                                           std::uint64_t sourceOffset,
+                                           std::uint64_t copySize,
+                                           std::size_t copyCount)
     : _source {std::move(source)},
       _destination {std::move(destination)},
-      _device {detail::BufferResource::getResource(_source)->getNativeDevice()}
+      _device {detail::BufferResource::getResource(_source)->getNativeDevice()},
+      _sourceOffset {sourceOffset},
+      _copySize {copySize},
+      _copyCount {copyCount}
 {
 }
 
-auto VulkanBufferReadback::create(const Engine& context, const Buffer& source)
-    -> Result<std::unique_ptr<VulkanBufferReadback>>
+auto VulkanBufferReadback::create(const Engine& context,
+                                  const Buffer& source,
+                                  std::uint64_t sourceOffset,
+                                  std::uint64_t copySize,
+                                  std::size_t copyCount) -> Result<std::unique_ptr<VulkanBufferReadback>>
 {
-    auto destination = context.getResourceManager().createBuffer(
-        {.size = 8, .usage = ::panda::BufferUsage::TransferDestination, .memory = BufferMemory::Readback});
+    if (!source.isValid() || copySize == 0 || copyCount == 0 || copyCount > 2 ||
+        copySize > std::numeric_limits<std::uint64_t>::max() / copyCount || sourceOffset > source.getSize() ||
+        copySize > source.getSize() - sourceOffset)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Invalid Vulkan buffer readback range")};
+    }
+    const auto destinationSize = copySize * copyCount;
+    auto destination = detail::BufferResource::createReadback(source, destinationSize);
     if (!destination)
     {
         return std::unexpected {destination.error()};
     }
     auto result = std::unique_ptr<VulkanBufferReadback> {
-        new VulkanBufferReadback {source, std::move(*destination)}
+        new VulkanBufferReadback {source, std::move(*destination), sourceOffset, copySize, copyCount}
     };
     const auto family = graphicsQueueFamily(context);
     if (!family)
@@ -161,8 +178,9 @@ auto VulkanBufferReadback::record(vk::CommandBuffer command) const -> Result<voi
 
 void VulkanBufferReadback::recordCopy(vk::CommandBuffer command) const
 {
-    const auto destination = detail::BufferResource::getResource(_destination)->getNative();
-    const auto region = vk::BufferCopy {.dstOffset = _submitted * 4, .size = 4};
+    const auto destination = _destination->getNative();
+    const auto region =
+        vk::BufferCopy {.srcOffset = _sourceOffset, .dstOffset = _submitted * _copySize, .size = _copySize};
     command.copyBuffer(detail::BufferResource::getResource(_source)->getNative(), destination, 1, &region);
     const auto barrier = vk::BufferMemoryBarrier2 {.srcStageMask = vk::PipelineStageFlagBits2::eCopy,
                                                    .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
@@ -172,14 +190,14 @@ void VulkanBufferReadback::recordCopy(vk::CommandBuffer command) const
                                                    .dstQueueFamilyIndex = vk::QueueFamilyIgnored,
                                                    .buffer = destination,
                                                    .offset = region.dstOffset,
-                                                   .size = 4};
+                                                   .size = _copySize};
     const auto dependency = vk::DependencyInfo {.bufferMemoryBarrierCount = 1, .pBufferMemoryBarriers = &barrier};
     command.pipelineBarrier2(&dependency);
 }
 
 auto VulkanBufferReadback::submitCopy() -> Result<void>
 {
-    if (_submitted == _commands.size())
+    if (_submitted == _copyCount)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Both readback slots are already submitted")};
     }
@@ -216,26 +234,46 @@ auto VulkanBufferReadback::wait() const -> Result<void>
     return {};
 }
 
-auto VulkanBufferReadback::read() -> Result<std::array<std::byte, 8>>
+auto VulkanBufferReadback::readBytes() -> Result<std::vector<std::byte>>
 {
+    if (_submitted != _copyCount)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Not all Vulkan readback copies were submitted")};
+    }
     const auto finished = wait();
     if (!finished)
     {
         return std::unexpected {finished.error()};
     }
-    const auto& resource = detail::BufferResource::getResource(_destination);
-    const auto invalidated = resource->invalidate(0, 8);
+    const auto invalidated = _destination->invalidate(0, _copySize * _copyCount);
     if (!invalidated)
     {
         return std::unexpected {invalidated.error()};
     }
-    const auto mapped = resource->getMappedBytes();
+    const auto mapped = _destination->getMappedBytes();
     if (!mapped)
     {
         return std::unexpected {mapped.error()};
     }
+    auto result = std::vector<std::byte>(_copySize * _copyCount);
+    std::ranges::copy(mapped->first(result.size()), result.begin());
+    return result;
+}
+
+auto VulkanBufferReadback::read() -> Result<std::array<std::byte, 8>>
+{
+    if (_copySize * _copyCount != 8)
+    {
+        return std::unexpected {
+            makeError(ErrorCode::InvalidArgument, "This Vulkan buffer readback is not eight bytes")};
+    }
+    auto bytes = readBytes();
+    if (!bytes)
+    {
+        return std::unexpected {bytes.error()};
+    }
     auto result = std::array<std::byte, 8> {};
-    std::ranges::copy(mapped->first(8), result.begin());
+    std::ranges::copy(*bytes, result.begin());
     return result;
 }
 }

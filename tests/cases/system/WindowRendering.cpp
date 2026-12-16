@@ -443,8 +443,10 @@ TEST(WindowRenderingSystem, RendersImGuiThroughTheWindowPlatform)
         ASSERT_TRUE(rendered->submission);
         ASSERT_NE(ImGui::GetDrawData(), nullptr);
         EXPECT_GT(ImGui::GetDrawData()->CmdListsCount, 0);
-        const auto capturePixels =
-            engine.getOffscreenRenderer().readPixels(*captureTarget, rendered->submission->completion);
+        const auto capturePixels = panda::test::rendering::readRenderedImage(engine.getSubmissionManager(),
+                                                                             engine.getOffscreenRenderer(),
+                                                                             *captureTarget,
+                                                                             rendered->submission->completion);
         ASSERT_TRUE(capturePixels) << capturePixels.error().message;
         auto comparisonTarget = rendering::createTestTarget(engine);
         ASSERT_TRUE(comparisonTarget) << comparisonTarget.error().message;
@@ -453,8 +455,10 @@ TEST(WindowRenderingSystem, RendersImGuiThroughTheWindowPlatform)
         });
         ASSERT_TRUE(offscreen) << offscreen.error().message;
         ASSERT_TRUE(offscreen->submission);
-        const auto comparisonPixels =
-            engine.getOffscreenRenderer().readPixels(*comparisonTarget, offscreen->submission->completion);
+        const auto comparisonPixels = panda::test::rendering::readRenderedImage(engine.getSubmissionManager(),
+                                                                                engine.getOffscreenRenderer(),
+                                                                                *comparisonTarget,
+                                                                                offscreen->submission->completion);
         ASSERT_TRUE(comparisonPixels) << comparisonPixels.error().message;
         EXPECT_EQ(capturePixels->rgba, comparisonPixels->rgba);
         const auto afterRender = engine.getOffscreenRenderer().beginFrame(*captureTarget);
@@ -616,7 +620,10 @@ TEST(WindowRenderingSystem, CapturesPresentedViewIntoOffscreenTarget)
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
     ASSERT_TRUE(frame->presentation);
     EXPECT_EQ(*frame->presentation, panda::PresentationStatus::Presented);
-    const auto pixels = context.getOffscreenRenderer().readPixels(*target, frame->submission->completion);
+    const auto pixels = panda::test::rendering::readRenderedImage(context.getSubmissionManager(),
+                                                                  context.getOffscreenRenderer(),
+                                                                  *target,
+                                                                  frame->submission->completion);
     ASSERT_TRUE(pixels.has_value()) << pixels.error().message;
     EXPECT_EQ(pixels->extent, rendering::renderExtent);
     ASSERT_EQ(pixels->rgba.size(), static_cast<std::size_t>(rendering::renderExtent.x) * rendering::renderExtent.y * 4);
@@ -625,8 +632,10 @@ TEST(WindowRenderingSystem, CapturesPresentedViewIntoOffscreenTarget)
             return frameScope.render(view);
         });
     ASSERT_TRUE(offscreenFrame.has_value()) << offscreenFrame.error().message;
-    const auto offscreenPixels =
-        context.getOffscreenRenderer().readPixels(*offscreenTarget, offscreenFrame->submission->completion);
+    const auto offscreenPixels = panda::test::rendering::readRenderedImage(context.getSubmissionManager(),
+                                                                           context.getOffscreenRenderer(),
+                                                                           *offscreenTarget,
+                                                                           offscreenFrame->submission->completion);
     ASSERT_TRUE(offscreenPixels.has_value()) << offscreenPixels.error().message;
     EXPECT_EQ(pixels->rgba, offscreenPixels->rgba);
     const auto center = ((static_cast<std::size_t>(rendering::renderExtent.y / 2U) * rendering::renderExtent.x) +

@@ -349,7 +349,9 @@ auto FrameBuffers::createUploadBuffer(vk::DeviceSize size, vk::BufferUsageFlagBi
     return ::panda::detail::BufferResource::createNative(
         _device,
         _pool,
-        ::panda::detail::BufferResourceCreateInfo {.size = size, .usage = usage, .memory = BufferMemory::Upload});
+        ::panda::detail::BufferResourceCreateInfo {.size = size,
+                                                   .usage = usage,
+                                                   .memory = ::panda::detail::BufferMemoryIntent::Upload});
 }
 
 auto FrameBuffers::writeFrameUniform(FrameResources& frame, const RenderView& view, std::uint32_t lightCount)

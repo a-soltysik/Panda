@@ -6,10 +6,15 @@
 #include <chrono>
 #include <cstddef>
 #include <expected>
+#include <memory>
 #include <optional>
 #include <panda/Stopwatch.hpp>
 #include <panda/base/Error.hpp>
+#include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
+#include <panda/rendering/ReadbackRequest.hpp>
+#include <panda/submission/CompletionPoint.hpp>
+#include <utility>
 
 #include "vulkan/performance/PerformanceManagerImpl.hpp"
 #include "vulkan/presentation/OffscreenRenderBackend.hpp"
@@ -19,6 +24,38 @@
 
 namespace panda
 {
+namespace detail
+{
+class ReadbackRequestImpl final
+{
+public:
+    ReadbackRequestImpl(core::vulkan::presentation::OffscreenRenderBackend& rendering, std::uint64_t id) noexcept;
+    ~ReadbackRequestImpl();
+    [[nodiscard]] auto tryRead() -> Result<std::optional<ImageReadback>>;
+
+private:
+    core::vulkan::presentation::OffscreenRenderBackend& _rendering;
+    std::uint64_t _id;
+};
+
+ReadbackRequestImpl::ReadbackRequestImpl(core::vulkan::presentation::OffscreenRenderBackend& rendering,
+                                         std::uint64_t id) noexcept
+    : _rendering {rendering},
+      _id {id}
+{
+}
+
+ReadbackRequestImpl::~ReadbackRequestImpl()
+{
+    _rendering.abandonReadback(_id);
+}
+
+auto ReadbackRequestImpl::tryRead() -> Result<std::optional<ImageReadback>>
+{
+    return _rendering.tryReadback(_id);
+}
+}
+
 namespace
 {
 void recordCpuFrameDuration(detail::PerformanceManagerImpl* performance,
@@ -67,6 +104,26 @@ auto OffscreenRenderer::beginFrame(const OffscreenTarget& target) const -> Resul
         }
     }
     return RenderFrame {this, target, _frameActive, context};
+}
+
+auto OffscreenRenderer::beginReadback(const OffscreenTarget& target, CompletionPoint completion) const
+    -> Result<ReadbackRequest>
+{
+    const auto& targetResource = detail::OffscreenTargetResource::getResource(target);
+    if (!targetResource || !targetResource->belongsTo(_pool) || !targetResource->isInitialized())
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Offscreen target is invalid or not rendered")};
+    }
+    if (const auto initialized = _rendering.initialize(); !initialized)
+    {
+        return std::unexpected {initialized.error()};
+    }
+    auto ticket = _rendering.beginReadback(targetResource, completion);
+    if (!ticket)
+    {
+        return std::unexpected {ticket.error()};
+    }
+    return ReadbackRequest {std::make_unique<detail::ReadbackRequestImpl>(_rendering, ticket->id), ticket->completion};
 }
 
 auto OffscreenRenderer::getImGuiContext() const noexcept -> ImGuiContext*
@@ -127,23 +184,34 @@ auto OffscreenRenderer::renderWithUploads(const RenderView& view,
     });
 }
 
-auto OffscreenRenderer::readPixels(const OffscreenTarget& target, CompletionPoint completion) const
-    -> Result<ImageReadback>
+ReadbackRequest::ReadbackRequest(std::unique_ptr<detail::ReadbackRequestImpl> implementation,
+                                 CompletionPoint completion)
+    : _implementation {std::move(implementation)},
+      _completion {completion}
 {
-    const auto& targetResource = detail::OffscreenTargetResource::getResource(target);
-    if (!targetResource || !targetResource->belongsTo(_pool))
+}
+
+ReadbackRequest::ReadbackRequest(ReadbackRequest&& other) noexcept = default;
+auto ReadbackRequest::operator=(ReadbackRequest&& other) noexcept -> ReadbackRequest& = default;
+ReadbackRequest::~ReadbackRequest() = default;
+
+auto ReadbackRequest::getCompletionPoint() const -> CompletionPoint
+{
+    return _completion;
+}
+
+auto ReadbackRequest::tryRead() -> Result<std::optional<ImageReadback>>
+{
+    if (_consumed)
     {
-        return std::unexpected {
-            makeError(ErrorCode::InvalidArgument, "Offscreen target does not belong to this Engine")};
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Readback request has already been consumed")};
     }
-    if (!targetResource->isInitialized())
+    auto result = _implementation->tryRead();
+    if (result && *result)
     {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Offscreen target has not been rendered")};
+        _consumed = true;
+        _implementation.reset();
     }
-    if (const auto initialized = _rendering.initialize(); !initialized)
-    {
-        return std::unexpected {initialized.error()};
-    }
-    return _rendering.readPixels(targetResource, completion);
+    return result;
 }
 }

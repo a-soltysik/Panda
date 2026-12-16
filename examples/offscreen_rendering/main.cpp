@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cstdlib>
 #include <exception>
 #include <glm/ext/matrix_transform.hpp>
@@ -88,8 +89,14 @@ void writePoster(const panda::Engine& engine, const SceneMeshes& meshes)
     }),
                                      "Render poster");
     const auto& submission = panda::expect(frame.submission, "Read rendered poster submission");
-    const auto image =
-        panda::expect(engine.getOffscreenRenderer().readPixels(target, submission.completion), "Read rendered poster");
+    auto readback = panda::expect(engine.getOffscreenRenderer().beginReadback(target, submission.completion),
+                                  "Begin poster readback");
+    const auto waited = panda::expect(
+        engine.getSubmissionManager().waitCompletion(readback.getCompletionPoint(), std::chrono::seconds {10}),
+        "Wait for poster readback");
+    panda::expect(waited == panda::WaitStatus::Completed, "Poster readback did not complete");
+    auto maybeImage = panda::expect(readback.tryRead(), "Read rendered poster");
+    const auto& image = panda::expect(maybeImage, "Poster readback is not ready");
     panda::expect(panda::tools::image::writePng(image, "offscreen.png"), "Write offscreen.png");
     std::cout << "Wrote offscreen.png (" << image.extent.x << "x" << image.extent.y << ")\n";
 }

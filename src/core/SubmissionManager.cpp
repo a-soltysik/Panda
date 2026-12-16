@@ -31,7 +31,7 @@ auto SubmissionManager::createUploadBatch() const -> UploadBatch
     return UploadBatch {_uploads.createBatch()};
 }
 
-auto SubmissionManager::poll(CompletionPoint point) const -> Result<bool>
+auto SubmissionManager::pollCompletion(CompletionPoint point) const -> Result<bool>
 {
     return _submissions.poll(point).transform([this](bool completed) {
         _uploads.collectCompleted();
@@ -40,7 +40,8 @@ auto SubmissionManager::poll(CompletionPoint point) const -> Result<bool>
     });
 }
 
-auto SubmissionManager::wait(CompletionPoint point, std::chrono::nanoseconds timeout) const -> Result<WaitStatus>
+auto SubmissionManager::waitCompletion(CompletionPoint point, std::chrono::nanoseconds timeout) const
+    -> Result<WaitStatus>
 {
     if (timeout.count() < 0)
     {

@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "LogCapture.hpp"
+#include "VulkanBufferReadback.hpp"
 #include "resources/BufferResource.hpp"
 
 namespace
@@ -44,37 +45,37 @@ protected:
     void TearDown() override
     {
         context.reset();
-        EXPECT_FALSE(std::ranges::any_of(records.entries, [](const auto& entry) {
-            return entry.level == panda::log::Level::Error;
-        }));
+        panda::test::expectNoLogErrors(records);
     }
 
-    auto makeDestination(panda::BufferMemory intent = panda::BufferMemory::Readback) -> panda::Buffer
+    auto makeDestination() -> panda::Buffer
     {
         auto buffer = activeEngine().getResourceManager().createBuffer(
-            {.size = 512, .usage = ::panda::BufferUsage::TransferDestination, .memory = intent});
+            {.size = 512, .usage = ::panda::BufferUsage::TransferDestination | ::panda::BufferUsage::TransferSource});
         return panda::expect(std::move(buffer), "Test upload destination creation failed");
     }
 
     void finish(panda::CompletionPoint point)
     {
-        const auto waited = activeEngine().getSubmissionManager().wait(point, std::chrono::seconds {10});
+        const auto waited = activeEngine().getSubmissionManager().waitCompletion(point, std::chrono::seconds {10});
         ASSERT_TRUE(waited) << waited.error().message;
         ASSERT_EQ(*waited, panda::WaitStatus::Completed);
-        const auto polled = activeEngine().getSubmissionManager().poll(point);
+        const auto polled = activeEngine().getSubmissionManager().pollCompletion(point);
         ASSERT_TRUE(polled);
         EXPECT_TRUE(*polled);
     }
 
-    static void verifyBytes(const panda::Buffer& target, std::uint64_t offset, std::span<const std::byte> expected)
+    void verifyBytes(const panda::Engine& engine,
+                     const panda::Buffer& target,
+                     std::uint64_t offset,
+                     std::span<const std::byte> expected)
     {
-        const auto& resource = panda::detail::BufferResource::getResource(target);
-        const auto invalidated = resource->invalidate(offset, expected.size());
-        ASSERT_TRUE(invalidated) << invalidated.error().message;
-        const auto mapped = resource->getMappedBytes();
-        ASSERT_TRUE(mapped);
-        const auto actual = mapped->subspan(static_cast<std::size_t>(offset), expected.size());
-        EXPECT_TRUE(std::ranges::equal(actual, expected));
+        auto readback = panda::test::VulkanBufferReadback::create(engine, target, offset, expected.size(), 1);
+        ASSERT_TRUE(readback) << readback.error().message;
+        ASSERT_TRUE((*readback)->submitCopy());
+        const auto actual = (*readback)->readBytes();
+        ASSERT_TRUE(actual) << actual.error().message;
+        EXPECT_TRUE(std::ranges::equal(*actual, expected));
     }
 
     auto activeEngine() -> panda::Engine&
@@ -100,7 +101,7 @@ TEST_F(UploadSystem, CopiesByteRangesAndPreservesSnapshotAfterCallerChangesData)
     ASSERT_TRUE(submitted) << submitted.error().message;
     EXPECT_FALSE(batch.isValid());
     finish(*submitted);
-    verifyBytes(target, 3, expected);
+    verifyBytes(activeEngine(), target, 3, expected);
 }
 
 TEST_F(UploadSystem, OverlappingWritesAndLaterBatchesFollowSubmissionOrder)
@@ -126,12 +127,12 @@ TEST_F(UploadSystem, OverlappingWritesAndLaterBatchesFollowSubmissionOrder)
     std::ranges::copy(final, expectedBytes.subspan(4).begin());
     std::ranges::copy(second, expectedBytes.subspan(5).begin());
     finish(*last);
-    verifyBytes(target, 0, expected);
+    verifyBytes(activeEngine(), target, 0, expected);
 }
 
 TEST_F(UploadSystem, SubmittedOwnerSurvivesResetAndIsReleasedAfterCompletion)
 {
-    auto target = makeDestination(panda::BufferMemory::Device);
+    auto target = makeDestination();
     const auto weak = std::weak_ptr {panda::detail::BufferResource::getResource(target)};
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
     const auto bytes = std::array {std::byte {1}, std::byte {2}, std::byte {3}};
@@ -146,7 +147,7 @@ TEST_F(UploadSystem, SubmittedOwnerSurvivesResetAndIsReleasedAfterCompletion)
 
 TEST_F(UploadSystem, DestructionDrainsPendingUploadsAfterApplicationOwnersAreGone)
 {
-    auto target = makeDestination(panda::BufferMemory::Device);
+    auto target = makeDestination();
     const auto weak = std::weak_ptr {panda::detail::BufferResource::getResource(target)};
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
     const auto bytes = std::array {std::byte {1}, std::byte {2}};
@@ -167,9 +168,9 @@ TEST_F(UploadSystem, BatchAndPointRemainUsableAfterMovingEngine)
     ASSERT_TRUE(batch.write(target, 3, bytes));
     const auto point = batch.submit();
     ASSERT_TRUE(point);
-    const auto waited = moved.getSubmissionManager().wait(*point, std::chrono::seconds {10});
+    const auto waited = moved.getSubmissionManager().waitCompletion(*point, std::chrono::seconds {10});
     ASSERT_TRUE(waited);
     ASSERT_EQ(*waited, panda::WaitStatus::Completed);
-    verifyBytes(target, 3, bytes);
+    verifyBytes(moved, target, 3, bytes);
     target.reset();
 }

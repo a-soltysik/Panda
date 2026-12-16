@@ -5,8 +5,8 @@
 After successful GPU work submission, an application uses its `CompletionPoint` to
 check whether the GPU has finished or to wait for a bounded time. The point may
 come from `UploadBatch::submit()` or from a submitted `FrameResult`. The flow starts
-with that point and a live owning `Engine`, and ends when `SubmissionManager::poll()` or
-`SubmissionManager::wait()` returns a completion state or error.
+with that point and a live owning `Engine`, and ends when `SubmissionManager::pollCompletion()` or
+`SubmissionManager::waitCompletion()` returns a completion state or error.
 
 **SubmissionManager** validates the point and observes the Engine's shared
 submission timeline. **The application** chooses whether to poll or wait and keeps
@@ -16,8 +16,8 @@ finished presenting or appeared on screen.
 ## Main flow
 
 1. **Choose an observation.** The application passes the point to
-   `SubmissionManager::poll()` for a nonblocking query or to `SubmissionManager::wait()` with a
-   nonnegative timeout for an explicit wait.
+   `SubmissionManager::pollCompletion()` for a nonblocking query or to
+   `SubmissionManager::waitCompletion()` with a nonnegative timeout for an explicit wait.
 2. **Check the submitted value.** `SubmissionManager` asks its `SubmissionQueue`
    to validate that the point belongs to this Engine and identifies committed
    work. Polling reads the timeline without waiting; waiting returns immediately
@@ -27,9 +27,9 @@ finished presenting or appeared on screen.
    `SubmissionManager` calls `UploadManager::collectCompleted()`;
    [UC Reclaim completed upload packets](reclaim-completed-uploads.md)
    explains which owners this releases.
-4. **Return the observation.** `poll()` returns `true` when the point is complete
-   and `false` while it is pending. `wait()` returns `WaitStatus::Completed` or
-   `WaitStatus::Timeout`.
+4. **Return the observation.** `pollCompletion()` returns `true` when the point is
+   complete and `false` while it is pending. `waitCompletion()` returns
+   `WaitStatus::Completed` or `WaitStatus::Timeout`.
 
 ```mermaid
 sequenceDiagram
@@ -38,11 +38,11 @@ sequenceDiagram
     participant Q as SubmissionQueue
     participant U as UploadManager
     alt Nonblocking query
-        A->>S: Step 1 - poll(point)
+        A->>S: Step 1 - pollCompletion(point)
         S->>Q: Step 2 - validate point and read timeline
         Q-->>S: Complete
     else Bounded wait
-        A->>S: Step 1 - wait(point, timeout)
+        A->>S: Step 1 - waitCompletion(point, timeout)
         S->>Q: Step 2 - validate point and wait for value
         Q-->>S: Completed
     end
@@ -67,8 +67,8 @@ displayed. See the [completion-point contract](../design/contracts/resources.md#
 nor resources. The owning Engine state must outlive its use, and moving an Engine
 preserves its issued points.
 
-**Upload ownership.** A successful `poll()` result includes `false`, and a
-successful `wait()` result includes `Timeout`. `SubmissionManager` can still
+**Upload ownership.** A successful `pollCompletion()` result includes `false`, and a
+successful `waitCompletion()` result includes `Timeout`. `SubmissionManager` can still
 release packets whose completion it already knows;
 [UC Reclaim completed upload packets](reclaim-completed-uploads.md) defines that
 boundary.
@@ -97,6 +97,6 @@ submitted work and its retained upload owners.
 - [UC Reclaim completed upload packets](reclaim-completed-uploads.md) explains the
   staging, destination and command owners released after completion is observed.
 - [Completion and presentation retirement](../design/contracts/resources.md#lifetime-is-not-synchronization)
-  defines token identity, moving Engine and the `poll()`/`wait()` result contract.
+  defines token identity, moving Engine and the completion query/wait result contract.
 - [Frame and window state](../design/contracts/resources.md#frame-and-window-state)
   explains why GPU completion and presentation completion are separate.

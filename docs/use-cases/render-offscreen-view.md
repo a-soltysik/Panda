@@ -4,9 +4,9 @@
 
 An application renders a `RenderView` into an Engine-owned `OffscreenTarget` by
 calling `OffscreenRenderer::beginFrame(target)` and then
-`RenderFrame::render(view)`. It may call `readPixels()` afterward to obtain RGBA
-bytes. Rendering submits GPU work without presenting a window frame. Reading pixels
-is a separate operation that waits for its copy to finish.
+`RenderFrame::render(view)`. When CPU pixels are needed, it requests an asynchronous
+copy and later receives RGBA bytes from a `ReadbackRequest`. Rendering submits GPU
+work without presenting a window frame.
 
 **The application** supplies the view, chooses a target per render, and keeps the
 owning `Engine` alive. **Panda** validates ownership and view resources, retains
@@ -41,10 +41,15 @@ the Engine that created it.
    `PresentationStatus::NotApplicable`. The submission carries its
    `CompletionPoint` and effective sample count. A skybox-only view uses one
    sample; mesh draws follow `RenderView::requestedSampleCount`.
-4. **Request pixels.** When CPU pixels are needed, the application calls
-   `readPixels(target, completion)` with a point covering that target's latest
-   render. Panda validates the target and point, submits an image-to-buffer copy,
-   waits for that copy, and returns tightly packed `ImageReadback` bytes.
+4. **Submit a readback.** When CPU pixels are needed, the application calls
+   `OffscreenRenderer::beginReadback(target, completion)` with a point covering
+   that target's latest render. Panda validates the target and point, submits an
+   image-to-buffer copy and returns a move-only `ReadbackRequest` with the copy's
+   completion point. The Engine allows one active or unfinished readback at a time.
+5. **Observe and receive.** The application passes the request's completion point
+   to `SubmissionManager::pollCompletion()` or `waitCompletion()`, then calls
+   `ReadbackRequest::tryRead()`. It returns tightly packed pixels when the copy is
+   complete or an empty optional while the copy is still pending.
 
 ```mermaid
 sequenceDiagram
@@ -54,6 +59,8 @@ sequenceDiagram
     participant F as RenderFrame
     participant U as UploadManager
     participant O as OffscreenRenderBackend
+    participant D as ReadbackRequest
+    participant S as SubmissionManager
     participant E as FrameExecution
     participant Q as SubmissionQueue
     participant V as Vulkan
@@ -84,12 +91,21 @@ sequenceDiagram
     O -->> R: FrameResult with submission and NotApplicable presentation
     R -->> F: FrameResult
     F -->> A: FrameResult
-    A ->> R: Step 4 - readPixels(target, completion)
-    R ->> R: Validate target ownership and render state
-    R ->> O: Copy target to host-visible buffer
-    O ->> Q: Submit copy and wait for completion
-    Q -->> O: Copy completed
-    O -->> A: ImageReadback
+    A ->> R: Step 4 - beginReadback(target, completion)
+    R ->> R: Validate target, point and readback availability
+    R ->> O: Submit target copy
+    O ->> Q: Submit image-to-buffer copy
+    Q -->> O: Copy CompletionPoint
+    O -->> R: Readback ticket
+    R -->> A: ReadbackRequest
+    A ->> S: Step 5 - waitCompletion(request.getCompletionPoint(), timeout)
+    S ->> Q: Wait for copy completion
+    Q -->> S: Completed
+    S -->> A: WaitStatus::Completed
+    A ->> D: Step 5 - tryRead()
+    D ->> O: Receive completed pixels
+    O -->> D: ImageReadback
+    D -->> A: ImageReadback
 ```
 
 ## Notes
@@ -101,9 +117,12 @@ encoding is a separate `Panda::Tools` operation; see
 [UC Write an image file](write-image-file.md).
 
 **GPU work and readback.** Rendering writes a GPU image and does not copy it to host
-memory. `readPixels()` performs that copy only when requested, then waits so the
-returned vector is ready for CPU use. This distinction keeps ordinary rendering
-asynchronous.
+memory. `beginReadback()` submits a copy without waiting on the CPU. The request's
+completion point uses the Engine queue timeline, so the usual completion query and
+wait operations apply. `tryRead()` never waits: it returns an empty optional until
+the copy completes. Destroying an unread request does not wait; Engine retains the
+copy resources until the GPU completes. A later request returns `ResourcesInUse`
+while an earlier request is active or its abandoned copy is unfinished.
 
 **Target reuse.** Each render names its target, so one renderer can target different
 images across calls. The supplied completion must cover the latest render of the
@@ -129,8 +148,11 @@ window. See [UC Render and present an application view](render-view.md).
 | Target extent is zero                                        | Return `InvalidArgument`; create a nonzero target.                                                              |
 | Device does not support the fixed RGBA8 sRGB target usage    | Return `Unsupported`; use a compatible device.                                                                  |
 | Target or view resource belongs to another Engine            | Return `InvalidArgument` before submission; create or upload it on the owning Engine.                           |
-| Target has not been rendered, or completion is stale/foreign | `readPixels()` returns `InvalidArgument`; render to this target and pass a point that covers its latest render. |
-| GPU submission, allocation or readback wait fails            | Return the backend error; no pixels are returned.                                                               |
+| Target has not been rendered, or completion is stale/foreign | `beginReadback()` returns `InvalidArgument`; render to this target and pass a point that covers its latest render. |
+| Another readback request is active or its abandoned copy is unfinished | Return `ResourcesInUse`; receive the request or wait for the copy to complete before retrying. |
+| `SubmissionManager::waitCompletion()` reaches its deadline | Return `WaitStatus::Timeout`; the request remains available. Poll or wait again before calling `tryRead()`. |
+| `tryRead()` runs while the copy is pending | Return an empty optional; wait or poll for the request's completion point, then retry. |
+| GPU submission, allocation or readback fails | Return the backend error; no pixels are returned. |
 
 ## Related information
 
@@ -138,6 +160,8 @@ window. See [UC Render and present an application view](render-view.md).
   the shared rendering and image boundary.
 - [UC Render a view through the shared HDR path](render-hdr-output.md) explains
   how the target receives tone-mapped SDR pixels.
+- [UC Observe or wait for submitted GPU work](observe-completion.md) explains
+  the copy completion point exposed by the readback request.
 - [Frame and window state](../design/contracts/resources.md#frame-and-window-state)
   defines Engine-scoped completion and resource retention.
 - [UC Observe or wait for submitted GPU work](observe-completion.md) explains the

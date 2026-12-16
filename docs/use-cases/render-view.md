@@ -113,8 +113,10 @@ by the outer result.
 **Capture.** Pass the target to `WindowRenderer::beginFrame(target)` and render
 through the returned scope. Panda renders the scene once. The capture receives
 tone-mapped SDR pixels before UI composition; the window still presents ImGui.
-Read pixels separately with `OffscreenRenderer::readPixels(target, completion)`,
-as described in [UC Render a view to an image](render-offscreen-view.md).
+Request pixels separately with `OffscreenRenderer::beginReadback(target, completion)`,
+observe the returned point through `SubmissionManager`, then receive them through
+`ReadbackRequest::tryRead()`, as described in
+[UC Render a view to an image](render-offscreen-view.md).
 
 **Shared rendering.** The HDR rendering, resolve and SDR output pass have one
 owner in [UC Render a view through the shared HDR path](render-hdr-output.md).

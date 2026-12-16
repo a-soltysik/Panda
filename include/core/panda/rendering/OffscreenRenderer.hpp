@@ -8,6 +8,7 @@
 #include <optional>
 #include <panda/base/Error.hpp>                  // IWYU pragma: export
 #include <panda/rendering/FrameResult.hpp>       // IWYU pragma: export
+#include <panda/rendering/ReadbackRequest.hpp>   // IWYU pragma: export
 #include <panda/rendering/RenderFrame.hpp>       // IWYU pragma: export
 #include <panda/rendering/RenderView.hpp>        // IWYU pragma: export
 #include <panda/resources/OffscreenTarget.hpp>   // IWYU pragma: export
@@ -54,13 +55,14 @@ public:
     /// @brief Begins an offscreen output frame and optional ImGui frame for the target extent.
     [[nodiscard]] auto beginFrame(const OffscreenTarget& target) const -> Result<RenderFrame>;
 
-    /// @brief Copies a rendered target into tightly packed top-to-bottom RGBA bytes and waits for the copy.
+    /// @brief Submits a copy of a rendered target into owned readback storage.
     /// @param target Target whose latest completed render is copied; it must belong to this Engine.
     /// @param completion An Engine completion point covering the target's latest render.
-    /// @return RGBA8 pixels; RGB is sRGB encoded and alpha is linear UNORM.
-    /// Returns InvalidArgument for a foreign target, stale/foreign completion point or target not yet rendered.
-    [[nodiscard]] auto readPixels(const OffscreenTarget& target, CompletionPoint completion) const
-        -> Result<ImageReadback>;
+    /// @return A request for the submitted copy, or an error. Only one readback may be pending on an Engine.
+    /// InvalidArgument for a foreign target, stale/foreign completion point or target not yet rendered;
+    /// ResourcesInUse when an earlier request is still active or its abandoned copy is incomplete.
+    [[nodiscard]] auto beginReadback(const OffscreenTarget& target, CompletionPoint completion) const
+        -> Result<ReadbackRequest>;
 
 private:
     friend class Engine;

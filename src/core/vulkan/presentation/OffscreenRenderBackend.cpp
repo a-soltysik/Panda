@@ -472,12 +472,26 @@ auto OffscreenRenderBackend::submitFrame(std::size_t slotIndex,
     };
 }
 
-auto OffscreenRenderBackend::readPixels(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource,
-                                        CompletionPoint completion) -> std::expected<ImageReadback, Error>
+auto OffscreenRenderBackend::beginReadback(
+    const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource, CompletionPoint completion)
+    -> Result<ReadbackTicket>
 {
-    if (const auto pending = waitPendingReadback(); !pending)
+    if (_pendingReadback)
     {
-        return std::unexpected {pending.error()};
+        if (_pendingReadback->requestActive)
+        {
+            return std::unexpected {makeError(ErrorCode::ResourcesInUse, "Engine already has a readback request")};
+        }
+        const auto finished = _submissions.poll(_submissions.getPoint(_pendingReadback->completion));
+        if (!finished)
+        {
+            return std::unexpected {finished.error()};
+        }
+        if (!*finished)
+        {
+            return std::unexpected {makeError(ErrorCode::ResourcesInUse, "An abandoned readback is still pending")};
+        }
+        _pendingReadback.reset();
     }
     if (const auto covered =
             _submissions.validateCompletionCoversRender(completion, targetResource->getLastRenderCompletion());
@@ -485,13 +499,8 @@ auto OffscreenRenderBackend::readPixels(const std::shared_ptr<::panda::detail::O
     {
         return std::unexpected {covered.error()};
     }
-    return submitReadback(targetResource);
-}
-
-auto OffscreenRenderBackend::submitReadback(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target)
-    -> std::expected<ImageReadback, Error>
-{
-    const auto extent = target->getExtent();
+    const auto id = _nextReadbackId++;
+    const auto extent = targetResource->getExtent();
     const auto size = pixelByteCount(extent);
     if (!size)
     {
@@ -502,22 +511,19 @@ auto OffscreenRenderBackend::submitReadback(const std::shared_ptr<::panda::detai
         _pool,
         ::panda::detail::BufferResourceCreateInfo {.size = *size,
                                                    .usage = vk::BufferUsageFlagBits::eTransferDst,
-                                                   .memory = BufferMemory::Readback});
+                                                   .memory = ::panda::detail::BufferMemoryIntent::Readback});
     if (!buffer)
     {
         return std::unexpected {buffer.error()};
     }
-    if (const auto submitted = submitReadbackCommands(target, std::move(*buffer), extent); !submitted)
-    {
-        return std::unexpected {submitted.error()};
-    }
-    return collectPendingReadback();
+    return submitReadbackCommands(targetResource, std::move(*buffer), extent, id);
 }
 
 auto OffscreenRenderBackend::submitReadbackCommands(
     const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
     std::shared_ptr<::panda::detail::BufferResource> buffer,
-    vk::Extent2D extent) -> std::expected<void, Error>
+    vk::Extent2D extent,
+    std::uint64_t id) -> Result<ReadbackTicket>
 {
     auto pool = vk::raii::CommandPool {nullptr};
     auto command = vk::CommandBuffer {};
@@ -534,30 +540,57 @@ auto OffscreenRenderBackend::submitReadbackCommands(
     {
         return std::unexpected {submitted.error()};
     }
-    _pendingReadback.emplace(PendingReadback {.commandPool = std::move(pool),
+    _pendingReadback.emplace(PendingReadback {.id = id,
+                                              .commandPool = std::move(pool),
                                               .command = command,
                                               .buffer = std::move(buffer),
                                               .target = target,
                                               .extent = extent,
                                               .completion = *submitted});
-    return {};
+    return ReadbackTicket {.id = id, .completion = _submissions.getPoint(*submitted)};
 }
 
-auto OffscreenRenderBackend::collectPendingReadback() -> std::expected<ImageReadback, Error>
+auto OffscreenRenderBackend::tryReadback(std::uint64_t id) -> Result<std::optional<ImageReadback>>
 {
-    auto& pending = expect(_pendingReadback, "No offscreen readback is pending");
-    const auto waited = _submissions.waitValue(pending.completion, readbackTimeoutNanoseconds);
-    if (!waited)
+    if (!_pendingReadback || _pendingReadback->id != id || !_pendingReadback->requestActive)
     {
-        return std::unexpected {waited.error()};
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Readback request is no longer active")};
     }
-    if (const auto completed = waitStatusResult(*waited); !completed)
+    const auto completed = _submissions.poll(_submissions.getPoint(_pendingReadback->completion));
+    if (!completed)
     {
         return std::unexpected {completed.error()};
     }
-    auto completedReadback = std::move(pending);
+    if (!*completed)
+    {
+        return std::optional<ImageReadback> {};
+    }
+    auto pixels = copyReadbackBytes(*_pendingReadback->buffer, _pendingReadback->extent);
+    if (!pixels)
+    {
+        return std::unexpected {pixels.error()};
+    }
     _pendingReadback.reset();
-    return copyReadbackBytes(*completedReadback.buffer, completedReadback.extent);
+    return std::optional<ImageReadback> {std::move(*pixels)};
+}
+
+void OffscreenRenderBackend::abandonReadback(std::uint64_t id) noexcept
+{
+    if (!_pendingReadback || _pendingReadback->id != id)
+    {
+        return;
+    }
+    _pendingReadback->requestActive = false;
+    const auto completed = _submissions.poll(_submissions.getPoint(_pendingReadback->completion));
+    if (completed && *completed)
+    {
+        _pendingReadback.reset();
+    }
+}
+
+auto OffscreenRenderBackend::hasActiveReadbackRequest() const noexcept -> bool
+{
+    return _pendingReadback && _pendingReadback->requestActive;
 }
 
 auto OffscreenRenderBackend::copyReadbackBytes(const ::panda::detail::BufferResource& buffer, vk::Extent2D extent)
