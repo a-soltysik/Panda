@@ -36,9 +36,10 @@ the Engine that created it.
    then lazily initializes `OffscreenRenderBackend` before recording the built-in rendering path. It
    prepares the shared HDR renderer and SDR output pipeline for mesh or procedural draws or a skybox,
    retains the target and view resources,
-   then submits the command buffer on
-   the Engine queue. Success returns `FrameResult::Status::Rendered`, a
-   `CompletionPoint` and the effective sample count. A skybox-only view uses one
+   then submits the command buffer on the Engine queue. Success returns a
+   `FrameResult` with a `FrameSubmission` and
+   `PresentationStatus::NotApplicable`. The submission carries its
+   `CompletionPoint` and effective sample count. A skybox-only view uses one
    sample; mesh draws follow `RenderView::requestedSampleCount`.
 4. **Request pixels.** When CPU pixels are needed, the application calls
    `readPixels(target, completion)` with a point covering that target's latest
@@ -80,7 +81,7 @@ sequenceDiagram
     end
     O ->> Q: Submit command buffer
     Q -->> O: CompletionPoint
-    O -->> R: FrameResult::Rendered
+    O -->> R: FrameResult with submission and NotApplicable presentation
     R -->> F: FrameResult
     F -->> A: FrameResult
     A ->> R: Step 4 - readPixels(target, completion)
@@ -115,10 +116,10 @@ resolved into a single-sample HDR image before tone mapping writes the SDR targe
 for readback or window capture. See
 [UC Render a view through the shared HDR path](render-hdr-output.md).
 
-**Window capture.** A windowed Engine can use
-`WindowRenderer::renderWithCapture(view, target)` to render once and write
-format-correct SDR output to the swapchain and target. See [UC Render and present an application
-view](render-view.md).
+**Window capture.** A windowed Engine can pass the target to
+`WindowRenderer::beginFrame(target)` and render through that scope. Panda
+renders once and captures the tone-mapped scene before composing ImGui on the
+window. See [UC Render and present an application view](render-view.md).
 
 ## Variants and errors
 

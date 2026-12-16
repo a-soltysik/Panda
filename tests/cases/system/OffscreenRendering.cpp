@@ -271,7 +271,7 @@ auto renderEveryFilteringPreset(const panda::Engine& engine,
         {
             return std::unexpected {frame.error()};
         }
-        EXPECT_GE(frame->effectiveAnisotropy, 1.0F);
+        EXPECT_GE(frame->submission->effectiveAnisotropy, 1.0F);
     }
     return {};
 }
@@ -306,7 +306,7 @@ auto renderOffscreenPixels(const panda::OffscreenRenderer& renderer,
     {
         return std::unexpected {frame.error()};
     }
-    return renderer.readPixels(target, frame->completion);
+    return renderer.readPixels(target, frame->submission->completion);
 }
 
 auto renderSpecularEnvironment(const panda::OffscreenRenderer& renderer,
@@ -336,7 +336,7 @@ auto renderSpecularEnvironment(const panda::OffscreenRenderer& renderer,
     {
         return std::unexpected {frame.error()};
     }
-    return renderer.readPixels(target, frame->completion);
+    return renderer.readPixels(target, frame->submission->completion);
 }
 
 auto adjacentFacePixelsDiffer(const panda::ImageReadback& first, const panda::ImageReadback& second) -> bool
@@ -603,7 +603,7 @@ auto renderApplicationTexture(const panda::Engine& engine,
     }
     view.meshes.front().material.shaderResources = {};
     texture.reset();
-    return renderer.readPixels(target, frame->completion).transform([](const auto& pixels) {
+    return renderer.readPixels(target, frame->submission->completion).transform([](const auto& pixels) {
         return centerPixel(pixels);
     });
 }
@@ -633,7 +633,7 @@ TEST_F(OffscreenRenderBackendSystem, RendersImGuiWithoutAWindow)
         ASSERT_TRUE(abandoned) << abandoned.error().message;
         const auto nested = renderer.beginFrame(*target);
         ASSERT_FALSE(nested);
-        EXPECT_EQ(nested.error().code, panda::ErrorCode::InvalidArgument);
+        EXPECT_EQ(nested.error().code, panda::ErrorCode::ResourcesInUse);
         auto frame = std::move(*abandoned);
         ASSERT_NE(frame.getImGuiContext(), nullptr);
         ImGui::SetCurrentContext(frame.getImGuiContext());
@@ -654,7 +654,8 @@ TEST_F(OffscreenRenderBackendSystem, RendersImGuiWithoutAWindow)
 
     const auto rendered = frame.render(panda::RenderView {});
     ASSERT_TRUE(rendered) << rendered.error().message;
-    EXPECT_EQ(rendered->status, panda::FrameResult::Status::Rendered);
+    ASSERT_TRUE(rendered->presentation);
+    EXPECT_EQ(*rendered->presentation, panda::PresentationStatus::NotApplicable);
     ASSERT_NE(ImGui::GetDrawData(), nullptr);
     EXPECT_GT(ImGui::GetDrawData()->CmdListsCount, 0);
     const auto repeated = frame.render(panda::RenderView {});
@@ -701,7 +702,7 @@ TEST_F(OffscreenRenderBackendSystem, BindsNamedUniformAndStorageBuffersAcrossSet
     });
     ASSERT_TRUE(frame) << frame.error().message;
     view.meshes.clear();
-    const auto readback = renderer.readPixels(*target, frame->completion);
+    const auto readback = renderer.readPixels(*target, frame->submission->completion);
     ASSERT_TRUE(readback) << readback.error().message;
     const auto pixel = centerPixel(*readback);
     EXPECT_GT(pixel.at(0), pixel.at(1));
@@ -869,7 +870,7 @@ TEST_F(OffscreenRenderBackendSystem, UsesExplicitShadowVariantWithCameraApplicat
     });
     ASSERT_TRUE(frame) << frame.error().message;
     view.meshes.clear();
-    const auto readback = engine.getOffscreenRenderer().readPixels(*target, frame->completion);
+    const auto readback = engine.getOffscreenRenderer().readPixels(*target, frame->submission->completion);
     ASSERT_TRUE(readback) << readback.error().message;
     const auto pixel = centerPixel(*readback);
     EXPECT_GT(pixel.at(0), pixel.at(1));
@@ -904,7 +905,7 @@ TEST_F(OffscreenRenderBackendSystem, DrawsProceduralInstancesFromNamedStorageBuf
     });
     ASSERT_TRUE(frame) << frame.error().message;
     view.proceduralDraws.clear();
-    const auto readback = renderer.readPixels(*target, frame->completion);
+    const auto readback = renderer.readPixels(*target, frame->submission->completion);
     ASSERT_TRUE(readback) << readback.error().message;
     const auto pixelAt = [&readback](std::uint32_t x, std::uint32_t y) {
         const auto offset = ((static_cast<std::size_t>(y) * readback->extent.x) + x) * 4;
@@ -1094,9 +1095,11 @@ TEST_F(OffscreenRenderBackendSystem, ReadsBlendedPixelsIndependentOfInputDrawOrd
         return frameScope.render(*firstView);
     });
     ASSERT_TRUE(firstFrame) << firstFrame.error().message;
-    EXPECT_EQ(firstFrame->status, panda::FrameResult::Status::Rendered);
-    EXPECT_TRUE(firstFrame->completion.isValid());
-    const auto firstReadback = activeEngine().getOffscreenRenderer().readPixels(target, firstFrame->completion);
+    ASSERT_TRUE(firstFrame->presentation);
+    EXPECT_EQ(*firstFrame->presentation, panda::PresentationStatus::NotApplicable);
+    EXPECT_TRUE(firstFrame->submission->completion.isValid());
+    const auto firstReadback =
+        activeEngine().getOffscreenRenderer().readPixels(target, firstFrame->submission->completion);
     ASSERT_TRUE(firstReadback) << firstReadback.error().message;
     if (activeEngine().getFeatures().performance.isGpuTimestampSamplingEnabled)
     {
@@ -1114,10 +1117,12 @@ TEST_F(OffscreenRenderBackendSystem, ReadsBlendedPixelsIndependentOfInputDrawOrd
         return frameScope.render(*secondView);
     });
     ASSERT_TRUE(secondFrame) << secondFrame.error().message;
-    const auto staleReadback = activeEngine().getOffscreenRenderer().readPixels(target, firstFrame->completion);
+    const auto staleReadback =
+        activeEngine().getOffscreenRenderer().readPixels(target, firstFrame->submission->completion);
     ASSERT_FALSE(staleReadback);
     EXPECT_EQ(staleReadback.error().code, panda::ErrorCode::InvalidArgument);
-    const auto secondReadback = activeEngine().getOffscreenRenderer().readPixels(target, secondFrame->completion);
+    const auto secondReadback =
+        activeEngine().getOffscreenRenderer().readPixels(target, secondFrame->submission->completion);
     ASSERT_TRUE(secondReadback) << secondReadback.error().message;
     ASSERT_EQ(firstReadback->rgba.size(), 32U * 32U * 4U);
     ASSERT_EQ(secondReadback->rgba.size(), firstReadback->rgba.size());
@@ -1132,7 +1137,7 @@ TEST_F(OffscreenRenderBackendSystem, ReadsBlendedPixelsIndependentOfInputDrawOrd
         });
     ASSERT_TRUE(resizedFrame) << resizedFrame.error().message;
     const auto resizedReadback =
-        activeEngine().getOffscreenRenderer().readPixels(*smallerTarget, resizedFrame->completion);
+        activeEngine().getOffscreenRenderer().readPixels(*smallerTarget, resizedFrame->submission->completion);
     ASSERT_TRUE(resizedReadback) << resizedReadback.error().message;
     const auto smallerExtent = glm::uvec2 {16, 24};
     EXPECT_EQ(resizedReadback->extent, smallerExtent);
@@ -1203,7 +1208,7 @@ TEST_F(OffscreenRenderBackendSystem, AppliesRepeatMirroredRepeatAndClampToOutOfR
             return frameScope.render(*view);
         });
         ASSERT_TRUE(frame) << frame.error().message;
-        const auto readback = activeEngine().getOffscreenRenderer().readPixels(*target, frame->completion);
+        const auto readback = activeEngine().getOffscreenRenderer().readPixels(*target, frame->submission->completion);
         ASSERT_TRUE(readback) << readback.error().message;
 
         const auto left = pixelAt(*readback, 8, 16);
@@ -1290,8 +1295,8 @@ TEST_F(OffscreenRenderBackendSystem, SelectsSuppliedMipsAndSamplesGeneratedSrgbM
             return frameScope.render(*generatedView);
         });
     ASSERT_TRUE(generatedFrame) << generatedFrame.error().message;
-    EXPECT_LE(generatedFrame->effectiveAnisotropy, 8.0F);
-    EXPECT_GE(generatedFrame->effectiveAnisotropy, 1.0F);
+    EXPECT_LE(generatedFrame->submission->effectiveAnisotropy, 8.0F);
+    EXPECT_GE(generatedFrame->submission->effectiveAnisotropy, 1.0F);
 
     ASSERT_TRUE(activeEngine().setTextureFilteringPreset(panda::TextureFilteringPreset::Nearest));
     auto supplied = activeEngine().getResourceManager().createTexture({
@@ -1333,13 +1338,13 @@ TEST_F(OffscreenRenderBackendSystem, SelectsSuppliedMipsAndSamplesGeneratedSrgbM
             return frameScope.render(*suppliedView);
         });
     ASSERT_TRUE(suppliedFrame) << suppliedFrame.error().message;
-    EXPECT_FLOAT_EQ(suppliedFrame->effectiveAnisotropy, 1.0F);
+    EXPECT_FLOAT_EQ(suppliedFrame->submission->effectiveAnisotropy, 1.0F);
 
     const auto generatedReadback =
-        activeEngine().getOffscreenRenderer().readPixels(*generatedTarget, generatedFrame->completion);
+        activeEngine().getOffscreenRenderer().readPixels(*generatedTarget, generatedFrame->submission->completion);
     ASSERT_TRUE(generatedReadback) << generatedReadback.error().message;
     const auto suppliedReadback =
-        activeEngine().getOffscreenRenderer().readPixels(*suppliedTarget, suppliedFrame->completion);
+        activeEngine().getOffscreenRenderer().readPixels(*suppliedTarget, suppliedFrame->submission->completion);
     ASSERT_TRUE(suppliedReadback) << suppliedReadback.error().message;
     const auto sampledMipLinear = std::pow(((188.0F / 255.0F) + 0.055F) / 1.055F, 2.4F);
     const auto expectedGray = toByte(encodeSrgb(toneMap(sampledMipLinear)));
@@ -1425,7 +1430,7 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
         {
             return std::unexpected {frame.error()};
         }
-        return renderer.readPixels(*target, frame->completion);
+        return renderer.readPixels(*target, frame->submission->completion);
     };
     const auto smoothPixels = renderMaterial(*environment, 1.0F, 0.045F);
     ASSERT_TRUE(smoothPixels) << smoothPixels.error().message;
@@ -1498,7 +1503,7 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
         return frameScope.render(view);
     });
     ASSERT_TRUE(ambientFrame) << ambientFrame.error().message;
-    const auto ambientPixels = renderer.readPixels(*target, ambientFrame->completion);
+    const auto ambientPixels = renderer.readPixels(*target, ambientFrame->submission->completion);
     ASSERT_TRUE(ambientPixels) << ambientPixels.error().message;
     EXPECT_GT(dielectric.at(1), centerPixel(*ambientPixels).at(1) + 40U);
 
@@ -1529,7 +1534,7 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     skybox->reset();
     EXPECT_FALSE(weakSkybox.expired());
     const auto retainedStatus =
-        activeEngine().getSubmissionManager().wait(retainedFrame->completion, std::chrono::seconds {10});
+        activeEngine().getSubmissionManager().wait(retainedFrame->submission->completion, std::chrono::seconds {10});
     ASSERT_TRUE(retainedStatus) << retainedStatus.error().message;
     EXPECT_EQ(*retainedStatus, panda::WaitStatus::Completed);
 }
@@ -1682,8 +1687,8 @@ TEST_F(OffscreenRenderBackendSystem, RendersSkyboxAndSolidBackgroundForEmptyView
         return frameScope.render(view);
     });
     ASSERT_TRUE(frame) << frame.error().message;
-    EXPECT_EQ(frame->effectiveSampleCount, panda::SampleCount::One);
-    const auto pixels = renderer.readPixels(*target, frame->completion);
+    EXPECT_EQ(frame->submission->effectiveSampleCount, panda::SampleCount::One);
+    const auto pixels = renderer.readPixels(*target, frame->submission->completion);
     ASSERT_TRUE(pixels) << pixels.error().message;
     const auto center = centerPixel(*pixels);
     const auto expectedChannel = toByte(encodeSrgb(toneMap(1.0F)));
@@ -1840,7 +1845,7 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
     });
     ASSERT_TRUE(frame) << frame.error().message;
     const auto foreignCompletionReadback =
-        activeEngine().getOffscreenRenderer().readPixels(*target, foreignFrame->completion);
+        activeEngine().getOffscreenRenderer().readPixels(*target, foreignFrame->submission->completion);
     ASSERT_FALSE(foreignCompletionReadback);
     EXPECT_EQ(foreignCompletionReadback.error().code, panda::ErrorCode::InvalidArgument);
     target->reset();
@@ -1848,7 +1853,8 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
     copiedTarget.reset();
     assignedTarget.reset();
     EXPECT_FALSE(weak.expired());
-    const auto waited = activeEngine().getSubmissionManager().wait(frame->completion, std::chrono::seconds {10});
+    const auto waited =
+        activeEngine().getSubmissionManager().wait(frame->submission->completion, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
     EXPECT_EQ(*waited, panda::WaitStatus::Completed);
     context.reset();

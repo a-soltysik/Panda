@@ -124,20 +124,42 @@ auto failFromPanda(const panda::Error& error) -> Failure
     return backendFailure(error.message);
 }
 
-auto statusFromPanda(panda::FrameResult::Status status) -> FrameStatus
+auto retainSubmission(const panda::FrameResult& frame,
+                      panda::CompletionPoint& lastCompletion,
+                      std::uint32_t& effectiveSampleCount,
+                      float& effectiveAnisotropy) -> std::expected<void, Failure>
+{
+    if (!frame.submission)
+    {
+        return {};
+    }
+    const auto& submission = *frame.submission;
+    if (!submission.completion.isValid())
+    {
+        return std::unexpected {backendFailure("Submitted frame had no completion token")};
+    }
+    lastCompletion = submission.completion;
+    effectiveSampleCount = static_cast<std::uint32_t>(submission.effectiveSampleCount);
+    effectiveAnisotropy = submission.effectiveAnisotropy;
+    return {};
+}
+
+auto statusFromPanda(panda::PresentationStatus status) -> std::expected<FrameStatus, Failure>
 {
     switch (status)
     {
-    case panda::FrameResult::Status::Rendered:
+    case panda::PresentationStatus::Presented:
         return FrameStatus::Presented;
-    case panda::FrameResult::Status::Skipped:
+    case panda::PresentationStatus::Skipped:
         return FrameStatus::Skipped;
-    case panda::FrameResult::Status::Suspended:
+    case panda::PresentationStatus::Suspended:
         return FrameStatus::Suspended;
-    case panda::FrameResult::Status::RecreatePending:
+    case panda::PresentationStatus::RecreatePending:
         return FrameStatus::RecreatePending;
+    case panda::PresentationStatus::NotApplicable:
+        return std::unexpected {backendFailure("Window frame reported no presentation outcome")};
     }
-    return FrameStatus::Skipped;
+    return std::unexpected {backendFailure("Window frame reported an unknown presentation outcome")};
 }
 
 auto configureSceneCamera(panda::RenderView& view, glm::uvec2 extent) -> std::expected<void, Failure>
@@ -465,17 +487,20 @@ auto VulkanSmokeRunBackend::submitFrame() -> std::expected<FrameStatus, Failure>
     {
         return std::unexpected {failFromPanda(frame.error())};
     }
-    if (frame->status == panda::FrameResult::Status::Rendered && !frame->completion.isValid())
+    if (const auto retained = retainSubmission(*frame, _lastCompletion, _effectiveSampleCount, _effectiveAnisotropy);
+        !retained)
     {
-        return std::unexpected {backendFailure("A presented frame had no completion token")};
+        return std::unexpected {retained.error()};
     }
-    if (frame->completion.isValid())
+    if (!frame->presentation)
     {
-        _lastCompletion = frame->completion;
+        return std::unexpected {failFromPanda(frame->presentation.error())};
     }
-    _effectiveSampleCount = static_cast<std::uint32_t>(frame->effectiveSampleCount);
-    _effectiveAnisotropy = frame->effectiveAnisotropy;
-    return statusFromPanda(frame->status);
+    if (*frame->presentation == panda::PresentationStatus::Presented && !frame->submission)
+    {
+        return std::unexpected {backendFailure("A presented frame had no submission")};
+    }
+    return statusFromPanda(*frame->presentation);
 }
 
 auto VulkanSmokeRunBackend::takeAvailableSamples() -> std::expected<std::vector<panda::FramePerformanceSample>, Failure>
@@ -490,7 +515,7 @@ auto VulkanSmokeRunBackend::takeAvailableSamples() -> std::expected<std::vector<
 
 auto VulkanSmokeRunBackend::processInput() -> std::expected<void, Failure>
 {
-    const auto input = checkedWindow().processInput();
+    const auto input = checkedWindow().pollEvents();
     if (!input)
     {
         return std::unexpected {failFromPanda(input.error())};

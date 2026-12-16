@@ -278,16 +278,25 @@ auto advanceOneStep(Demo& demo, const panda::physics::FixedStepAccumulator& accu
 }
 
 auto renderFrame(const panda::Engine& engine, panda::scene::Scene& scene, glm::uvec2 extent)
-    -> panda::Result<panda::FrameResult>
+    -> panda::Result<panda::tools::Window::LoopAction>
 {
     auto view = scene.createRenderView(static_cast<float>(extent.x) / static_cast<float>(extent.y));
     if (!view)
     {
         return std::unexpected {view.error()};
     }
-    return engine.getWindowRenderer().beginFrame().and_then([&](auto&& scope) {
+    const auto frame = engine.getWindowRenderer().beginFrame().and_then([&](auto&& scope) {
         return scope.render(*view);
     });
+    if (!frame)
+    {
+        return std::unexpected {frame.error()};
+    }
+    if (!frame->presentation)
+    {
+        return std::unexpected {frame->presentation.error()};
+    }
+    return panda::tools::Window::LoopAction::Continue;
 }
 
 void run(const panda::tools::Window& window, const panda::Engine& engine, const SceneMeshes& meshes)
@@ -295,17 +304,18 @@ void run(const panda::tools::Window& window, const panda::Engine& engine, const 
     auto demo = Demo {};
     setupDemo(demo, meshes);
     auto accumulator = createAccumulator(demo.world);
-    panda::expect(window.runLoop([&](panda::tools::Window::FrameInfo frame) -> panda::Result<panda::FrameResult> {
-        return accumulator
-            .advance(frame.deltaSeconds,
-                     [&demo, &accumulator] {
-                         return advanceOneStep(demo, accumulator);
-                     })
-            .and_then([&](auto) {
-                return renderFrame(engine, demo.scene, frame.framebufferExtent);
-            });
-    }),
-                  "Run physics demo");
+    panda::expect(
+        window.runLoop([&](panda::tools::Window::FrameInfo frame) -> panda::Result<panda::tools::Window::LoopAction> {
+            return accumulator
+                .advance(frame.deltaSeconds,
+                         [&demo, &accumulator] {
+                             return advanceOneStep(demo, accumulator);
+                         })
+                .and_then([&](auto) {
+                    return renderFrame(engine, demo.scene, frame.framebufferExtent);
+                });
+        }),
+        "Run physics demo");
 }
 }
 

@@ -11,6 +11,7 @@
 #include <panda/base/Error.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/rendering/WindowRenderer.hpp>
+#include <utility>
 #include <vector>
 
 #include "vulkan/performance/PerformanceManagerImpl.hpp"
@@ -46,6 +47,12 @@ auto validateCaptureTarget(const OffscreenTarget& target, const core::vulkan::re
     }
     return {};
 }
+
+auto validateCaptureTarget(const std::optional<OffscreenTarget>& target,
+                           const core::vulkan::resources::MemoryPool& pool) -> Result<void>
+{
+    return target ? validateCaptureTarget(*target, pool) : Result<void> {};
+}
 }
 
 WindowRenderer::WindowRenderer(Dependencies dependencies) noexcept
@@ -53,6 +60,7 @@ WindowRenderer::WindowRenderer(Dependencies dependencies) noexcept
       _rendering {dependencies.rendering},
       _pool {dependencies.pool},
       _uploads {dependencies.uploads},
+      _frameActive {dependencies.frameActive},
       _performance {dependencies.performance},
       _maxLights {dependencies.maxLights}
 {
@@ -78,17 +86,27 @@ auto WindowRenderer::getImGuiContext() const noexcept -> ImGuiContext*
     return _presentation.getImGuiContext();
 }
 
-auto WindowRenderer::beginFrame() const -> Result<RenderFrame>
+auto WindowRenderer::beginFrame(std::optional<OffscreenTarget> capture) const -> Result<RenderFrame>
 {
+    if (_frameActive)
+    {
+        return std::unexpected {makeError(ErrorCode::ResourcesInUse, "Engine already has an open RenderFrame")};
+    }
+    if (const auto valid = validateCaptureTarget(capture, _pool); !valid)
+    {
+        return std::unexpected {valid.error()};
+    }
+    _frameActive = true;
     auto* const context = getImGuiContext();
     if (context != nullptr)
     {
         if (const auto begun = _presentation.beginImGuiFrame(); !begun)
         {
+            _frameActive = false;
             return std::unexpected {begun.error()};
         }
     }
-    return RenderFrame {this, context, context != nullptr};
+    return RenderFrame {this, std::move(capture), _frameActive, context};
 }
 
 auto WindowRenderer::finishImGuiFrame() const -> Result<void>
@@ -116,7 +134,8 @@ auto WindowRenderer::getSupportedSampleCounts() const -> Result<std::vector<Samp
     return _presentation.getSupportedSampleCounts();
 }
 
-auto WindowRenderer::renderFrame(const RenderView& view) const -> Result<FrameResult>
+auto WindowRenderer::renderFrame(const RenderView& view, const std::optional<OffscreenTarget>& capture) const
+    -> Result<FrameResult>
 {
     if (_presentation.isImGuiFrameActive())
     {
@@ -125,11 +144,20 @@ auto WindowRenderer::renderFrame(const RenderView& view) const -> Result<FrameRe
     auto frameStart = Stopwatch {};
     frameStart.start();
     auto submittedPerformanceSlot = std::optional<std::size_t> {};
+    if (const auto valid = validateCaptureTarget(capture, _pool); !valid)
+    {
+        return std::unexpected {valid.error()};
+    }
     if (const auto valid = core::vulkan::renderer::validateRenderView(view, _maxLights, _pool); !valid)
     {
         return std::unexpected {valid.error()};
     }
-    auto result = renderWithUploads(view, submittedPerformanceSlot);
+    auto result = capture ? captureWithUploads(core::vulkan::CaptureFrameRequest {
+                                .view = view,
+                                .target = *capture,
+                                .rendering = _rendering,
+                                .submittedPerformanceSlot = submittedPerformanceSlot})
+                          : renderWithUploads(view, submittedPerformanceSlot);
     recordWindowCpuFrameDuration(_performance, frameStart, submittedPerformanceSlot);
     return result;
 }
@@ -145,33 +173,6 @@ auto WindowRenderer::renderWithUploads(const RenderView& view,
         }
         return _presentation.render(view, submittedPerformanceSlot);
     });
-}
-
-auto WindowRenderer::renderWithCapture(const RenderView& view, const OffscreenTarget& target) const
-    -> Result<FrameResult>
-{
-    if (_presentation.isImGuiFrameActive())
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Finish the ImGui phase before rendering")};
-    }
-    auto frameStart = Stopwatch {};
-    frameStart.start();
-    auto submittedPerformanceSlot = std::optional<std::size_t> {};
-    if (const auto valid = validateCaptureTarget(target, _pool); !valid)
-    {
-        return std::unexpected {valid.error()};
-    }
-    if (const auto valid = core::vulkan::renderer::validateRenderView(view, _maxLights, _pool); !valid)
-    {
-        return std::unexpected {valid.error()};
-    }
-    auto result =
-        captureWithUploads(core::vulkan::CaptureFrameRequest {.view = view,
-                                                              .target = target,
-                                                              .rendering = _rendering,
-                                                              .submittedPerformanceSlot = submittedPerformanceSlot});
-    recordWindowCpuFrameDuration(_performance, frameStart, submittedPerformanceSlot);
-    return result;
 }
 
 auto WindowRenderer::captureWithUploads(core::vulkan::CaptureFrameRequest request) const -> Result<FrameResult>

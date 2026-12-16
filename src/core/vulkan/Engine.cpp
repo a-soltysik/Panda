@@ -106,6 +106,7 @@ private:
     EngineFeatures _features;
     ResourceManager _resourceManager;
     SubmissionManager _submissionManager;
+    bool _frameActive {false};
     OffscreenRenderer _offscreenRenderer;
     std::unique_ptr<WindowRenderer> _windowRenderer;
     std::unique_ptr<PerformanceManager> _performanceManager;
@@ -132,6 +133,7 @@ Engine::Impl::Impl(vulkan::EngineCreateInfo resources)
       _offscreenRenderer {OffscreenRenderer::Dependencies {.rendering = *_backend,
                                                            .pool = *_memoryPool,
                                                            .uploads = *_uploads,
+                                                           .frameActive = _frameActive,
                                                            .performance = _performance.get(),
                                                            .maxLights = resources.maxLights}},
       _externalBufferManager {borrowIfPresent(_externalInterop)}
@@ -148,6 +150,7 @@ void Engine::Impl::initializeOptionalManagers(std::uint32_t maxLights)
                                                               .rendering = *_backend,
                                                               .pool = *_memoryPool,
                                                               .uploads = *_uploads,
+                                                              .frameActive = _frameActive,
                                                               .performance = _performance.get(),
                                                               .maxLights = maxLights}}};
     }
@@ -159,6 +162,7 @@ void Engine::Impl::initializeOptionalManagers(std::uint32_t maxLights)
 
 Engine::Impl::~Impl() noexcept
 {
+    expect(!_frameActive, "Cannot destroy Engine while a RenderFrame is active");
     drain();
 }
 

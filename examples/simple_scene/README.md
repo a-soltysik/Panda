@@ -9,7 +9,7 @@ The entry point creates the cube and texture, uploads both in one
 `UploadBatch`, builds a `RenderView` and renders it with the same `Engine` for the
 life of the window. The camera aspect ratio follows the framebuffer size. A
 minimized window waits for input, and a resize racing with `beginFrame()` is
-handled through `FrameResult::Status::Suspended`.
+handled through `PresentationStatus::Suspended`.
 
 ## Build and run
 

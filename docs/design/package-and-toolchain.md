@@ -322,7 +322,7 @@ Window sizes are current content dimensions in screen coordinates; minimization
 uses framebuffer extent and iconification. A platform error remains distinct from
 a zero-sized framebuffer. Negative dimensions from GLFW are returned as operation
 errors rather than fatal diagnostics. `GLFW_NOT_INITIALIZED` during a live Panda
-session is fatal. `waitForInput` requires a live window and can block
+session is fatal. `waitForEvents` requires a live window and can block
 indefinitely. Native window identities are borrowed and may be reused after
 destruction. This wrapper does not create Vulkan surfaces or implement rendering.
 

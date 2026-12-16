@@ -65,8 +65,11 @@ public:
     /// @brief Returns the current swapchain's mode, or no value while there is no swapchain.
     [[nodiscard]] auto getEffectivePresentationMode() const noexcept -> std::optional<EngineOptions::PresentationMode>;
 
-    /// @brief Begins a window output frame and optional ImGui frame.
-    [[nodiscard]] auto beginFrame() const -> Result<RenderFrame>;
+    /// @brief Begins a window frame and optional ImGui frame, optionally capturing its scene output.
+    /// @param capture Optional same-Engine RGBA8 sRGB target; captured pixels exclude the UI overlay.
+    /// @return A move-only frame scope, or ResourcesInUse when this Engine already has an open frame.
+    /// Destroying the scope before render discards its UI and does not acquire a swapchain image.
+    [[nodiscard]] auto beginFrame(std::optional<OffscreenTarget> capture = std::nullopt) const -> Result<RenderFrame>;
 
     /// @brief Requests a mode for the next render call with a nonzero framebuffer.
     /// @param mode Presentation policy to validate against the current surface.
@@ -80,14 +83,6 @@ public:
     /// For a capture frame, use the offscreen renderer's query instead.
     [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>;
 
-    /// @brief Renders a view once, presents it, and copies the same color output to a target.
-    /// @param view Transient render data used for both presentation and capture.
-    /// @param target Single-sample RGBA8 sRGB target created by this Engine; its extent may differ from the window.
-    /// @return Checked frame result or a validation/backend/window error. The target
-    /// and view resources are retained through GPU completion.
-    [[nodiscard]] auto renderWithCapture(const RenderView& view, const OffscreenTarget& target) const
-        -> Result<FrameResult>;
-
 private:
     friend class Engine;
     friend class RenderFrame;
@@ -98,12 +93,14 @@ private:
         core::vulkan::presentation::OffscreenRenderBackend& rendering;
         core::vulkan::resources::MemoryPool& pool;
         core::vulkan::upload::UploadManager& uploads;
+        bool& frameActive;
         detail::PerformanceManagerImpl* performance;
         std::uint32_t maxLights;
     };
 
     explicit WindowRenderer(Dependencies dependencies) noexcept;
-    [[nodiscard]] auto renderFrame(const RenderView& view) const -> Result<FrameResult>;
+    [[nodiscard]] auto renderFrame(const RenderView& view, const std::optional<OffscreenTarget>& capture) const
+        -> Result<FrameResult>;
     [[nodiscard]] auto getImGuiContext() const noexcept -> ImGuiContext*;
     [[nodiscard]] auto finishImGuiFrame() const -> Result<void>;
     void discardImGuiFrame() const noexcept;
@@ -117,6 +114,7 @@ private:
     core::vulkan::presentation::OffscreenRenderBackend& _rendering;
     core::vulkan::resources::MemoryPool& _pool;
     core::vulkan::upload::UploadManager& _uploads;
+    bool& _frameActive;
     detail::PerformanceManagerImpl* _performance;
     std::uint32_t _maxLights;
 };

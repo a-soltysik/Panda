@@ -62,8 +62,10 @@ for which Vulkan did not enqueue a presentation request.
    on the signaled render-finished semaphore, Panda creates a replacement only
    after the producer completes.
 3. **Release the image and request recreation.** Panda releases the acquired
-   image through swapchain maintenance, marks recreation pending and returns the
-   original present error to the caller.
+   image through swapchain maintenance and marks recreation pending. The accepted
+   GPU submission remains available in `FrameResult::submission`, and the present
+   or cleanup error is stored in `FrameResult::presentation`; the outer
+   `Result<FrameResult>` succeeds.
 
 ```mermaid
 sequenceDiagram
@@ -83,7 +85,7 @@ sequenceDiagram
     P->>V: Step 3 - release acquired image
     V-->>P: Release result
     P->>P: Mark recreation pending
-    P-->>A: Return original present error
+    P-->>A: FrameResult with submission and presentation error
 ```
 
 ## Notes
@@ -109,11 +111,11 @@ The shared drain behavior is described by
 
 |                  | Point and condition | Response | Resulting state and next action |
 |------------------|---------------------|----------|---------------------------------|
-| **Variant&nbsp;1** | Before Step 1: present succeeds, is suboptimal or out-of-date | Keep the enqueued presentation record and its fence | Return `Rendered` or `RecreatePending` with the submitted completion point; do not run this recovery |
-| **Error&nbsp;1** | Before Step 1: present reports surface lost | Return the Vulkan error and fault presentation | The request is treated as enqueued; no automatic surface recovery is promised |
-| **Error&nbsp;2** | Before Step 1: present reports device lost | Return the Vulkan error and fault presentation | Do not retry present or cleanup work on the lost device |
-| **Error&nbsp;3** | Step 1 or 2: producer wait or replacement semaphore creation fails | Return the cleanup error and retain pending recovery | Drain can resume the committed wait or replacement step |
-| **Error&nbsp;4** | Step 3: image release fails | Return the release error and fault presentation | Release is unconfirmed; drain must not repeat it or claim the generation is safe |
+| **Variant&nbsp;1** | Before Step 1: present succeeds, is suboptimal or out-of-date | Keep the enqueued presentation record and its fence | Return `Presented` or `RecreatePending` with the `FrameSubmission`; do not run this recovery |
+| **Error&nbsp;1** | Before Step 1: present reports surface lost | Keep the `FrameSubmission`, store the Vulkan error in `FrameResult::presentation`, and fault presentation | The request is treated as enqueued; no automatic surface recovery is promised |
+| **Error&nbsp;2** | Before Step 1: present reports device lost | Keep the `FrameSubmission`, store the Vulkan error in `FrameResult::presentation`, and fault presentation | Do not retry present or cleanup work on the lost device |
+| **Error&nbsp;3** | Step 1 or 2: producer wait or replacement semaphore creation fails | Keep the `FrameSubmission`, store the cleanup error in `FrameResult::presentation`, and retain pending recovery | Drain can resume the committed wait or replacement step |
+| **Error&nbsp;4** | Step 3: image release fails | Keep the `FrameSubmission`, store the release error in `FrameResult::presentation`, and fault presentation | Release is unconfirmed; drain must not repeat it or claim the generation is safe |
 
 ## Related information
 

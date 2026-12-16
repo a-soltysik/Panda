@@ -12,8 +12,8 @@
 #include <glm/ext/vector_uint2.hpp>
 #include <limits>
 #include <panda/base/Error.hpp>
-#include <panda/rendering/FrameResult.hpp>
 #include <panda/tools/gui/Window.hpp>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -265,13 +265,9 @@ TEST_F(WindowTest, QueriesCurrentDimensionsMinimizationAndCloseFlag)
     EXPECT_CALL(glfw, glfwGetWindowSize(getFirst(), _, _))
         .WillOnce(DoAll(SetArgPointee<1>(100), SetArgPointee<2>(80)))
         .WillOnce(DoAll(SetArgPointee<1>(160), SetArgPointee<2>(80)));
-    EXPECT_CALL(glfw, glfwGetFramebufferSize(getFirst(), _, _))
-        .WillOnce(DoAll(SetArgPointee<1>(100), SetArgPointee<2>(80)))
-        .WillOnce(DoAll(SetArgPointee<1>(0), SetArgPointee<2>(80)))
-        .WillOnce(DoAll(SetArgPointee<1>(100), SetArgPointee<2>(80)));
     EXPECT_CALL(glfw, glfwGetWindowAttrib(getFirst(), GLFW_ICONIFIED))
         .WillOnce(Return(GLFW_FALSE))
-        .WillOnce(Return(GLFW_FALSE))
+        .WillOnce(Return(GLFW_TRUE))
         .WillOnce(Return(GLFW_TRUE));
     EXPECT_CALL(glfw, glfwWindowShouldClose(getFirst())).WillOnce(Return(GLFW_TRUE));
     const auto window = Window::create(size, "test");
@@ -284,6 +280,28 @@ TEST_F(WindowTest, QueriesCurrentDimensionsMinimizationAndCloseFlag)
     const auto closeRequested = window->shouldClose();
     ASSERT_TRUE(closeRequested);
     EXPECT_TRUE(*closeRequested);
+}
+
+TEST_F(WindowTest, MinimizedStateReportsIconificationSeparatelyFromZeroExtent)
+{
+    expectInitialization();
+    expectCreation(getFirst());
+    expectDestruction(getFirst());
+    expectSessionRelease();
+    EXPECT_CALL(glfw, glfwGetWindowAttrib(getFirst(), GLFW_ICONIFIED))
+        .WillOnce(Return(GLFW_FALSE))
+        .WillOnce(Return(GLFW_FALSE));
+    EXPECT_CALL(glfw, glfwGetFramebufferSize(getFirst(), _, _))
+        .WillOnce(DoAll(SetArgPointee<1>(0), SetArgPointee<2>(0)));
+    const auto window = Window::create(size, "test");
+    ASSERT_TRUE(window);
+
+    const auto minimized = window->isMinimized();
+    ASSERT_TRUE(minimized);
+    EXPECT_FALSE(*minimized);
+    const auto extent = window->getFramebufferExtent();
+    ASSERT_TRUE(extent);
+    EXPECT_EQ(*extent, (glm::uvec2 {}));
 }
 
 TEST_F(WindowTest, ResizeAndMinimizeReportBackendFailures)
@@ -412,6 +430,11 @@ TEST_F(WindowTest, QueryErrorsRemainDistinctFromZeroExtent)
     EXPECT_THAT(dimensions.error().source.function_name(), HasSubstr("Window::getSize"));
     EXPECT_CALL(glfw, glfwGetFramebufferSize(getFirst(), _, _));
     expectError(GLFW_PLATFORM_ERROR, "Framebuffer query failed");
+    const auto extent = window->getFramebufferExtent();
+    ASSERT_FALSE(extent.has_value());
+    EXPECT_EQ(extent.error().code, panda::ErrorCode::BackendFailure);
+    EXPECT_CALL(glfw, glfwGetWindowAttrib(getFirst(), GLFW_ICONIFIED));
+    expectError(GLFW_PLATFORM_ERROR, "Iconification query failed");
     const auto minimized = window->isMinimized();
     ASSERT_FALSE(minimized.has_value());
     EXPECT_EQ(minimized.error().code, panda::ErrorCode::BackendFailure);
@@ -425,16 +448,16 @@ TEST_F(WindowTest, NegativeDimensionsAreRecoverableBackendErrors)
     expectSessionRelease();
     EXPECT_CALL(glfw, glfwGetWindowSize(getFirst(), _, _)).WillOnce(DoAll(SetArgPointee<1>(-1), SetArgPointee<2>(80)));
     EXPECT_CALL(glfw, glfwGetFramebufferSize(getFirst(), _, _))
-        .WillOnce(DoAll(SetArgPointee<1>(100), SetArgPointee<2>(-1)))
         .WillOnce(DoAll(SetArgPointee<1>(-1), SetArgPointee<2>(80)));
+    EXPECT_CALL(glfw, glfwGetWindowAttrib(getFirst(), GLFW_ICONIFIED)).WillOnce(Return(GLFW_FALSE));
     const auto window = Window::create(size, "test");
     ASSERT_TRUE(window.has_value());
     const auto dimensions = window->getSize();
     ASSERT_FALSE(dimensions.has_value());
     EXPECT_EQ(dimensions.error().message, "GLFW reported negative window dimensions");
     const auto minimized = window->isMinimized();
-    ASSERT_FALSE(minimized.has_value());
-    EXPECT_EQ(minimized.error().message, "GLFW reported negative framebuffer dimensions");
+    ASSERT_TRUE(minimized.has_value());
+    EXPECT_FALSE(*minimized);
     const auto negativeWidth = window->getFramebufferExtent();
     ASSERT_FALSE(negativeWidth.has_value());
     EXPECT_EQ(negativeWidth.error().message, "GLFW reported negative framebuffer dimensions");
@@ -479,11 +502,11 @@ TEST_F(WindowTest, EventFailuresAreRecoverableAndPermitRetry)
     auto window = Window::create(size, "test");
     ASSERT_TRUE(window.has_value());
     expectError(GLFW_PLATFORM_ERROR, "Poll failed");
-    EXPECT_FALSE(window->processInput().has_value());
+    EXPECT_FALSE(window->pollEvents().has_value());
     expectError(GLFW_PLATFORM_ERROR, "Wait failed");
-    EXPECT_FALSE(Window::waitForInput().has_value());
-    EXPECT_TRUE(window->processInput().has_value());
-    EXPECT_TRUE(Window::waitForInput().has_value());
+    EXPECT_FALSE(window->waitForEvents().has_value());
+    EXPECT_TRUE(window->pollEvents().has_value());
+    EXPECT_TRUE(window->waitForEvents().has_value());
 }
 
 TEST_F(WindowTest, RunLoopCallsBackWithFramebufferExtentAndExitsOnClose)
@@ -501,11 +524,11 @@ TEST_F(WindowTest, RunLoopCallsBackWithFramebufferExtentAndExitsOnClose)
     ASSERT_TRUE(window);
 
     auto callbackCount = 0U;
-    const auto result = window->runLoop([&](Window::FrameInfo frame) -> panda::Result<panda::FrameResult> {
+    const auto result = window->runLoop([&](Window::FrameInfo frame) -> panda::Result<Window::LoopAction> {
         ++callbackCount;
         EXPECT_EQ(frame.framebufferExtent, (glm::uvec2 {100, 80}));
         EXPECT_FLOAT_EQ(frame.deltaSeconds, 0.0F);
-        return panda::FrameResult {.status = panda::FrameResult::Status::Rendered, .completion = {}};
+        return Window::LoopAction::Continue;
     });
 
     EXPECT_TRUE(result);
@@ -539,17 +562,17 @@ TEST_F(WindowTest, RunLoopWaitsForFramebufferAndResetsDeltaAfterRestore)
     ASSERT_TRUE(window);
 
     auto callbackCount = 0U;
-    const auto result = window->runLoop([&](Window::FrameInfo frame) -> panda::Result<panda::FrameResult> {
+    const auto result = window->runLoop([&](Window::FrameInfo frame) -> panda::Result<Window::LoopAction> {
         ++callbackCount;
         EXPECT_FLOAT_EQ(frame.deltaSeconds, 0.0F);
-        return panda::FrameResult {.status = panda::FrameResult::Status::Rendered, .completion = {}};
+        return Window::LoopAction::Continue;
     });
 
     EXPECT_TRUE(result);
     EXPECT_EQ(callbackCount, 2U);
 }
 
-TEST_F(WindowTest, RunLoopWaitsAfterSuspendedFrameAndResetsDelta)
+TEST_F(WindowTest, RunLoopWaitsWhenCallbackRequestsItAndResetsDelta)
 {
     expectInitialization();
     expectCreation(getFirst());
@@ -573,12 +596,10 @@ TEST_F(WindowTest, RunLoopWaitsAfterSuspendedFrameAndResetsDelta)
     ASSERT_TRUE(window);
 
     auto callbackCount = 0U;
-    const auto result = window->runLoop([&](Window::FrameInfo frame) -> panda::Result<panda::FrameResult> {
+    const auto result = window->runLoop([&](Window::FrameInfo frame) -> panda::Result<Window::LoopAction> {
         ++callbackCount;
         EXPECT_FLOAT_EQ(frame.deltaSeconds, 0.0F);
-        return panda::FrameResult {.status = callbackCount == 1U ? panda::FrameResult::Status::Suspended
-                                                                 : panda::FrameResult::Status::Rendered,
-                                   .completion = {}};
+        return callbackCount == 1U ? Window::LoopAction::WaitForEvents : Window::LoopAction::Continue;
     });
 
     EXPECT_TRUE(result);
@@ -598,7 +619,7 @@ TEST_F(WindowTest, RunLoopReturnsCallbackAndEventErrors)
     const auto window = Window::create(size, "test");
     ASSERT_TRUE(window);
 
-    const auto callbackError = window->runLoop([](Window::FrameInfo) -> panda::Result<panda::FrameResult> {
+    const auto callbackError = window->runLoop([](Window::FrameInfo) -> panda::Result<Window::LoopAction> {
         return std::unexpected {panda::makeError(panda::ErrorCode::BackendFailure, "Frame callback failed")};
     });
     ASSERT_FALSE(callbackError);
@@ -641,13 +662,88 @@ TEST_F(WindowTest, RunLoopPropagatesEventPollingErrors)
         .WillOnce(DoAll(SetArgPointee<0>("Event polling failed"), Return(GLFW_PLATFORM_ERROR)))
         .RetiresOnSaturation();
 
-    const auto result = window->runLoop([](Window::FrameInfo) -> panda::Result<panda::FrameResult> {
-        return panda::FrameResult {.status = panda::FrameResult::Status::Rendered, .completion = {}};
+    const auto result = window->runLoop([](Window::FrameInfo) -> panda::Result<Window::LoopAction> {
+        return Window::LoopAction::Continue;
     });
 
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error().code, panda::ErrorCode::BackendFailure);
     EXPECT_EQ(result.error().message, "Event polling failed");
+}
+
+TEST_F(WindowTest, RunLoopStopsWhenCallbackRequestsStop)
+{
+    expectInitialization();
+    expectCreation(getFirst());
+    expectDestruction(getFirst());
+    expectSessionRelease();
+    EXPECT_CALL(glfw, glfwWindowShouldClose(getFirst())).WillOnce(Return(GLFW_FALSE));
+    EXPECT_CALL(glfw, glfwGetFramebufferSize(getFirst(), _, _))
+        .WillOnce(DoAll(SetArgPointee<1>(100), SetArgPointee<2>(80)));
+    EXPECT_CALL(glfw, glfwGetWindowAttrib(getFirst(), GLFW_ICONIFIED)).WillOnce(Return(GLFW_FALSE));
+    EXPECT_CALL(glfw, glfwPollEvents()).Times(0);
+    const auto window = Window::create(size, "test");
+    ASSERT_TRUE(window);
+
+    auto callbackCount = 0U;
+    const auto result = window->runLoop([&](Window::FrameInfo) -> panda::Result<Window::LoopAction> {
+        ++callbackCount;
+        return Window::LoopAction::Stop;
+    });
+
+    EXPECT_TRUE(result);
+    EXPECT_EQ(callbackCount, 1U);
+}
+
+TEST_F(WindowTest, RunLoopRejectsNestedRunLoopForTheSameSession)
+{
+    expectInitialization();
+    expectCreation(getFirst());
+    expectDestruction(getFirst());
+    expectSessionRelease();
+    EXPECT_CALL(glfw, glfwWindowShouldClose(getFirst())).WillOnce(Return(GLFW_FALSE));
+    EXPECT_CALL(glfw, glfwGetFramebufferSize(getFirst(), _, _))
+        .WillOnce(DoAll(SetArgPointee<1>(100), SetArgPointee<2>(80)));
+    EXPECT_CALL(glfw, glfwGetWindowAttrib(getFirst(), GLFW_ICONIFIED)).WillOnce(Return(GLFW_FALSE));
+    EXPECT_CALL(glfw, glfwPollEvents()).Times(0);
+    const auto window = Window::create(size, "test");
+    ASSERT_TRUE(window);
+
+    const auto result = window->runLoop([&](Window::FrameInfo) -> panda::Result<Window::LoopAction> {
+        const auto nested = window->runLoop([](Window::FrameInfo) -> panda::Result<Window::LoopAction> {
+            return Window::LoopAction::Stop;
+        });
+        if (nested)
+        {
+            return std::unexpected {
+                panda::makeError(panda::ErrorCode::BackendFailure, "Nested Window run loop unexpectedly succeeded")};
+        }
+        EXPECT_EQ(nested.error().code, panda::ErrorCode::InvalidArgument);
+        return Window::LoopAction::Stop;
+    });
+
+    EXPECT_TRUE(result);
+}
+
+TEST_F(WindowTest, RunLoopConvertsCallbackExceptionsToBackendFailure)
+{
+    expectInitialization();
+    expectCreation(getFirst());
+    expectDestruction(getFirst());
+    expectSessionRelease();
+    EXPECT_CALL(glfw, glfwWindowShouldClose(getFirst())).WillOnce(Return(GLFW_FALSE));
+    EXPECT_CALL(glfw, glfwGetFramebufferSize(getFirst(), _, _))
+        .WillOnce(DoAll(SetArgPointee<1>(100), SetArgPointee<2>(80)));
+    EXPECT_CALL(glfw, glfwGetWindowAttrib(getFirst(), GLFW_ICONIFIED)).WillOnce(Return(GLFW_FALSE));
+    const auto window = Window::create(size, "test");
+    ASSERT_TRUE(window);
+
+    const auto result = window->runLoop([](Window::FrameInfo) -> panda::Result<Window::LoopAction> {
+        throw std::runtime_error {"test callback failure"};
+    });
+
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, panda::ErrorCode::BackendFailure);
 }
 
 using WindowDeathTest = WindowTest;
@@ -685,7 +781,18 @@ TEST_F(WindowDeathTest, RejectsUseFromAnotherThread)
         "Window.cpp:.*Window operation requires the owning main thread");
 }
 
-TEST_F(WindowDeathTest, RejectsWaitingWithoutLiveWindow)
+TEST_F(WindowDeathTest, RejectsWaitingWithMovedFromWindow)
 {
-    ASSERT_DEATH(std::ignore = Window::waitForInput(), "Window.cpp:.*Waiting for input requires a live Panda window");
+    expectInitialization();
+    expectCreation(getFirst());
+    expectDestruction(getFirst());
+    expectSessionRelease();
+    auto window = Window::create(size, "test");
+    ASSERT_TRUE(window.has_value());
+    ASSERT_DEATH(
+        {
+            const auto owner = std::move(*window);
+            std::ignore = window->waitForEvents();
+        },
+        "Window.cpp:.*Cannot use a moved-from Window");
 }

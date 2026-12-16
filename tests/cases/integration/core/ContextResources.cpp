@@ -21,6 +21,7 @@
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/geometry/Geometry.hpp>
+#include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/PerformanceManager.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/ShaderProgram.hpp>
@@ -1734,7 +1735,8 @@ TEST_F(ContextResourcesIntegration, MovedSuspendedEngineRetainsItsDeviceUntilAll
         return frameScope.render(panda::RenderView {});
     });
     ASSERT_TRUE(frame.has_value());
-    EXPECT_EQ(frame->status, panda::FrameResult::Status::Suspended);
+    ASSERT_TRUE(frame->presentation);
+    EXPECT_EQ(*frame->presentation, panda::PresentationStatus::Suspended);
 }
 
 TEST_F(ContextResourcesIntegration, SeparatePresentFamilyProducesTwoDeviceQueueRequests)
@@ -1971,7 +1973,8 @@ TEST_F(ContextResourcesIntegration, HeadlessOffscreenSubmissionProducesPairedTim
         return frameScope.render(panda::RenderView {});
     });
     ASSERT_TRUE(frame) << frame.error().message;
-    EXPECT_EQ(frame->status, panda::FrameResult::Status::Rendered);
+    ASSERT_TRUE(frame->presentation);
+    EXPECT_EQ(*frame->presentation, panda::PresentationStatus::NotApplicable);
     const auto samples = engine->getPerformanceManager().takeAvailableSamples();
     ASSERT_TRUE(samples) << samples.error().message;
     ASSERT_EQ(samples->size(), 1U);

@@ -163,7 +163,8 @@ TEST_F(OffscreenRenderBackendTest, RejectsCaptureRequestsWithAnyMissingVulkanHan
             .imageView = viewHandle,
             .extent = {.width = 16, .height = 16},
             .format = vk::Format::eB8G8R8A8Srgb,
-            .initialized = false
+            .initialized = false,
+            .imageCount = 1
         };
     };
     const auto validate = [&](panda::core::vulkan::presentation::WindowCaptureOutput captureOutput,

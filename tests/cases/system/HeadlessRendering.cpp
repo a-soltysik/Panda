@@ -66,7 +66,7 @@ TEST_F(HeadlessRendererSystem, RendersSixtyFiveDirectionalLightsWithinConfigured
     });
 
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
-    rendering::verifyCompletion(context, frame->completion);
+    rendering::verifyCompletion(context, frame->submission->completion);
     view->lights.emplace_back();
     const auto overBudget = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(*view);
@@ -97,7 +97,7 @@ TEST_F(HeadlessRendererSystem, RendersValidPointAndSpotLights)
         return frameScope.render(view);
     });
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
-    rendering::verifyCompletion(context, frame->completion);
+    rendering::verifyCompletion(context, frame->submission->completion);
 
     view.lights.clear();
     view.lights.emplace_back(panda::SpotLight {
@@ -111,7 +111,7 @@ TEST_F(HeadlessRendererSystem, RendersValidPointAndSpotLights)
         return frameScope.render(view);
     });
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
-    rendering::verifyCompletion(context, frame->completion);
+    rendering::verifyCompletion(context, frame->submission->completion);
 }
 
 TEST_F(HeadlessRendererSystem, RejectsInvalidPointAndSpotLightData)
@@ -165,7 +165,7 @@ TEST_F(HeadlessRendererSystem, RendersUnlitMeshWithZeroLightBudget)
     });
 
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
-    rendering::verifyCompletion(context, frame->completion);
+    rendering::verifyCompletion(context, frame->submission->completion);
     view.meshes.front().material.model = panda::MaterialModel::Lit;
     view.lights.emplace_back();
     const auto overBudget = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
@@ -234,7 +234,7 @@ TEST_F(HeadlessRendererSystem, RetainsTextureAfterApplicationReleasesItUntilFram
         ASSERT_TRUE(frame.has_value()) << frame.error().message;
         texture->reset();
         view.meshes.clear();
-        rendering::verifyCompletion(context, frame->completion);
+        rendering::verifyCompletion(context, frame->submission->completion);
     }
 }
 
@@ -287,8 +287,9 @@ TEST_F(HeadlessRendererSystem, RendersNormalMapsAndFallsBackWithoutUvOrTangents)
     });
 
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
-    EXPECT_EQ(frame->status, panda::FrameResult::Status::Rendered);
-    rendering::verifyCompletion(context, frame->completion);
+    ASSERT_TRUE(frame->presentation);
+    EXPECT_EQ(*frame->presentation, panda::PresentationStatus::NotApplicable);
+    rendering::verifyCompletion(context, frame->submission->completion);
     const auto missingUvWarning = std::ranges::find_if(records.entries, [](const auto& entry) {
         return entry.level == panda::log::Level::Warning && entry.message.find("no TexCoord0") != std::string::npos;
     });
@@ -532,12 +533,13 @@ TEST_F(HeadlessRendererSystem, RendersBlendedAndMaskedAlphaFaceModesAndReflected
             return frameScope.render(*view);
         });
         ASSERT_TRUE(frame.has_value()) << frame.error().message;
-        EXPECT_EQ(frame->status, panda::FrameResult::Status::Rendered);
-        EXPECT_TRUE(frame->effectiveSampleCount == panda::SampleCount::One ||
-                    frame->effectiveSampleCount == panda::SampleCount::Two ||
-                    frame->effectiveSampleCount == panda::SampleCount::Four);
+        ASSERT_TRUE(frame->presentation);
+        EXPECT_EQ(*frame->presentation, panda::PresentationStatus::NotApplicable);
+        EXPECT_TRUE(frame->submission->effectiveSampleCount == panda::SampleCount::One ||
+                    frame->submission->effectiveSampleCount == panda::SampleCount::Two ||
+                    frame->submission->effectiveSampleCount == panda::SampleCount::Four);
         view->meshes.clear();
-        rendering::verifyCompletion(context, frame->completion);
+        rendering::verifyCompletion(context, frame->submission->completion);
     }
     const auto unusedVertexAttributeWarning = std::ranges::find_if(records.entries, [](const auto& entry) {
         return entry.level == panda::log::Level::Warning &&

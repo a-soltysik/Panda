@@ -788,6 +788,7 @@ TEST_F(PresentationTest, PresentAndRecreationFailuresReleaseThenRetryWithoutReti
     expectCommandRecording(flow);
     expectFrameSubmit(flow);
     expectPresentFailure(flow);
+    expectCompletionPoint(flow);
     expectTimelineWait(flow);
     expectImageRelease(flow);
     expectTimelineWait(flow);
@@ -799,14 +800,17 @@ TEST_F(PresentationTest, PresentAndRecreationFailuresReleaseThenRetryWithoutReti
     auto presentation = createPresentation();
     ASSERT_TRUE(presentation.has_value());
     const auto present = presentation->get()->render(panda::RenderView {});
-    ASSERT_FALSE(present.has_value());
-    EXPECT_EQ(present.error().code, panda::ErrorCode::BackendFailure);
+    ASSERT_TRUE(present);
+    ASSERT_TRUE(present->submission);
+    ASSERT_FALSE(present->presentation);
+    EXPECT_EQ(present->presentation.error().code, panda::ErrorCode::BackendFailure);
     const auto failedRecreation = presentation->get()->render(panda::RenderView {});
     ASSERT_FALSE(failedRecreation.has_value());
     EXPECT_EQ(failedRecreation.error().message, "replacement failed");
     const auto retried = presentation->get()->render(panda::RenderView {});
     ASSERT_TRUE(retried.has_value());
-    EXPECT_EQ(retried->status, panda::FrameResult::Status::Skipped);
+    ASSERT_TRUE(retried->presentation);
+    EXPECT_EQ(*retried->presentation, panda::PresentationStatus::Skipped);
 }
 
 TEST_F(PresentationTest, AppliesSupportedPresentationChangesAtFrameBoundaries)
@@ -1000,6 +1004,7 @@ TEST_F(PresentationTest, PresentRecoverySurvivesProducerAndReplacementFailures)
     expectCommandRecording(flow);
     expectFrameSubmit(flow);
     expectPresentFailure(flow);
+    expectCompletionPoint(flow);
     expectTimelineWait(flow, vk::Result::eTimeout);
     expectTimelineWait(flow);
     EXPECT_CALL(vulkan, vkCreateSemaphore(_, NotNull(), _, NotNull()))
@@ -1017,8 +1022,10 @@ TEST_F(PresentationTest, PresentRecoverySurvivesProducerAndReplacementFailures)
     auto presentation = createPresentation();
     ASSERT_TRUE(presentation);
     const auto failed = presentation->get()->render(panda::RenderView {});
-    ASSERT_FALSE(failed);
-    EXPECT_EQ(failed.error().code, panda::ErrorCode::Timeout);
+    ASSERT_TRUE(failed);
+    ASSERT_TRUE(failed->submission);
+    ASSERT_FALSE(failed->presentation);
+    EXPECT_EQ(failed->presentation.error().code, panda::ErrorCode::Timeout);
     const auto replacementFailure = presentation->get()->drain();
     ASSERT_FALSE(replacementFailure);
     EXPECT_EQ(replacementFailure.error().code, panda::ErrorCode::ResourceExhausted);
@@ -1034,8 +1041,9 @@ TEST_F(PresentationTest, OutOfDateAcquireReturnsNoCompletionPoint)
     ASSERT_TRUE(presentation);
     const auto frame = presentation->get()->render(panda::RenderView {});
     ASSERT_TRUE(frame);
-    EXPECT_EQ(frame->status, panda::FrameResult::Status::RecreatePending);
-    EXPECT_FALSE(frame->completion.isValid());
+    ASSERT_TRUE(frame->presentation);
+    EXPECT_EQ(*frame->presentation, panda::PresentationStatus::RecreatePending);
+    EXPECT_FALSE(frame->submission.has_value());
 }
 
 TEST_F(PresentationTest, TimeoutAndNotReadyAcquiresSkipWithoutUsingTheImageIndex)
@@ -1054,12 +1062,14 @@ TEST_F(PresentationTest, TimeoutAndNotReadyAcquiresSkipWithoutUsingTheImageIndex
 
     const auto timedOut = presentation->get()->render(panda::RenderView {});
     ASSERT_TRUE(timedOut);
-    EXPECT_EQ(timedOut->status, panda::FrameResult::Status::Skipped);
-    EXPECT_FALSE(timedOut->completion.isValid());
+    ASSERT_TRUE(timedOut->presentation);
+    EXPECT_EQ(*timedOut->presentation, panda::PresentationStatus::Skipped);
+    EXPECT_FALSE(timedOut->submission.has_value());
     const auto notReady = presentation->get()->render(panda::RenderView {});
     ASSERT_TRUE(notReady);
-    EXPECT_EQ(notReady->status, panda::FrameResult::Status::Skipped);
-    EXPECT_FALSE(notReady->completion.isValid());
+    ASSERT_TRUE(notReady->presentation);
+    EXPECT_EQ(*notReady->presentation, panda::PresentationStatus::Skipped);
+    EXPECT_FALSE(notReady->submission.has_value());
 }
 
 TEST_F(PresentationTest, DeviceLostAcquireReturnsTheNativeErrorWithoutUsingTheImageIndex)
@@ -1094,7 +1104,8 @@ TEST_F(PresentationTest, SuboptimalPresentReturnsTheCommittedCompletionPoint)
     ASSERT_TRUE(presentation);
     const auto frame = presentation->get()->render(panda::RenderView {});
     ASSERT_TRUE(frame);
-    EXPECT_EQ(frame->status, panda::FrameResult::Status::RecreatePending);
+    ASSERT_TRUE(frame->presentation);
+    EXPECT_EQ(*frame->presentation, panda::PresentationStatus::RecreatePending);
     EXPECT_TRUE(presentation->get()->drain());
 }
 
@@ -1110,11 +1121,13 @@ TEST_F(PresentationTest, SurfaceLostPresentFaultsTheWindowPresentation)
     auto presentation = createPresentation();
     ASSERT_TRUE(presentation);
 
-    const auto failed = presentation->get()->render(panda::RenderView {});
+    const auto frame = presentation->get()->render(panda::RenderView {});
 
-    ASSERT_FALSE(failed);
-    ASSERT_TRUE(failed.error().native.has_value());
-    EXPECT_EQ(failed.error().native->code, static_cast<VkResult>(vk::Result::eErrorSurfaceLostKHR));
+    ASSERT_TRUE(frame);
+    ASSERT_TRUE(frame->submission);
+    ASSERT_FALSE(frame->presentation);
+    ASSERT_TRUE(frame->presentation.error().native.has_value());
+    EXPECT_EQ(frame->presentation.error().native->code, static_cast<VkResult>(vk::Result::eErrorSurfaceLostKHR));
     EXPECT_FALSE(presentation->get()->render(panda::RenderView {}));
 }
 
@@ -1139,7 +1152,8 @@ TEST_F(PresentationTest, RecordsGpuTimestampsAroundFrameRenderingAndPublishesSub
     auto submittedPerformanceSlot = std::optional<std::size_t> {};
     const auto frame = presentation->get()->render(panda::RenderView {}, submittedPerformanceSlot);
     ASSERT_TRUE(frame);
-    EXPECT_EQ(frame->status, panda::FrameResult::Status::Rendered);
+    ASSERT_TRUE(frame->presentation);
+    EXPECT_EQ(*frame->presentation, panda::PresentationStatus::Presented);
     EXPECT_EQ(submittedPerformanceSlot, 0U);
 
     expectCompletedSampleReadback();

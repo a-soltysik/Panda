@@ -74,6 +74,22 @@ auto GlfwSession::checkThread() const -> Result<void>
     return {};
 }
 
+auto GlfwSession::beginRunLoop() -> Result<void>
+{
+    if (_runLoopActive)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Window run loops cannot be nested")};
+    }
+    _runLoopActive = true;
+    return {};
+}
+
+void GlfwSession::endRunLoop() noexcept
+{
+    expect(_runLoopActive, "Cannot leave an inactive Window run loop");
+    _runLoopActive = false;
+}
+
 void GlfwSession::expectThread() const noexcept
 {
     expect(_owner == std::this_thread::get_id(), "Window operation requires the owning main thread");

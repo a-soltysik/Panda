@@ -40,6 +40,8 @@ public:
     ~GlfwSession() noexcept;
 
     [[nodiscard]] auto checkThread() const -> Result<void>;
+    [[nodiscard]] auto beginRunLoop() -> Result<void>;
+    void endRunLoop() noexcept;
 
 private:
     [[nodiscard]] static auto initialize(std::source_location source) -> Result<std::shared_ptr<GlfwSession>>;
@@ -47,5 +49,6 @@ private:
     std::thread::id _owner {std::this_thread::get_id()};
     GLFWerrorfun _previousCallback {nullptr};
     bool _initialized {false};
+    bool _runLoopActive {false};
 };
 }

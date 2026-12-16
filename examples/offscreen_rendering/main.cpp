@@ -87,8 +87,9 @@ void writePoster(const panda::Engine& engine, const SceneMeshes& meshes)
         return scope.render(view);
     }),
                                      "Render poster");
+    const auto& submission = panda::expect(frame.submission, "Read rendered poster submission");
     const auto image =
-        panda::expect(engine.getOffscreenRenderer().readPixels(target, frame.completion), "Read rendered poster");
+        panda::expect(engine.getOffscreenRenderer().readPixels(target, submission.completion), "Read rendered poster");
     panda::expect(panda::tools::image::writePng(image, "offscreen.png"), "Write offscreen.png");
     std::cout << "Wrote offscreen.png (" << image.extent.x << "x" << image.extent.y << ")\n";
 }

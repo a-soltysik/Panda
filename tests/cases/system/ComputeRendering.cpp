@@ -241,8 +241,8 @@ auto readbackCenter(const panda::Engine& engine, const panda::RenderView& view) 
         return scope.render(view);
     }),
                                      "Render compute output");
-    const auto image =
-        panda::expect(engine.getOffscreenRenderer().readPixels(target, frame.completion), "Read compute output");
+    const auto image = panda::expect(engine.getOffscreenRenderer().readPixels(target, frame.submission->completion),
+                                     "Read compute output");
     const auto offset = ((static_cast<std::size_t>(12) * image.extent.x) + 12U) * 4U;
     auto pixel = std::array<std::uint8_t, 4> {};
     std::ranges::copy(std::span {image.rgba}.subspan(offset, pixel.size()), pixel.begin());

@@ -1,6 +1,8 @@
 #include <imgui.h>
 
 #include <expected>
+#include <functional>
+#include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/RenderFrame.hpp>
@@ -9,21 +11,27 @@
 
 namespace panda
 {
-RenderFrame::RenderFrame(const WindowRenderer* renderer, ImGuiContext* context, bool imguiActive) noexcept
+RenderFrame::RenderFrame(const WindowRenderer* renderer,
+                         std::optional<OffscreenTarget> target,
+                         bool& frameActive,
+                         ImGuiContext* context) noexcept
     : _windowRenderer {renderer},
+      _target {std::move(target)},
+      _frameActive {std::ref(frameActive)},
       _context {context},
-      _imguiActive {imguiActive}
+      _imguiActive {context != nullptr}
 {
 }
 
 RenderFrame::RenderFrame(const OffscreenRenderer* renderer,
                          OffscreenTarget target,
-                         ImGuiContext* context,
-                         bool imguiActive) noexcept
+                         bool& frameActive,
+                         ImGuiContext* context) noexcept
     : _offscreenRenderer {renderer},
       _target {std::move(target)},
+      _frameActive {std::ref(frameActive)},
       _context {context},
-      _imguiActive {imguiActive}
+      _imguiActive {context != nullptr}
 {
 }
 
@@ -31,6 +39,7 @@ RenderFrame::RenderFrame(RenderFrame&& other) noexcept
     : _windowRenderer {std::exchange(other._windowRenderer, nullptr)},
       _offscreenRenderer {std::exchange(other._offscreenRenderer, nullptr)},
       _target {std::move(other._target)},
+      _frameActive {std::exchange(other._frameActive, std::nullopt)},
       _context {std::exchange(other._context, nullptr)},
       _imguiActive {std::exchange(other._imguiActive, false)},
       _uiFinished {std::exchange(other._uiFinished, false)},
@@ -48,9 +57,18 @@ auto RenderFrame::getImGuiContext() const noexcept -> ImGuiContext*
     return _context;
 }
 
+auto RenderFrame::renderOffscreenFrame(const RenderView& view) -> Result<FrameResult>
+{
+    if (!_target)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Offscreen RenderFrame has no target")};
+    }
+    return _offscreenRenderer->renderFrame(view, *_target);
+}
+
 auto RenderFrame::render(const RenderView& view) -> Result<FrameResult>
 {
-    if ((_windowRenderer == nullptr && _offscreenRenderer == nullptr) || _renderAttempted)
+    if (!_frameActive || (_windowRenderer == nullptr && _offscreenRenderer == nullptr) || _renderAttempted)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "RenderFrame can render only once")};
     }
@@ -66,18 +84,18 @@ auto RenderFrame::render(const RenderView& view) -> Result<FrameResult>
         _uiFinished = true;
     }
     _renderAttempted = true;
-    auto result = _windowRenderer != nullptr ? _windowRenderer->renderFrame(view)
-                                             : _offscreenRenderer->renderFrame(view, _target);
+    auto result = _windowRenderer != nullptr ? _windowRenderer->renderFrame(view, _target) : renderOffscreenFrame(view);
     if (_uiFinished)
     {
         discardDrawData();
     }
+    release();
     return result;
 }
 
 void RenderFrame::discard() noexcept
 {
-    if (_windowRenderer == nullptr && _offscreenRenderer == nullptr)
+    if (!_frameActive)
     {
         return;
     }
@@ -97,6 +115,7 @@ void RenderFrame::discard() noexcept
     {
         discardDrawData();
     }
+    release();
 }
 
 void RenderFrame::discardDrawData() noexcept
@@ -109,5 +128,17 @@ void RenderFrame::discardDrawData() noexcept
     {
         _offscreenRenderer->discardImGuiDrawData();
     }
+}
+
+void RenderFrame::release() noexcept
+{
+    if (_frameActive)
+    {
+        _frameActive->get() = false;
+        _frameActive.reset();
+    }
+    _windowRenderer = nullptr;
+    _offscreenRenderer = nullptr;
+    _context = nullptr;
 }
 }
