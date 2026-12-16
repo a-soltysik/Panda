@@ -7,19 +7,22 @@ framebuffer is unavailable, and exits after a close request. It can use
 `Window::runLoop()` or own the loop with the same window operations.
 
 `Window::runLoop()` handles close checks, framebuffer queries, event polling and
-waiting. Its callback receives `Window::FrameInfo`, with named
-`framebufferExtent` pixels and `deltaSeconds` since its previous call. The
-callback owns application work, such as updating a view, advancing compute or physics, and calling
-`WindowRenderer::beginFrame()` and `RenderFrame::render(view)`. It returns the
-frame result or an error. A `Suspended` result makes the helper wait for an event
-before it tries again.
+waiting. Its synchronous, non-stored callback receives `Window::FrameInfo` with
+the framebuffer extent and active `deltaSeconds`, then returns
+`Result<Window::LoopAction>`. It chooses `Continue` to poll events,
+`WaitForEvents` to block, or `Stop` to exit successfully. The callback owns
+application work and can begin and render a frame itself; Panda does not open a
+frame before calling it. It cannot start a nested loop on the same GLFW session.
 
-The first callback and the first callback after either suspension path receive a
-zero time delta. A custom loop remains useful when the event order is part of the
-example, as in [Scene hierarchy](../../examples/scene_hierarchy/README.md).
-`WindowSurface` implementations that do not use Panda's GLFW `Window` own their
-event loop. [UC Create an Engine](create-context.md) explains how a surface is
-borrowed by a windowed Engine.
+The helper waits before calling the callback whenever the framebuffer extent is
+zero. `Window::isMinimized()` reports native iconification; rendering readiness
+comes from `getFramebufferExtent()`. The first callback and the first callback
+after either wait receive zero delta time. A custom loop remains useful when the
+event order is part of the example, as in
+[Scene hierarchy](../../examples/scene_hierarchy/README.md). `WindowSurface`
+implementations that do not use Panda's GLFW `Window` own their event loop.
+[UC Create an Engine](create-context.md) explains how a surface is borrowed by a
+windowed Engine.
 
 ## Preconditions
 
@@ -28,7 +31,7 @@ borrowed by a windowed Engine.
 2. Run the loop on the GLFW-owning thread, outside GLFW callbacks. Waiting
    requires at least one live Panda window and can block indefinitely.
 3. Keep callback captures alive until `runLoop()` returns. The callback is
-   synchronous and must return `Result<FrameResult>`.
+   synchronous, is not stored, and returns `Result<Window::LoopAction>`.
 
 ## Main flow
 
@@ -36,13 +39,13 @@ borrowed by a windowed Engine.
    destroying the window; a GLFW operation error is returned to the caller.
 2. It reads the framebuffer extent. A zero width or height makes it wait for an
    event, reset its clock, and retry without calling the callback.
-3. It calls the callback with `FrameInfo` containing the current extent and
-   elapsed active time. The callback decides the order of application updates
-   and rendering.
-4. If the callback returns `FrameResult::Status::Suspended`, the helper waits
-   for an event and resets the clock. Otherwise, it polls GLFW events before
-   checking the close request again.
-5. A window or callback error ends the helper and is returned to the caller.
+3. It calls the callback with `FrameInfo`. The callback updates application
+   state and selects the next action.
+4. `Continue` polls events, `WaitForEvents` waits and resets the clock, and
+   `Stop` exits successfully without another iteration.
+5. A callback error or exception ends the helper with that error; exceptions
+   become `BackendFailure`. A nested loop on the same session returns
+   `InvalidArgument`.
 
 ```mermaid
 sequenceDiagram
@@ -59,16 +62,17 @@ sequenceDiagram
                 W->>G: Wait for and process events
                 Note over W: Reset clock and skip the callback
             else Extent is available
-                W->>A: callback(extent, deltaSeconds)
-                A->>A: Update application state
-                A->>A: Begin frame and render view
-                alt Callback returns an error
-                    W-->>A: Return callback error
-                else Frame is suspended
+                W->>A: callback(FrameInfo)
+                A->>A: Update application and optionally render
+                alt Callback returns Continue
+                    W->>G: Poll events
+                else Callback returns WaitForEvents
                     W->>G: Wait for and process events
-                    Note over W: Reset clock so the next callback gets zero delta
-                else Frame is active
-                    W->>G: Poll and process events
+                    Note over W: Reset clock
+                else Callback returns Stop
+                    W-->>A: Return success
+                else Callback errors or throws
+                    W-->>A: Return error
                 end
             end
         end
@@ -77,12 +81,11 @@ sequenceDiagram
 
 ## Manual loop
 
-A custom loop follows the same order: check the `Result<bool>` from
-`shouldClose()`, query `getFramebufferExtent()`, skip frame work and call
-`waitForInput()` for a zero extent, then poll with `processInput()` after an
-active frame. If rendering returns `Suspended`, wait instead of polling. The
-application owns the clock and must restart it after either wait so the next
-update does not include paused time. Keep this explicit version when teaching
+A custom loop checks the `Result<bool>` from `shouldClose()`, calls
+`pollEvents()`, then queries `getFramebufferExtent()`. For a zero extent it calls
+`waitForEvents()` and resets its clock; after an active frame it polls again.
+The application handles the frame's `presentation` result, including
+`Suspended`, and owns its clock. Keep this explicit version when teaching
 event-loop control; otherwise, `Window::runLoop()` keeps window bookkeeping out
 of a small rendering example.
 
@@ -92,18 +95,20 @@ of a small rendering example.
 |---|---|---|
 | Close requested | Stops before the next callback | Success; owners remain alive |
 | Zero framebuffer extent | Waits, resets the clock and checks again | No callback for that iteration |
-| Callback returns `Suspended` | Waits, resets the clock and checks again | Next callback receives zero delta |
-| Callback returns another frame status | Polls events, then checks close state | Loop continues |
-| Callback returns an error | Stops immediately | Returns that error |
+| Callback returns `WaitForEvents` | Waits and resets the clock | Next callback receives zero delta |
+| Callback returns `Continue` | Polls events, then checks close state | Loop continues |
+| Callback returns `Stop` | Stops immediately | Success |
+| Callback returns an error or throws | Stops immediately | Returns the error; exceptions become `BackendFailure` |
 | Extent query or event operation fails | Stops immediately | Returns the window error |
+| Nested loop on the same GLFW session | Rejects before another iteration | `InvalidArgument` |
 | A Result-returning window operation runs on the wrong thread | Stops immediately | Returns `InvalidArgument` before calling GLFW |
 | Empty callback | Does not enter the loop | `InvalidArgument` |
 | GLFW reports `GLFW_NOT_INITIALIZED` during a live session | Fails the session lifetime contract | Fatal programming error |
 
-`FrameResult::Status::Suspended` can occur when the framebuffer changes after
-the extent query but before image acquisition. The next callback reads the new
-extent, allowing the renderer to recreate its swapchain as needed. See [UC
-Suspend presentation and recreate the swapchain](recreate-swapchain.md).
+A resize can make image acquisition report `Suspended` after the callback
+receives a nonzero extent. The application can return `WaitForEvents`; otherwise
+the next iteration checks the new extent before another callback. See
+[UC Suspend presentation and recreate the swapchain](recreate-swapchain.md).
 
 ## Related information
 

@@ -189,8 +189,10 @@ private:
                                                vk::Result result,
                                                FrameResult frameResult) -> std::expected<FrameResult, Error>;
     [[nodiscard]] auto queuePresent(const SwapchainImage& image, std::uint32_t index) -> vk::Result;
-    [[nodiscard]] auto recoverPresentFailure(std::uint32_t index, vk::Result result, std::uint64_t completion)
-        -> std::expected<FrameResult, Error>;
+    [[nodiscard]] auto recoverPresentFailure(std::uint32_t index,
+                                             vk::Result result,
+                                             std::uint64_t completion,
+                                             FrameResult frameResult) -> std::expected<FrameResult, Error>;
     [[nodiscard]] auto finishPendingImageRecovery() -> std::expected<void, Error>;
     [[nodiscard]] auto replacePendingRenderFinishedSemaphore() -> std::expected<void, Error>;
     [[nodiscard]] auto releaseImage(std::uint32_t index) const -> std::expected<void, Error>;

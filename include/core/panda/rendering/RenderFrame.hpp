@@ -3,6 +3,8 @@
 /// @file
 /// One window or offscreen renderer frame, with an optional Engine-owned ImGui scope.
 
+#include <functional>
+#include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -39,17 +41,23 @@ private:
     friend class OffscreenRenderer;
     friend class WindowRenderer;
 
-    RenderFrame(const WindowRenderer* renderer, ImGuiContext* context, bool imguiActive) noexcept;
+    RenderFrame(const WindowRenderer* renderer,
+                std::optional<OffscreenTarget> target,
+                bool& frameActive,
+                ImGuiContext* context) noexcept;
     RenderFrame(const OffscreenRenderer* renderer,
                 OffscreenTarget target,
-                ImGuiContext* context,
-                bool imguiActive) noexcept;
+                bool& frameActive,
+                ImGuiContext* context) noexcept;
+    auto renderOffscreenFrame(const RenderView& view) -> Result<FrameResult>;
     void discard() noexcept;
     void discardDrawData() noexcept;
+    void release() noexcept;
 
     const WindowRenderer* _windowRenderer {nullptr};
     const OffscreenRenderer* _offscreenRenderer {nullptr};
-    OffscreenTarget _target;
+    std::optional<OffscreenTarget> _target;
+    std::optional<std::reference_wrapper<bool>> _frameActive;
     ImGuiContext* _context {nullptr};
     bool _imguiActive {false};
     bool _uiFinished {false};

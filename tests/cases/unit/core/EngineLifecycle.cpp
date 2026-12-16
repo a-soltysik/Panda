@@ -24,6 +24,7 @@
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
 #include <panda/base/Error.hpp>
+#include <panda/diagnostics/Assert.hpp>
 #include <panda/interop/ExternalBufferManager.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/PerformanceManager.hpp>
@@ -943,7 +944,9 @@ TEST_F(EngineLifecycleTest, CaptureInitializationFailureDoesNotAcquireWindowImag
         .extent = {32, 32}
     });
     ASSERT_TRUE(target);
-    const auto result = engine->getWindowRenderer().renderWithCapture(panda::RenderView {}, *target);
+    const auto result = engine->getWindowRenderer().beginFrame(*target).and_then([&](auto&& scope) {
+        return scope.render(panda::RenderView {});
+    });
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error().code, panda::ErrorCode::BackendFailure);
 }
@@ -1218,6 +1221,26 @@ TEST_F(EngineLifecycleTest, BorrowedServicesRemainStableAcrossEngineMoves)
 }
 
 using EngineLifecycleDeathTest = EngineLifecycleTest;
+
+TEST_F(EngineLifecycleDeathTest, RejectsDestructionWithAnOpenRenderFrame)
+{
+    ASSERT_DEATH(
+        {
+            expectHeadless();
+            auto* const image = fakeHandle<VkImage>(40);
+            auto* const imageView = fakeHandle<VkImageView>(41);
+            auto* const memory = fakeHandle<VkDeviceMemory>(42);
+            expectOffscreenTarget(image, imageView, memory);
+            auto owner = std::make_unique<panda::Engine>(panda::expect(panda::Engine::create(), "Create Engine"));
+            auto target = panda::expect(owner->getResourceManager().createOffscreenTarget({
+                                            .extent = {32, 32}
+            }),
+                                        "Create offscreen target");
+            auto frame = panda::expect(owner->getOffscreenRenderer().beginFrame(target), "Begin frame");
+            owner.reset();
+        },
+        "Engine.cpp:.*Cannot destroy Engine while a RenderFrame is active");
+}
 
 TEST_F(EngineLifecycleDeathTest, MovedFromEngineRejectsCommonGetters)
 {

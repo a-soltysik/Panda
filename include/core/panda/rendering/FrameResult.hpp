@@ -1,40 +1,48 @@
 #pragma once
 
 /// @file
-/// Result of one rendering operation.
+/// Result of one rendering operation and its presentation request.
 
 #include <cstdint>
+#include <optional>
+#include <panda/base/Error.hpp>
 #include <panda/rendering/SampleCount.hpp>  // IWYU pragma: export
 #include <panda/submission/CompletionPoint.hpp>
 
 namespace panda
 {
-/// @brief Result of one rendering operation.
+/// @brief GPU work accepted for one frame and its effective rendering settings.
+struct FrameSubmission
+{
+    /// @brief Engine-scoped token for the accepted GPU work.
+    CompletionPoint completion;
+    /// @brief Color/depth sample count used by this submission.
+    SampleCount effectiveSampleCount {SampleCount::One};
+    /// @brief Effective anisotropy limit for trilinear mipmapped material samplers.
+    float effectiveAnisotropy {1.0F};
+};
+
+/// @brief Outcome of requesting presentation for a submitted frame.
+enum class PresentationStatus : std::uint8_t
+{
+    /// The frame was rendered without a window presentation request.
+    NotApplicable,
+    /// The backend accepted the presentation request.
+    Presented,
+    /// No image was available for this frame.
+    Skipped,
+    /// The window had no usable framebuffer extent.
+    Suspended,
+    /// Swapchain recreation is pending.
+    RecreatePending,
+};
+
+/// @brief Submission and presentation outcome for one rendering operation.
 struct FrameResult
 {
-    /// @brief Outcome of an offscreen or window rendering operation.
-    enum class Status : std::uint8_t
-    {
-        /// Offscreen submission succeeded, or a window frame was accepted without requiring recreation.
-        Rendered,
-        /// No rendering work was submitted for this call.
-        Skipped,
-        /// The window has no usable extent, so no rendering work was submitted.
-        Suspended,
-        /// Swapchain recreation is needed; completion may still identify submitted work.
-        RecreatePending,
-    };
-
-    /// Outcome. RecreatePending can still carry an already submitted frame.
-    Status status {Status::Skipped};
-    /// Submitted work; valid when GPU work was committed, even if status is RecreatePending.
-    /// Completion does not mean work or presentation has finished.
-    CompletionPoint completion;
-    /// Color/depth sample count used by this submission. Clear-only views use one sample.
-    /// Meaningful when completion is valid.
-    SampleCount effectiveSampleCount {SampleCount::One};
-    /// Effective anisotropy limit for trilinear mipmapped material samplers, or 1 when unavailable/disabled.
-    /// Meaningful when completion is valid.
-    float effectiveAnisotropy {1.0F};
+    /// @brief Submitted GPU work, absent when this call did not submit a frame.
+    std::optional<FrameSubmission> submission;
+    /// @brief Presentation outcome, or the presentation error after a successful submission.
+    Result<PresentationStatus> presentation {PresentationStatus::NotApplicable};
 };
 }

@@ -1,12 +1,15 @@
 #include <cstddef>
 #include <cstdlib>
 #include <exception>
+#include <expected>
 #include <glm/ext/vector_uint2.hpp>
 #include <iostream>
 #include <memory>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
+#include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
+#include <panda/rendering/FrameResult.hpp>
 #include <panda/tools/gui/Window.hpp>
 #include <span>
 #include <string_view>
@@ -33,6 +36,15 @@ auto parseArguments(int argc, char** argv) -> demo::compute::BackendKind
     panda::panic("Compute backend must be 'vulkan' or 'cuda'");
 }
 
+auto continueAfterPresentation(const panda::FrameResult& frame) -> panda::Result<panda::tools::Window::LoopAction>
+{
+    if (!frame.presentation)
+    {
+        return std::unexpected {frame.presentation.error()};
+    }
+    return panda::tools::Window::LoopAction::Continue;
+}
+
 void run(const panda::tools::Window& window,
          const panda::Engine& engine,
          demo::compute::ComputeBackend& backend,
@@ -48,7 +60,7 @@ void run(const panda::tools::Window& window,
         demo::compute::updateView(view, particles, frame.framebufferExtent);
         backend.update(frame.deltaSeconds);
         return renderer.beginFrame().and_then([&](auto&& scope) {
-            return scope.render(view);
+            return scope.render(view).and_then(continueAfterPresentation);
         });
     }),
                   "Run compute particle fountain");

@@ -11,6 +11,7 @@
 #include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
+#include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/ShaderProgram.hpp>
 #include <panda/resources/Mesh.hpp>
@@ -878,7 +879,8 @@ TEST_F(SceneRenderingSystem, RendersAllSpatialDebugShapesWithTheirDepthModes)
         return frame.render(view);
     });
     ASSERT_TRUE(rendered) << rendered.error().message;
-    EXPECT_EQ(rendered->status, panda::FrameResult::Status::Rendered);
+    ASSERT_TRUE(rendered->presentation);
+    EXPECT_EQ(*rendered->presentation, panda::PresentationStatus::NotApplicable);
 
     auto emptyGeometry = panda::tools::debug::Draw {};
     emptyGeometry.vector({}, {});

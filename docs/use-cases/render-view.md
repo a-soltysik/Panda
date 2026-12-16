@@ -4,8 +4,10 @@
 
 An application supplies a `RenderView` to a frame from a window-enabled `Engine`.
 Panda validates the view, records it to the acquired swapchain image, submits the
-GPU work and requests presentation. The flow ends with a `FrameResult` or an
-`Error`; completion of GPU work and display are separate events.
+GPU work and requests presentation. The flow returns a `FrameResult` or an outer
+`Error`. The result separates the optional accepted `FrameSubmission` from the
+`Result<PresentationStatus>`; a presentation error after submission keeps the
+completion token available. GPU completion and display are separate events.
 
 **The application** owns its scene data and Engine lifetime. **Panda** validates
 the view, retains the GPU resources used by submitted work and manages the window
@@ -23,10 +25,15 @@ Scene library.
    procedural draws, and background color in `RenderView`. Resources must belong
    to this Engine and required uploads must have been submitted. The rendering
    contract defines supported inputs and validation.
-2. **Begin the frame.** Call `WindowRenderer::beginFrame()`. If ImGui is enabled,
-   draw the UI and apply application edits through the returned frame.
-3. **Render the view.** Call `RenderFrame::render(view)`. It finalizes pending UI
-   draw data, validates the view and dispatches it to window presentation.
+2. **Begin the frame.** Call `WindowRenderer::beginFrame()`. It reserves the
+   Engine's single open frame scope. Optionally pass a same-Engine
+   `OffscreenTarget` to capture the tone-mapped scene before UI composition.
+   If ImGui is enabled, draw the UI and apply application edits through the
+   returned scope.
+3. **Render the view.** Call `RenderFrame::render(view)` once. It finalizes UI
+   draw data, validates the view and dispatches the frame. If capture was
+   requested, the target receives the scene before UI while the window receives
+   the UI overlay.
 4. **Prepare the window output.** `WindowPresentation::prepareWindowFrame()`
    checks the framebuffer extent and swapchain generation. A zero extent
    suspends the frame before acquisition. For renderable content,
@@ -58,14 +65,14 @@ sequenceDiagram
     participant Q as SubmissionQueue
     participant V as Vulkan
     A->>A: Step 1 - build RenderView
-    A->>W: Step 2 - beginFrame()
-    W-->>A: RenderFrame
+    A->>W: Step 2 - beginFrame(optional capture target)
+    W-->>A: Reserved RenderFrame
     opt ImGui enabled
         A->>A: Draw UI and apply application edits
     end
     A->>F: Step 3 - render(view)
-    F->>W: Dispatch the view
-    W->>W: Validate view and resource ownership
+    F->>W: Dispatch the view and optional capture
+    W->>W: Validate view and target ownership
     W->>U: Collect completed uploads and check required uploads
     U-->>W: Upload state
     W->>P: Step 4 - render validated view
@@ -75,35 +82,39 @@ sequenceDiagram
     end
     P->>E: Step 5 - wait for slot and retain view resources
     P->>V: Step 5 - acquire image and wait for its present fence
-    P->>E: Step 6 - record FrameOutput
-    alt View has no skybox or draws
-        E->>V: Clear output to transformed background color
-    else View has renderable content
-        Note over E,V: Step 6 - UC Render a view through the shared HDR path
+    P->>E: Step 6 - record the scene output
+    opt Capture target supplied
+        E->>V: Write tone-mapped scene pixels to capture target
     end
-    P->>V: Transition output image to present layout
+    opt ImGui enabled
+        E->>V: Composite UI on the window output only
+    end
+    P->>V: Transition window output to present layout
     P->>Q: Step 7 - submit, wait on acquire and signal render-finished plus timeline
     Q-->>P: Accepted completion value
     P->>E: Commit slot completion and frame state
     P->>V: Step 8 - queue presentation with the image present fence
-    V-->>P: Present outcome
-    P-->>W: FrameResult or Error
+    V-->>P: Present outcome or error
+    P-->>W: FrameResult with submission and presentation result
     W-->>F: Result<FrameResult>
     F-->>A: Result<FrameResult>
 ```
 
-A successful `Rendered` result means submission succeeded and the presentation
-request was accepted. Its `CompletionPoint` tracks submitted GPU work; it does
-not mean that the GPU has completed the work or that the image reached the
-display.
+`FrameResult::submission` is present only after the GPU accepts the render.
+Its `FrameSubmission::completion` tracks submitted work, not GPU completion.
+`PresentationStatus::Presented` means the backend accepted the presentation
+request, not that the image reached the display. If presentation fails after
+submission, the outer result still contains the `FrameSubmission` and the error
+is stored in `FrameResult::presentation`. Errors before submission are returned
+by the outer result.
 
 ## Notes
 
-**Capture.** `WindowRenderer::renderWithCapture(view, target)` writes the same
-rendered scene to an SDR target and the acquired swapchain image, then follows
-the window presentation outcome above. It renders the scene once. CPU pixels are
-a separate `readPixels(target, completion)` operation described in
-[UC Render a view to an image](render-offscreen-view.md).
+**Capture.** Pass the target to `WindowRenderer::beginFrame(target)` and render
+through the returned scope. Panda renders the scene once. The capture receives
+tone-mapped SDR pixels before UI composition; the window still presents ImGui.
+Read pixels separately with `OffscreenRenderer::readPixels(target, completion)`,
+as described in [UC Render a view to an image](render-offscreen-view.md).
 
 **Shared rendering.** The HDR rendering, resolve and SDR output pass have one
 owner in [UC Render a view through the shared HDR path](render-hdr-output.md).
@@ -114,15 +125,15 @@ and presenting it.
 
 |                  | Point and condition | Response | Resulting state and next action |
 |------------------|---------------------|----------|---------------------------------|
-| **Variant&nbsp;1** | Step 3: the caller uses `renderWithCapture()` | Record the same HDR scene to the window and capture target | The `FrameResult` describes window presentation; readback waits separately for the target's render |
+| **Variant&nbsp;1** | Step 2: the caller supplies a capture target | Record the scene once to the target and window; composite ImGui only on the window | The frame result describes window presentation; readback of the target is separate |
 | **Variant&nbsp;2** | Step 6: the view has no skybox or draws | Clear the SDR output directly | Submit and present the clear without creating HDR attachments |
-| **Variant&nbsp;3** | Step 4: framebuffer extent is zero | Return `Suspended` without acquiring an image | Process window events and retry after the extent becomes nonzero |
-| **Variant&nbsp;4** | Step 5: acquire returns timeout or not-ready | Return `Skipped` without a completion point | No image or frame submission was consumed |
-| **Variant&nbsp;5** | Step 5: acquire is out-of-date or suboptimal; Step 8: present is suboptimal/out-of-date | Return `RecreatePending` | An out-of-date acquire has no completion point; an acquired suboptimal image or accepted present keeps its submitted completion point. Retry at the next safe frame boundary |
-| **Error&nbsp;1** | Step 3: view validation fails | Return the validation error before acquisition | Correct the view or its resource ownership before retrying |
-| **Error&nbsp;2** | Step 6 or 7: recording or submission fails after acquisition | Return the operation error after acquired-image cleanup where the device remains usable; see [UC Recover a window frame](recover-presentation.md#before-gpu-submission) | Failed work is not presented; failed cleanup faults presentation |
-| **Error&nbsp;3** | Step 8: present fails without enqueuing a request | Recover the submitted producer and acquired image; see [UC Recover a window frame](recover-presentation.md#after-gpu-submission) | The submitted work is not rolled back; recreation is requested after cleanup |
-| **Error&nbsp;4** | Step 7 or 8: device or surface is lost | Return the Vulkan error and fault window presentation | Automatic surface or device reconstruction is not promised |
+| **Variant&nbsp;3** | Step 4: framebuffer extent is zero | Return `PresentationStatus::Suspended` without a submission | Process window events and retry after the extent becomes nonzero |
+| **Variant&nbsp;4** | Step 5: acquire returns timeout or not-ready | Return `PresentationStatus::Skipped` without a submission | No image or frame submission was consumed |
+| **Variant&nbsp;5** | Step 5: acquire is out-of-date or suboptimal; Step 8: present is suboptimal/out-of-date | Return `PresentationStatus::RecreatePending` | An out-of-date acquire has no submission; an acquired suboptimal image or accepted present may carry its submission. Retry at the next safe frame boundary |
+| **Error&nbsp;1** | Step 3: view validation fails | Return the validation error through the outer result before acquisition | Correct the view or its resource ownership before retrying |
+| **Error&nbsp;2** | Step 6 or 7: recording or submission fails before acceptance | Return the operation error through the outer result after acquired-image cleanup where the device remains usable; see [UC Recover a window frame](recover-presentation.md#before-gpu-submission) | No frame submission is exposed; failed cleanup faults presentation |
+| **Error&nbsp;3** | Step 8: presentation fails after GPU submission | Keep the accepted submission and place the error in `FrameResult::presentation`; see [UC Recover a window frame](recover-presentation.md#after-gpu-submission) | Submitted work is not rolled back; use the token to observe it, and follow the reported recovery state |
+| **Error&nbsp;4** | Step 7 or 8: device or surface is lost | Return device loss before commit as an outer error; report a post-submit surface error in `FrameResult::presentation` | Presentation is faulted; automatic surface or device reconstruction is not promised |
 
 ## Related information
 

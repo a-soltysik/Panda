@@ -357,14 +357,20 @@ auto OffscreenRenderBackend::finishFrameRecording(
     const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
     const FrameRequest& request) -> Result<void>
 {
-    if (_guiOverlay && request.windowOutput == nullptr)
+    if (_guiOverlay)
     {
         const auto guiTarget =
-            GuiOverlayRenderTarget {.image = target->getImage(),
-                                    .imageView = target->getImageView(),
-                                    .extent = target->getExtent(),
-                                    .colorFormat = target->getFormat(),
-                                    .imageCount = static_cast<std::uint32_t>(FrameExecution::slotCount)};
+            request.windowOutput != nullptr
+                ? GuiOverlayRenderTarget {.image = request.windowOutput->image,
+                                          .imageView = request.windowOutput->imageView,
+                                          .extent = request.windowOutput->extent,
+                                          .colorFormat = request.windowOutput->format,
+                                          .imageCount = request.windowOutput->imageCount}
+                : GuiOverlayRenderTarget {.image = target->getImage(),
+                                          .imageView = target->getImageView(),
+                                          .extent = target->getExtent(),
+                                          .colorFormat = target->getFormat(),
+                                          .imageCount = static_cast<std::uint32_t>(FrameExecution::slotCount)};
         if (const auto recorded = _guiOverlay->record(command, guiTarget); !recorded)
         {
             return recorded;
@@ -459,10 +465,11 @@ auto OffscreenRenderBackend::submitFrame(std::size_t slotIndex,
         request.submittedPerformanceSlot = FrameExecution::slotCount + slotIndex;
     }
     _nextSlot = (_nextSlot + 1) % FrameExecution::slotCount;
-    return FrameResult {.status = FrameResult::Status::Rendered,
-                        .completion = _submissions.getPoint(*submitted),
-                        .effectiveSampleCount = _execution->getSampleCount(request.view),
-                        .effectiveAnisotropy = _execution->getEffectiveAnisotropy(request.view)};
+    return FrameResult {
+        .submission = FrameSubmission {.completion = _submissions.getPoint(*submitted),
+                                       .effectiveSampleCount = _execution->getSampleCount(request.view),
+                                       .effectiveAnisotropy = _execution->getEffectiveAnisotropy(request.view)}
+    };
 }
 
 auto OffscreenRenderBackend::readPixels(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource,

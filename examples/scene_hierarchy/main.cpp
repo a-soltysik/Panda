@@ -150,30 +150,31 @@ void run(const panda::tools::Window& window,
     auto elapsedSeconds = 0.0F;
     while (!panda::expect(window.shouldClose(), "Read window close flag"))
     {
-        if (panda::expect(window.isMinimized(), "Check minimized state"))
+        panda::expect(window.pollEvents(), "Poll window input");
+        const auto extent = panda::expect(window.getFramebufferExtent(), "Read framebuffer size");
+        if (extent.x == 0 || extent.y == 0)
         {
-            panda::expect(panda::tools::Window::waitForInput(), "Wait while minimized");
+            panda::expect(window.waitForEvents(), "Wait while minimized");
             stopwatch.start();
             continue;
         }
         const auto frameElapsedSeconds = elapsedSeconds + stopwatch.elapsedSeconds();
         animate(scene, arms, frameElapsedSeconds);
-        const auto extent = panda::expect(window.getFramebufferExtent(), "Read framebuffer size");
         auto view = panda::expect(scene.createRenderView(static_cast<float>(extent.x) / static_cast<float>(extent.y)),
                                   "Create Scene snapshot");
         const auto frame = panda::expect(engine.getWindowRenderer().beginFrame().and_then([&](auto&& scope) {
             return scope.render(view);
         }),
                                          "Render sculpture");
-        if (frame.status == panda::FrameResult::Status::Suspended)
+        const auto presentation = panda::expect(frame.presentation, "Request sculpture presentation");
+        if (presentation == panda::PresentationStatus::Suspended)
         {
-            panda::expect(panda::tools::Window::waitForInput(), "Wait while rendering is suspended");
+            panda::expect(window.waitForEvents(), "Wait while rendering is suspended");
             stopwatch.start();
         }
         else
         {
             elapsedSeconds = frameElapsedSeconds;
-            panda::expect(window.processInput(), "Process window input");
             stopwatch.start();
         }
     }

@@ -2,15 +2,18 @@
 #include <cstddef>
 #include <cstdlib>
 #include <exception>
+#include <expected>
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/trigonometric.hpp>
 #include <iostream>
 #include <memory>
 #include <panda/Engine.hpp>
+#include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/diagnostics/Logger.hpp>
 #include <panda/geometry/Cube.hpp>
 #include <panda/rendering/Camera.hpp>
+#include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/resources/PixelFormat.hpp>
@@ -80,6 +83,15 @@ auto createView(const SceneResources& resources, glm::uvec2 extent) -> panda::Re
             .proceduralDraws = {}};
 }
 
+auto continueAfterPresentation(const panda::FrameResult& frame) -> panda::Result<panda::tools::Window::LoopAction>
+{
+    if (!frame.presentation)
+    {
+        return std::unexpected {frame.presentation.error()};
+    }
+    return panda::tools::Window::LoopAction::Continue;
+}
+
 void run(const panda::tools::Window& window,
          const panda::Engine& engine,
          const SceneResources& resources,
@@ -89,7 +101,7 @@ void run(const panda::tools::Window& window,
     panda::expect(window.runLoop([&](panda::tools::Window::FrameInfo frame) {
         view.camera = createCamera(frame.framebufferExtent);
         return engine.getWindowRenderer().beginFrame().and_then([&](auto&& scope) {
-            return scope.render(view);
+            return scope.render(view).and_then(continueAfterPresentation);
         });
     }),
                   "Run simple scene");

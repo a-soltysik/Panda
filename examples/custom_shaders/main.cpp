@@ -3,15 +3,18 @@
 #include <cstdlib>
 #include <demo/shader/ShaderResources.hpp>
 #include <exception>
+#include <expected>
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/trigonometric.hpp>
 #include <iostream>
 #include <memory>
 #include <panda/Engine.hpp>
+#include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/diagnostics/Logger.hpp>
 #include <panda/geometry/Cube.hpp>
 #include <panda/rendering/Camera.hpp>
+#include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/ShaderProgram.hpp>
 #include <panda/rendering/ShaderResources.hpp>
@@ -92,6 +95,15 @@ auto createView(const panda::Mesh& cube, const panda::ShaderProgram& program, gl
             .proceduralDraws = {}};
 }
 
+auto continueAfterPresentation(const panda::FrameResult& frame) -> panda::Result<panda::tools::Window::LoopAction>
+{
+    if (!frame.presentation)
+    {
+        return std::unexpected {frame.presentation.error()};
+    }
+    return panda::tools::Window::LoopAction::Continue;
+}
+
 void run(const panda::tools::Window& window,
          const panda::Engine& engine,
          const panda::Mesh& cube,
@@ -105,7 +117,7 @@ void run(const panda::tools::Window& window,
         view.camera = createCamera(frame.framebufferExtent);
         view.meshes.front().shaderResources = createResources(elapsedSeconds);
         return engine.getWindowRenderer().beginFrame().and_then([&](auto&& scope) {
-            return scope.render(view);
+            return scope.render(view).and_then(continueAfterPresentation);
         });
     }),
                   "Run animated gyroid");

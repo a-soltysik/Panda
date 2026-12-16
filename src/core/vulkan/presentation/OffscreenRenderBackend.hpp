@@ -55,6 +55,7 @@ struct WindowCaptureOutput
     vk::Extent2D extent;
     vk::Format format;
     bool initialized {false};
+    std::uint32_t imageCount;
 };
 
 struct WindowCaptureRequest

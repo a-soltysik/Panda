@@ -25,7 +25,7 @@ frame-boundary application and replacement GPU resources.
    sample request changes, `FrameExecution` waits for its execution slots before
    preparing replacement attachments. Offscreen rendering follows the sample
    request without acquiring or presenting a window image.
-4. **Observe effective settings.** Read `FrameResult::effectiveSampleCount` for
+4. **Observe effective settings.** Read `FrameResult::submission->effectiveSampleCount` for
    the submitted view and `WindowRenderer::getEffectivePresentationMode()` for
    the active window generation.
 
@@ -57,7 +57,7 @@ sequenceDiagram
 ## Notes
 
 **Sample count selection.** Panda chooses the highest supported count at or
-below the request from 1x, 2x and 4x. The submitted `FrameResult` reports the
+below the request from 1x, 2x and 4x. The submitted `FrameResult::submission` reports the
 effective count. Clear-only and skybox-only views use 1x.
 
 **Resource safety.** Frame-slot completion protects attachments from in-flight
@@ -71,8 +71,8 @@ owns this guarantee.
 |                  | Point and condition | Response | Resulting state and next action |
 |------------------|---------------------|----------|---------------------------------|
 | **Variant&nbsp;1** | Step 2: the requested sample count exceeds device support | Select the highest supported count at or below the request | The returned frame result reports the effective count |
-| **Variant&nbsp;2** | Step 2: the framebuffer extent is zero when a mode change is pending | Return `Suspended` without applying the mode | The request is applied at the next nonzero frame boundary |
-| **Variant&nbsp;3** | Step 3: the caller renders offscreen | Apply the per-view sample request and return `Rendered` with a completion point | There is no presentation mode or window image; see [UC Render a view to an image](render-offscreen-view.md) |
+| **Variant&nbsp;2** | Step 2: the framebuffer extent is zero when a mode change is pending | Return `PresentationStatus::Suspended` without a submission or applying the mode | The request is applied at the next nonzero frame boundary |
+| **Variant&nbsp;3** | Step 3: the caller renders offscreen | Apply the per-view sample request and return a `FrameSubmission` with its completion point and `NotApplicable` presentation | There is no presentation mode or window image; see [UC Render a view to an image](render-offscreen-view.md) |
 | **Error&nbsp;1** | Step 2: the window does not support the requested presentation mode | Return `Unsupported` and keep requested/effective modes unchanged | Choose a supported mode |
 | **Error&nbsp;2** | Step 3: replacement attachment allocation fails | Return the allocation error before submission | Existing attachments remain published; a later frame can retry |
 | **Error&nbsp;3** | Step 3: swapchain replacement fails | Return the recreation error | Follow [UC Suspend presentation and recreate the swapchain](recreate-swapchain.md); the prior generation may already have been retired |

@@ -9,6 +9,7 @@
 #include <panda/Engine.hpp>
 #include <panda/Stopwatch.hpp>
 #include <panda/diagnostics/Assert.hpp>
+#include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderFrame.hpp>
 #include <panda/scene/Scene.hpp>
 #include <panda/scene/SceneFile.hpp>
@@ -78,14 +79,14 @@ private:
 
     void processFrame(Stopwatch& stopwatch)
     {
-        expect(_window.processInput(), "Poll window input");
-        if (expect(_window.isMinimized(), "Check whether the window is minimized"))
+        expect(_window.pollEvents(), "Poll window input");
+        const auto extent = expect(_window.getFramebufferExtent(), "Read framebuffer size");
+        if (extent.x == 0 || extent.y == 0)
         {
-            expect(tools::Window::waitForInput(), "Wait while framebuffer is suspended");
+            expect(_window.waitForEvents(), "Wait while framebuffer is suspended");
             stopwatch.start();
             return;
         }
-        const auto extent = expect(_window.getFramebufferExtent(), "Read framebuffer size");
         const auto deltaSeconds = stopwatch.deltaSeconds();
         drawFrame(extent, deltaSeconds);
     }
@@ -125,9 +126,10 @@ private:
         auto view = expect(_scene.createRenderView(aspectRatio), "Build the application render view");
         expect(appendDebugVisuals(_scene, _engine, view, _editor), "Add application debug visuals");
         const auto rendered = expect(frame.render(view), "Render the application frame");
-        if (rendered.status == FrameResult::Status::Suspended)
+        const auto presentation = expect(rendered.presentation, "Request application frame presentation");
+        if (presentation == PresentationStatus::Suspended)
         {
-            expect(tools::Window::waitForInput(), "Wait while presentation is suspended");
+            expect(_window.waitForEvents(), "Wait while presentation is suspended");
         }
     }
 

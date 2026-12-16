@@ -18,9 +18,9 @@ TEST(WindowLifecycleIntegration, NullPlatformSharesSessionAndPreservesOwnership)
         auto moved = std::move(*second);
         EXPECT_FALSE(second->isValid());
         EXPECT_EQ(moved.getId(), identity);
-        ASSERT_TRUE(moved.processInput().has_value());
+        ASSERT_TRUE(moved.pollEvents().has_value());
     }
-    ASSERT_TRUE(first->processInput().has_value());
+    ASSERT_TRUE(first->pollEvents().has_value());
     EXPECT_EQ(first->getSize(), (glm::uvec2 {160, 120}));
     const auto closeRequested = first->shouldClose();
     ASSERT_TRUE(closeRequested);

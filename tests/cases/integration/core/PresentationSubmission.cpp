@@ -16,6 +16,7 @@
 #include <optional>
 #include <panda/EngineOptions.hpp>
 #include <panda/base/Error.hpp>
+#include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <span>
 #include <string>
@@ -268,14 +269,17 @@ TEST_F(PresentationSubmissionIntegration, PresentAndRecreationFailuresReleaseThe
     auto presentation = createPresentation();
     ASSERT_TRUE(presentation.has_value());
     const auto present = presentation->get()->render(panda::RenderView {});
-    ASSERT_FALSE(present.has_value());
-    EXPECT_EQ(present.error().code, panda::ErrorCode::BackendFailure);
+    ASSERT_TRUE(present);
+    ASSERT_TRUE(present->submission);
+    ASSERT_FALSE(present->presentation);
+    EXPECT_EQ(present->presentation.error().code, panda::ErrorCode::BackendFailure);
     const auto failedRecreation = presentation->get()->render(panda::RenderView {});
     ASSERT_FALSE(failedRecreation.has_value());
     EXPECT_EQ(failedRecreation.error().message, "replacement failed");
     const auto retried = presentation->get()->render(panda::RenderView {});
     ASSERT_TRUE(retried.has_value());
-    EXPECT_EQ(retried->status, panda::FrameResult::Status::Skipped);
+    ASSERT_TRUE(retried->presentation);
+    EXPECT_EQ(*retried->presentation, panda::PresentationStatus::Skipped);
 }
 
 TEST_F(PresentationSubmissionIntegration, TimelineLimitRejectsFrameBeforeAcquiringAnotherImage)
@@ -392,7 +396,8 @@ TEST_F(PresentationSubmissionIntegration, SuboptimalPresentReturnsTheCommittedCo
     ASSERT_TRUE(presentation);
     const auto frame = presentation->get()->render(panda::RenderView {});
     ASSERT_TRUE(frame);
-    EXPECT_EQ(frame->status, panda::FrameResult::Status::RecreatePending);
-    EXPECT_TRUE(frame->completion.isValid());
+    ASSERT_TRUE(frame->presentation);
+    EXPECT_EQ(*frame->presentation, panda::PresentationStatus::RecreatePending);
+    EXPECT_TRUE(frame->submission->completion.isValid());
     EXPECT_TRUE(presentation->get()->drain());
 }

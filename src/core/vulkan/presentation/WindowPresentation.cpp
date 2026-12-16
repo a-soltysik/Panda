@@ -82,14 +82,17 @@ void recordImageBarrier(vk::CommandBuffer command, const vk::ImageMemoryBarrier2
     command.pipelineBarrier2(vk::DependencyInfo {.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &barrier});
 }
 
-auto makeWindowCaptureOutput(const SwapchainImage& image, vk::Extent2D extent, vk::Format format)
-    -> presentation::WindowCaptureOutput
+auto makeWindowCaptureOutput(const SwapchainImage& image,
+                             vk::Extent2D extent,
+                             vk::Format format,
+                             std::uint32_t imageCount) -> presentation::WindowCaptureOutput
 {
     return {.image = image.image,
             .imageView = *image.view,
             .extent = extent,
             .format = format,
-            .initialized = image.initialized};
+            .initialized = image.initialized,
+            .imageCount = imageCount};
 }
 
 void transitionToColorAttachment(vk::CommandBuffer command, const SwapchainImage& image)
@@ -387,7 +390,7 @@ auto WindowPresentation::render(const RenderView& view, std::optional<std::size_
     }
     if (!*ready)
     {
-        return FrameResult {.status = FrameResult::Status::Suspended, .completion = {}};
+        return FrameResult {.submission = std::nullopt, .presentation = PresentationStatus::Suspended};
     }
     const auto& output = activeGeneration();
     if (const auto prepared = _execution->prepareOutput(output.extent, output.format, view); !prepared)
@@ -412,7 +415,7 @@ auto WindowPresentation::renderWithCapture(const CaptureFrameRequest& request) -
     }
     if (!*ready)
     {
-        return FrameResult {.status = FrameResult::Status::Suspended, .completion = {}};
+        return FrameResult {.submission = std::nullopt, .presentation = PresentationStatus::Suspended};
     }
     return executeAcquiredCaptureFrame(request);
 }
@@ -446,7 +449,10 @@ auto WindowPresentation::submitAcquiredCaptureFrame(const AcquiredImage& acquire
     const auto capture = presentation::WindowCaptureRequest {
         .view = request.view,
         .target = request.target,
-        .output = makeWindowCaptureOutput(image, activeGeneration().extent, activeGeneration().format),
+        .output = makeWindowCaptureOutput(image,
+                                          activeGeneration().extent,
+                                          activeGeneration().format,
+                                          static_cast<std::uint32_t>(activeGeneration().images.size())),
         .acquire = *_acquireSemaphores.at(slotIndex),
         .finished = *image.renderFinished,
         .submittedValue = submissionValue,
@@ -460,9 +466,7 @@ auto WindowPresentation::submitAcquiredCaptureFrame(const AcquiredImage& acquire
     _execution->setLastCompletion(slotIndex, submissionValue);
     image.initialized = true;
     _nextSlot = (_nextSlot + 1) % _acquireSemaphores.size();
-    auto frameResult = FrameResult {.completion = {},
-                                    .effectiveSampleCount = rendered->effectiveSampleCount,
-                                    .effectiveAnisotropy = rendered->effectiveAnisotropy};
+    auto frameResult = *rendered;
     return presentFrame(acquired, submissionValue, frameResult, request.submittedPerformanceSlot);
 }
 
@@ -508,9 +512,11 @@ auto WindowPresentation::submitAcquiredFrame(const AcquiredImage& acquired,
     {
         submittedPerformanceSlot = slotIndex;
     }
-    auto frameResult = FrameResult {.completion = {},
-                                    .effectiveSampleCount = _execution->getSampleCount(view),
-                                    .effectiveAnisotropy = _execution->getEffectiveAnisotropy(view)};
+    auto frameResult = FrameResult {
+        .submission = FrameSubmission {.completion = {},
+                                       .effectiveSampleCount = _execution->getSampleCount(view),
+                                       .effectiveAnisotropy = _execution->getEffectiveAnisotropy(view)}
+    };
     return presentFrame(acquired, *completion, frameResult, submittedPerformanceSlot);
 }
 
@@ -518,11 +524,11 @@ auto WindowPresentation::nonReadyFrameResult(AcquiredImage::Status status) -> st
 {
     if (status == AcquiredImage::Status::Skipped)
     {
-        return FrameResult {.status = FrameResult::Status::Skipped, .completion = {}};
+        return FrameResult {.submission = std::nullopt, .presentation = PresentationStatus::Skipped};
     }
     if (status == AcquiredImage::Status::RecreatePending)
     {
-        return FrameResult {.status = FrameResult::Status::RecreatePending, .completion = {}};
+        return FrameResult {.submission = std::nullopt, .presentation = PresentationStatus::RecreatePending};
     }
     return std::nullopt;
 }
@@ -741,22 +747,27 @@ auto WindowPresentation::handleSubmitFailure(FrameSelection selection, const Err
     return abortFrame(selection.slotIndex, selection.imageIndex, cause);
 }
 
-auto WindowPresentation::recoverPresentFailure(std::uint32_t index, vk::Result result, std::uint64_t completion)
-    -> std::expected<FrameResult, Error>
+auto WindowPresentation::recoverPresentFailure(std::uint32_t index,
+                                               vk::Result result,
+                                               std::uint64_t completion,
+                                               FrameResult frameResult) -> std::expected<FrameResult, Error>
 {
     _pendingImageRecovery = PendingImageRecovery {.index = index, .replaceRenderFinished = true};
     if (const auto waited = waitCompletion(completion); !waited)
     {
         _faulted = true;
-        return std::unexpected {waited.error()};
+        frameResult.presentation = std::unexpected {waited.error()};
+        return frameResult;
     }
     if (const auto recovered = finishPendingImageRecovery(); !recovered)
     {
         _faulted = true;
-        return std::unexpected {recovered.error()};
+        frameResult.presentation = std::unexpected {recovered.error()};
+        return frameResult;
     }
     _recreatePending = true;
-    return std::unexpected {makeVulkanError(result)};
+    frameResult.presentation = std::unexpected {makeVulkanError(result)};
+    return frameResult;
 }
 
 auto WindowPresentation::finishPendingImageRecovery() -> std::expected<void, Error>
@@ -831,18 +842,20 @@ auto WindowPresentation::presentFrame(const AcquiredImage& acquired,
         _performance->recordCpuPresentDuration(*performanceSlot, duration);
         _performance->recordCpuWindowWaitDurations(*performanceSlot, _acquireDuration, _imageWaitDuration);
     }
+    auto& submission = expect(frameResult.submission, "Submitted frame must contain a FrameSubmission");
+    submission.completion = _submissions.getPoint(completion);
     if (presented == vk::Result::eSuccess || presented == vk::Result::eSuboptimalKHR ||
         presented == vk::Result::eErrorOutOfDateKHR || presented == vk::Result::eErrorSurfaceLostKHR)
     {
-        frameResult.completion = _submissions.getPoint(completion);
         return finishSuccessfulPresent(acquired, presented, frameResult);
     }
     if (presented == vk::Result::eErrorDeviceLost)
     {
         _faulted = true;
-        return std::unexpected {makeVulkanError(presented)};
+        frameResult.presentation = std::unexpected {makeVulkanError(presented)};
+        return frameResult;
     }
-    return recoverPresentFailure(acquired.index, presented, completion);
+    return recoverPresentFailure(acquired.index, presented, completion, frameResult);
 }
 
 auto WindowPresentation::finishSuccessfulPresent(const AcquiredImage& acquired,
@@ -854,15 +867,16 @@ auto WindowPresentation::finishSuccessfulPresent(const AcquiredImage& acquired,
     if (result == vk::Result::eErrorSurfaceLostKHR)
     {
         _faulted = true;
-        return std::unexpected {makeVulkanError(result)};
+        frameResult.presentation = std::unexpected {makeVulkanError(result)};
+        return frameResult;
     }
     if (result == vk::Result::eSuboptimalKHR || result == vk::Result::eErrorOutOfDateKHR || acquired.suboptimal)
     {
         _recreatePending = true;
-        frameResult.status = FrameResult::Status::RecreatePending;
+        frameResult.presentation = PresentationStatus::RecreatePending;
         return frameResult;
     }
-    frameResult.status = FrameResult::Status::Rendered;
+    frameResult.presentation = PresentationStatus::Presented;
     return frameResult;
 }
 

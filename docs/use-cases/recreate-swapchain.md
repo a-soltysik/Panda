@@ -87,7 +87,7 @@ sequenceDiagram
 ## Notes
 
 **Suspension keeps the existing generation.** A zero framebuffer extent returns
-`FrameResult::Status::Suspended` without acquiring an image or consuming a frame slot. If a
+`FrameResult::presentation == PresentationStatus::Suspended` without acquiring an image or consuming a frame slot. If a
 generation already exists, it remains owned while minimized. After restoration,
 Panda recreates it if the extent or mode changed or recreation was already pending;
 an Engine created at zero extent has no generation, so its first nonzero frame
@@ -113,7 +113,7 @@ it. Local RAII owners release any partially built replacement.
 
 |                    | Point and condition                                                                     | Response                                                                          | Resulting state and next action                                                                                                                                    |
 |--------------------|-----------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Variant&nbsp;1** | Step 2: framebuffer width or height is zero                                             | Return `FrameResult::Status::Suspended` without acquire or frame submission       | Keep processing window events; after restoration, call again and recreate if needed                                                                                |
+| **Variant&nbsp;1** | Step 2: framebuffer width or height is zero                                             | Return `FrameResult::presentation == PresentationStatus::Suspended` without acquire or frame submission       | Keep processing window events; after restoration, call again and recreate if needed                                                                                |
 | **Variant&nbsp;2** | Step 3: the current generation matches and recreation is not pending                    | Reuse it and continue to the normal frame path                                    | No drain or replacement is needed                                                                                                                                  |
 | **Variant&nbsp;3** | Step 3: no generation exists, the extent or mode changed, or a prior frame requested recreation | Drain and build a complete generation before acquiring an image                   | On success, the same call continues through the normal frame path                                                                                                  |
 | **Error&nbsp;1**   | Step 2: framebuffer extent query fails                                                  | Return that error without replacing the generation                                | Resolve the window-surface failure before retrying                                                                                                                 |

@@ -161,7 +161,7 @@ TEST_F(SceneFileIOSystem, ImportedGltfDoubleSidedMaterialRendersFromBothSides)
         {
             return std::unexpected {frame.error()};
         }
-        const auto readback = engine().getOffscreenRenderer().readPixels(*target, frame->completion);
+        const auto readback = engine().getOffscreenRenderer().readPixels(*target, frame->submission->completion);
         if (!readback)
         {
             return std::unexpected {readback.error()};

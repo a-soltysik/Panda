@@ -11,7 +11,6 @@
 #include <glm/vec2.hpp>
 #include <memory>
 #include <panda/base/Error.hpp>
-#include <panda/rendering/FrameResult.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
 #include <string>
 #include <vector>
@@ -41,8 +40,19 @@ public:
         float deltaSeconds {};
     };
 
-    /// @brief Synchronous callback that updates the application and returns its frame result.
-    using FrameCallback = std::function<Result<FrameResult>(FrameInfo)>;
+    /// @brief Action for the next event-loop iteration.
+    enum class LoopAction : std::uint8_t
+    {
+        /// Poll events and invoke the callback again when the framebuffer is usable.
+        Continue,
+        /// Wait for an event before invoking the callback again.
+        WaitForEvents,
+        /// Exit the loop successfully.
+        Stop,
+    };
+
+    /// @brief Synchronous, non-stored callback that updates application state and selects the next loop action.
+    using FrameCallback = std::function<Result<LoopAction>(FrameInfo)>;
 
     /// @brief Creates a window and shares the GLFW session, or returns an owned error.
     /// @param size Positive content dimensions in screen coordinates, each at most INT_MAX.
@@ -70,9 +80,8 @@ public:
     /// lost GLFW initialization is a fatal invariant violation.
     [[nodiscard]] auto shouldClose() const -> Result<bool>;
 
-    /// @brief Reports iconification or a zero-sized framebuffer.
-    /// @return The state or a backend error, including negative dimensions;
-    /// failure is distinct from minimization.
+    /// @brief Reports whether the native window is iconified.
+    /// @return The iconification state or a backend error.
     [[nodiscard]] auto isMinimized() const -> Result<bool>;
 
     /// @brief Queries current content dimensions in screen coordinates, not framebuffer pixels.
@@ -107,16 +116,16 @@ public:
 
     /// @brief Polls events for every GLFW window; callbacks run before return.
     /// @return Success or a GLFW event-processing error.
-    [[nodiscard]] auto processInput() const -> Result<void>;
+    [[nodiscard]] auto pollEvents() const -> Result<void>;
 
-    /// @brief Waits for events; requires a live Panda window and may block indefinitely.
-    /// @return Success or a GLFW event-processing error.
-    [[nodiscard]] static auto waitForInput() -> Result<void>;
+    /// @brief Waits for events and returns when one arrives.
+    /// @return Success or a GLFW event-processing error; may block indefinitely.
+    [[nodiscard]] auto waitForEvents() const -> Result<void>;
 
-    /// @brief Runs a rendering loop until the window receives a close request.
-    /// The first callback and the first callback after suspension receive zero delta time.
-    /// @param callback Updates application state using FrameInfo and returns the frame result or an error.
-    /// @return Success on close, or the first window/callback error.
+    /// @brief Runs an event loop until the window closes, the callback stops, or an error occurs.
+    /// The first callback and the first callback after waiting receive zero delta time. Panda does not begin a frame.
+    /// @param callback Updates application state and returns Continue, WaitForEvents, Stop, or an error.
+    /// @return Success on close or Stop, or the first window/callback error.
     [[nodiscard]] auto runLoop(const FrameCallback& callback) const -> Result<void>;
 
 private:

@@ -77,6 +77,7 @@ private:
         core::vulkan::presentation::OffscreenRenderBackend& rendering;
         core::vulkan::resources::MemoryPool& pool;
         core::vulkan::upload::UploadManager& uploads;
+        bool& frameActive;
         detail::PerformanceManagerImpl* performance;
         std::uint32_t maxLights;
     };
@@ -95,6 +96,7 @@ private:
     core::vulkan::presentation::OffscreenRenderBackend& _rendering;
     core::vulkan::resources::MemoryPool& _pool;
     core::vulkan::upload::UploadManager& _uploads;
+    bool& _frameActive;
     detail::PerformanceManagerImpl* _performance;
     std::uint32_t _maxLights;
 };

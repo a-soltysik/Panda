@@ -39,6 +39,7 @@ OffscreenRenderer::OffscreenRenderer(Dependencies dependencies) noexcept
     : _rendering {dependencies.rendering},
       _pool {dependencies.pool},
       _uploads {dependencies.uploads},
+      _frameActive {dependencies.frameActive},
       _performance {dependencies.performance},
       _maxLights {dependencies.maxLights}
 {
@@ -51,22 +52,28 @@ auto OffscreenRenderer::getSupportedSampleCounts() const -> Result<std::vector<S
 
 auto OffscreenRenderer::beginFrame(const OffscreenTarget& target) const -> Result<RenderFrame>
 {
+    if (_frameActive)
+    {
+        return std::unexpected {makeError(ErrorCode::ResourcesInUse, "Engine already has an open RenderFrame")};
+    }
     const auto& targetResource = detail::OffscreenTargetResource::getResource(target);
     if (!targetResource || !targetResource->belongsTo(_pool))
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Offscreen target does not belong to this Engine")};
     }
+    _frameActive = true;
     auto* const context = getImGuiContext();
     if (context != nullptr)
     {
         const auto extent = target.getExtent();
         if (const auto begun = _rendering.beginImGuiFrame(vk::Extent2D {.width = extent.x, .height = extent.y}); !begun)
         {
+            _frameActive = false;
             return std::unexpected {begun.error()};
         }
     }
-    return RenderFrame {this, target, context, context != nullptr};
+    return RenderFrame {this, target, _frameActive, context};
 }
 
 auto OffscreenRenderer::getImGuiContext() const noexcept -> ImGuiContext*

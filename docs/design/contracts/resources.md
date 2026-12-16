@@ -214,17 +214,23 @@ defines the public sample shape and initial measurement boundary.
 
 An explicit `OffscreenTarget` is retained by the execution slot until the render
 completes. `OffscreenRenderer::beginFrame(target)` creates a `RenderFrame`; its
-`render(view)` returns `FrameResult::Status::Rendered` without presentation.
-`readPixels()` accepts only a completion point covering that
-target's latest render, submits an image-to-buffer copy and waits for the copy before
-returning host pixels. `WindowRenderer::renderWithCapture()` renders the scene once
-into HDR, then writes format-correct SDR results to the target and acquired
-swapchain image before presentation.
+`render(view)` returns a `FrameResult` with a `FrameSubmission` and
+`PresentationStatus::NotApplicable`. A `FrameSubmission` identifies accepted GPU
+work and its effective rendering settings. `readPixels()` accepts only a completion
+point covering that target's latest render, submits an image-to-buffer copy and
+waits for the copy before returning host pixels.
+
+`WindowRenderer::beginFrame(captureTarget)` uses the same frame scope to render
+once to the window and capture target. When ImGui is enabled, the captured image
+contains the tone-mapped scene before UI composition; the window still presents
+the UI overlay. One Engine allows one open frame scope across both renderers.
+Beginning another returns `ResourcesInUse`. Rendering or discarding the scope
+releases that reservation. Destroying Engine with an open scope is fatal.
 
 When `EngineOptions::enableImGui` is selected, either renderer's `beginFrame()` also
 starts the Engine-owned ImGui frame. `RenderFrame::render(view)` finalizes its draw
 data before scene submission. Destroying the frame without rendering discards the
-pending UI frame and draw data.
+pending UI frame and draw data without acquiring a swapchain image.
 
 For a normal frame: reclaim completed work, wait/poll the selected slot, acquire an
 image, prepare and submit rendering, then present. Do not submit frame work after an

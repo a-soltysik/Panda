@@ -57,14 +57,28 @@ pass a target to `OffscreenRenderer::beginFrame()` and render its view through t
 returned `RenderFrame`; they may read the latest completed output as tightly packed,
 top-to-bottom RGBA bytes. RGB is sRGB encoded and alpha is linear UNORM. `OffscreenTargetDesc::extent` and
 `ImageReadback::extent` are `glm::uvec2` pixel values with x as width and y as
-height. `WindowRenderer::renderWithCapture()` renders the HDR scene once, then
-records format-correct SDR output to both the target and swapchain image before
-presenting.
+height. A window frame may pass the same-Engine target to
+`WindowRenderer::beginFrame(captureTarget)`. Panda renders the HDR scene once,
+then writes format-correct SDR output to both the target and swapchain image.
+When ImGui is enabled, the capture excludes the UI overlay while the window
+presents it.
 
-Window and offscreen rendering share `RenderFrame::render(view)`. `beginFrame()`
-starts the optional Engine-owned ImGui frame, and `render(view)` finalizes its draw
-data before submitting the scene. The application draws and applies UI edits between
-those calls; an unfinished frame discards its pending UI data when destroyed.
+Window and offscreen rendering share `RenderFrame::render(view)`. Each Engine has
+one frame reservation shared by its window and offscreen renderers, including
+when ImGui is disabled. A second open scope returns `ResourcesInUse`; render or
+scope destruction releases the reservation. Destroying Engine with an open
+scope is fatal. `beginFrame()` starts the optional Engine-owned ImGui frame.
+The application draws and applies UI edits between `beginFrame()` and
+`render(view)`; an unfinished frame discards its pending UI data without
+acquiring a swapchain image.
+
+`FrameResult` contains an optional `FrameSubmission` and a
+`Result<PresentationStatus>`. Offscreen rendering reports
+`PresentationStatus::NotApplicable`. Window statuses distinguish accepted
+presentation, skipped acquisition, suspension and pending recreation. If
+presentation fails after GPU submission, the outer render result succeeds and
+carries the submission token with the presentation error; errors before
+submission remain outer errors.
 
 ## Built-in materials
 
@@ -214,7 +228,7 @@ below.
   Choose the highest supported count at or below the request from 1x, 2x and 4x, using
   the actual color/depth formats and attachment usages. The window and offscreen renderers
   each expose a support query. The offscreen query also applies to capture frames.
-  `FrameResult::effectiveSampleCount` reports the submitted count. Clear-only frames use 1x.
+  `FrameSubmission::effectiveSampleCount` reports the submitted count. Clear-only frames use 1x.
 - Generate/use mip chains where appropriate and support nearest, bilinear,
   trilinear, and anisotropic 2x/4x/8x/16x Engine-wide filtering presets.
 - Request 8x anisotropy by default and cap it at the device limit. Unsupported
