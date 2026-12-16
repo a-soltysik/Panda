@@ -10,6 +10,7 @@
 #include <glm/trigonometric.hpp>
 #include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
+#include <panda/compute/ComputeBatch.hpp>
 #include <panda/compute/ComputeManager.hpp>
 #include <panda/compute/ComputeProgram.hpp>
 #include <panda/compute/ComputeResources.hpp>
@@ -94,44 +95,66 @@ void uploadInitialColor(const panda::Engine& engine, const panda::Buffer& buffer
     std::ignore = panda::expect(upload.submit(), "Submit initial upload");
 }
 
-void verifyMissingWorkAndPushConstants(const panda::Engine& engine,
-                                       const panda::ComputeProgram& program,
-                                       const panda::ComputeResources& resources)
+void expectNoDispatchRejected(panda::ComputeBatch& batch)
 {
-    const auto noDispatch = engine.getComputeManager().submitWork(program, resources, [](auto&) {
-        return panda::Result<void> {};
-    });
+    const auto noDispatch = batch.submit();
     ASSERT_FALSE(noDispatch);
     EXPECT_EQ(noDispatch.error().code, panda::ErrorCode::InvalidArgument);
+}
 
-    const auto missingPushConstants = engine.getComputeManager().submitWork(program, resources, [](auto& encoder) {
-        return encoder.dispatch(1, 1, 1);
-    });
+void expectMissingPushConstantsRejected(panda::ComputeBatch& batch)
+{
+    const auto missingPushConstants = batch.dispatch(1, 1, 1);
     ASSERT_FALSE(missingPushConstants);
     EXPECT_EQ(missingPushConstants.error().code, panda::ErrorCode::InvalidArgument);
 }
 
-void verifyInvalidDispatchAndBinding(const panda::Engine& engine,
-                                     const panda::ComputeProgram& program,
-                                     const panda::Buffer& buffer)
+void setPushConstantsAndSubmit(panda::ComputeBatch& batch, const glm::vec4& color)
+{
+    ASSERT_TRUE(batch.setPushConstants(std::as_bytes(std::span {&color, std::size_t {1}})));
+    ASSERT_TRUE(batch.dispatch(1, 1, 1));
+    ASSERT_TRUE(batch.submit());
+}
+
+void verifyMissingWorkAndPushConstants(const panda::Engine& engine,
+                                       const panda::ComputeProgram& program,
+                                       const panda::ComputeResources& resources)
+{
+    auto batch = engine.getComputeManager().createBatch(program, resources);
+    ASSERT_TRUE(batch) << batch.error().message;
+    expectNoDispatchRejected(*batch);
+    expectMissingPushConstantsRejected(*batch);
+    const auto initialColor = glm::vec4 {0.9F, 0.05F, 0.05F, 1.0F};
+    setPushConstantsAndSubmit(*batch, initialColor);
+}
+
+void expectInvalidDispatchRejected(panda::ComputeBatch& batch)
+{
+    const auto invalidDispatch = batch.dispatch(0, 1, 1);
+    ASSERT_FALSE(invalidDispatch);
+    EXPECT_EQ(invalidDispatch.error().code, panda::ErrorCode::InvalidArgument);
+}
+
+void verifyInvalidDispatch(const panda::Engine& engine,
+                           const panda::ComputeProgram& program,
+                           const panda::Buffer& buffer)
 {
     const auto resources = createComputeResources(buffer, "computeResult", buffer.getSize());
     const auto writeColor = glm::vec4 {0.1F, 0.8F, 0.2F, 1.0F};
-    const auto invalidDispatch = engine.getComputeManager().submitWork(program, resources, [writeColor](auto& encoder) {
-        const auto constants = std::as_bytes(std::span {&writeColor, std::size_t {1}});
-        if (const auto pushed = encoder.setPushConstants(constants); !pushed)
-        {
-            return pushed;
-        }
-        return encoder.dispatch(0, 1, 1);
-    });
-    ASSERT_FALSE(invalidDispatch);
-    EXPECT_EQ(invalidDispatch.error().code, panda::ErrorCode::InvalidArgument);
+    auto batch = engine.getComputeManager().createBatch(program, resources);
+    ASSERT_TRUE(batch) << batch.error().message;
+    ASSERT_TRUE(batch->setPushConstants(std::as_bytes(std::span {&writeColor, std::size_t {1}})));
+    expectInvalidDispatchRejected(*batch);
+    ASSERT_TRUE(batch->dispatch(1, 1, 1));
+    ASSERT_TRUE(batch->submit());
+}
 
+void verifyInvalidBindingName(const panda::Engine& engine,
+                              const panda::ComputeProgram& program,
+                              const panda::Buffer& buffer)
+{
     const auto wrongName = createComputeResources(buffer, "wrongName", buffer.getSize());
-    const auto missingBinding = engine.getComputeManager().submitWork(program, wrongName, [](auto& encoder) {
-        return encoder.dispatch(1, 1, 1);
-    });
+    const auto missingBinding = engine.getComputeManager().createBatch(program, wrongName);
     ASSERT_FALSE(missingBinding);
     EXPECT_EQ(missingBinding.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -141,9 +164,7 @@ void verifyRejectedResource(const panda::Engine& engine,
                             const panda::ComputeResources& resources,
                             std::string_view errorMessage)
 {
-    const auto rejected = engine.getComputeManager().submitWork(program, resources, [](auto&) {
-        return panda::Result<void> {};
-    });
+    const auto rejected = engine.getComputeManager().createBatch(program, resources);
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, panda::ErrorCode::InvalidArgument);
     EXPECT_EQ(rejected.error().message, errorMessage);
@@ -188,7 +209,8 @@ void verifyRejectedBatches(const panda::Engine& engine,
 {
     const auto resources = createComputeResources(buffer, "computeResult", buffer.getSize());
     verifyMissingWorkAndPushConstants(engine, program, resources);
-    verifyInvalidDispatchAndBinding(engine, program, buffer);
+    verifyInvalidDispatch(engine, program, buffer);
+    verifyInvalidBindingName(engine, program, buffer);
 }
 
 auto submitComputeWrite(const panda::Engine& engine, const panda::Buffer& buffer) -> panda::CompletionPoint
@@ -196,18 +218,11 @@ auto submitComputeWrite(const panda::Engine& engine, const panda::Buffer& buffer
     const auto program = createComputeProgram(engine);
     const auto resources = createComputeResources(buffer, "computeResult", buffer.getSize());
     const auto outputColor = glm::vec4 {0.0F, 1.0F, 0.0F, 1.0F};
-    return panda::expect(engine.getComputeManager().submitWork(
-                             program,
-                             resources,
-                             [outputColor](auto& encoder) {
-                                 const auto constants = std::as_bytes(std::span {&outputColor, std::size_t {1}});
-                                 if (const auto pushed = encoder.setPushConstants(constants); !pushed)
-                                 {
-                                     return pushed;
-                                 }
-                                 return encoder.dispatch(1, 1, 1);
-                             }),
-                         "Submit compute write");
+    auto batch = panda::expect(engine.getComputeManager().createBatch(program, resources), "Create compute batch");
+    panda::expect(batch.setPushConstants(std::as_bytes(std::span {&outputColor, std::size_t {1}})),
+                  "Set compute push constants");
+    panda::expect(batch.dispatch(1, 1, 1), "Record compute dispatch");
+    return panda::expect(batch.submit(), "Submit compute write");
 }
 
 auto submitAndReleaseComputeOwners(const panda::Engine& engine) -> panda::CompletionPoint
@@ -241,8 +256,14 @@ auto readbackCenter(const panda::Engine& engine, const panda::RenderView& view) 
         return scope.render(view);
     }),
                                      "Render compute output");
-    const auto image = panda::expect(engine.getOffscreenRenderer().readPixels(target, frame.submission->completion),
-                                     "Read compute output");
+    auto request = panda::expect(engine.getOffscreenRenderer().beginReadback(target, frame.submission->completion),
+                                 "Begin compute readback");
+    const auto waited = panda::expect(
+        engine.getSubmissionManager().waitCompletion(request.getCompletionPoint(), std::chrono::seconds {10}),
+        "Wait for compute readback");
+    panda::expect(waited == panda::WaitStatus::Completed, "Compute readback did not complete");
+    auto maybeImage = panda::expect(request.tryRead(), "Read compute output");
+    const auto& image = panda::expect(maybeImage, "Compute output is not ready");
     const auto offset = ((static_cast<std::size_t>(12) * image.extent.x) + 12U) * 4U;
     auto pixel = std::array<std::uint8_t, 4> {};
     std::ranges::copy(std::span {image.rgba}.subspan(offset, pixel.size()), pixel.begin());
@@ -280,7 +301,7 @@ TEST(ComputeRenderingSystem, MakesStorageWritesVisibleToCameraShadersAndCpuReadb
     verifyComputeRendering(*engine);
 
     const auto releasedOwners = submitAndReleaseComputeOwners(*engine);
-    const auto wait = engine->getSubmissionManager().wait(releasedOwners, std::chrono::seconds {5});
+    const auto wait = engine->getSubmissionManager().waitCompletion(releasedOwners, std::chrono::seconds {5});
     ASSERT_TRUE(wait) << wait.error().message;
     EXPECT_EQ(*wait, panda::WaitStatus::Completed);
 

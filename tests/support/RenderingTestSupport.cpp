@@ -17,6 +17,7 @@
 #include <panda/geometry/Geometry.hpp>
 #include <panda/geometry/VertexLayout.hpp>
 #include <panda/rendering/Camera.hpp>
+#include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/resources/OffscreenTarget.hpp>
@@ -35,12 +36,43 @@ namespace panda::test::rendering
 void verifyCompletion(const panda::Engine& context, panda::CompletionPoint point)
 {
     EXPECT_TRUE(point.isValid());
-    const auto completed = context.getSubmissionManager().wait(point, std::chrono::seconds {10});
+    const auto completed = context.getSubmissionManager().waitCompletion(point, std::chrono::seconds {10});
     ASSERT_TRUE(completed);
     EXPECT_EQ(*completed, panda::WaitStatus::Completed);
-    const auto polled = context.getSubmissionManager().poll(point);
+    const auto polled = context.getSubmissionManager().pollCompletion(point);
     ASSERT_TRUE(polled);
     EXPECT_TRUE(*polled);
+}
+
+auto readRenderedImage(const panda::SubmissionManager& submissions,
+                       const panda::OffscreenRenderer& renderer,
+                       const panda::OffscreenTarget& target,
+                       panda::CompletionPoint completion) -> panda::Result<panda::ImageReadback>
+{
+    auto request = renderer.beginReadback(target, completion);
+    if (!request)
+    {
+        return std::unexpected {request.error()};
+    }
+    const auto waited = submissions.waitCompletion(request->getCompletionPoint(), std::chrono::seconds {10});
+    if (!waited)
+    {
+        return std::unexpected {waited.error()};
+    }
+    if (*waited == panda::WaitStatus::Timeout)
+    {
+        return std::unexpected {panda::makeError(panda::ErrorCode::Timeout, "Test image readback timed out")};
+    }
+    auto image = request->tryRead();
+    if (!image)
+    {
+        return std::unexpected {image.error()};
+    }
+    if (!*image)
+    {
+        return std::unexpected {panda::makeError(panda::ErrorCode::Timeout, "Test image readback is not ready")};
+    }
+    return std::move(**image);
 }
 
 auto createTestTarget(const panda::Engine& context) -> panda::Result<panda::OffscreenTarget>
@@ -244,7 +276,7 @@ auto finishSceneMeshUpload(const panda::Engine& context, panda::UploadBatch& bat
     {
         return std::unexpected {completion.error()};
     }
-    const auto waited = context.getSubmissionManager().wait(*completion, std::chrono::seconds {10});
+    const auto waited = context.getSubmissionManager().waitCompletion(*completion, std::chrono::seconds {10});
     if (!waited)
     {
         return std::unexpected {waited.error()};

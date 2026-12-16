@@ -2,21 +2,23 @@
 #include "vulkan/VulkanHpp.hpp" // IWYU pragma: keep
 // clang-format on
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
-#include <exception>
 #include <expected>
 #include <list>
 #include <memory>
 #include <panda/base/Error.hpp>
-#include <panda/compute/ComputeEncoder.hpp>
+#include <panda/compute/ComputeBatch.hpp>
 #include <panda/compute/ComputeManager.hpp>
 #include <panda/compute/ComputeProgram.hpp>
 #include <panda/compute/ComputeResources.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/submission/CompletionPoint.hpp>
-#include <string>
 #include <utility>
+#include <vector>
 
+#include "ComputeBatchImpl.hpp"
 #include "vulkan/SubmissionQueue.hpp"
 #include "vulkan/compute/ComputeCommand.hpp"
 #include "vulkan/compute/ComputeManagerCreateInfo.hpp"
@@ -25,40 +27,6 @@
 
 namespace panda
 {
-namespace
-{
-auto recordComputeWork(const ComputeWorkCallback& work, ComputeEncoder& encoder) -> Result<void>
-{
-    try
-    {
-        return work(encoder);
-    }
-    catch (const std::exception& exception)
-    {
-        return std::unexpected {
-            makeError(ErrorCode::BackendFailure, std::string {"Compute callback threw: "} + exception.what())};
-    }
-    catch (...)
-    {
-        return std::unexpected {makeError(ErrorCode::BackendFailure, "Compute callback threw an unknown exception")};
-    }
-}
-
-auto recordComputeCommands(const ComputeWorkCallback& work, ComputeEncoder& encoder, detail::ComputeCommand& command)
-    -> Result<void>
-{
-    if (const auto recorded = recordComputeWork(work, encoder); !recorded)
-    {
-        return recorded;
-    }
-    if (command.getDispatchCount() == 0)
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Compute callback recorded no dispatches")};
-    }
-    return command.end();
-}
-}
-
 class ComputeManager::Impl final
 {
 public:
@@ -68,13 +36,21 @@ public:
     Impl(Impl&&) = delete;
     auto operator=(Impl&&) -> Impl& = delete;
     ~Impl();
+
+private:
+    friend class ComputeManager;
+
     [[nodiscard]] auto prepare(std::shared_ptr<const detail::ComputeProgramState> program,
-                               const ComputeResources& resources) -> Result<std::unique_ptr<detail::ComputeCommand>>;
+                               const ComputeResources& resources,
+                               std::vector<std::shared_ptr<detail::BufferResource>> buffers)
+        -> Result<std::unique_ptr<detail::ComputeCommand>>;
     [[nodiscard]] auto commit(std::unique_ptr<detail::ComputeCommand> command) -> Result<CompletionPoint>;
     void collectCompleted() noexcept;
     [[nodiscard]] auto drain(std::uint64_t timeoutNanoseconds) -> Result<void>;
+    [[nodiscard]] auto hasActiveBatches() const noexcept -> bool;
+    void retainBatch() noexcept;
+    void releaseBatch();
 
-private:
     struct PendingCompute
     {
         std::uint64_t completion {};
@@ -89,6 +65,7 @@ private:
     core::vulkan::upload::UploadManager& _uploads;
     std::uint32_t _queueFamily;
     std::list<PendingCompute> _pending;
+    std::size_t _activeBatches {0};
 };
 
 ComputeManager::Impl::Impl(core::vulkan::compute::ComputeManagerCreateInfo createInfo)
@@ -102,11 +79,14 @@ ComputeManager::Impl::Impl(core::vulkan::compute::ComputeManagerCreateInfo creat
 
 ComputeManager::Impl::~Impl()
 {
+    expect(_activeBatches == 0, "Compute manager destroyed with live batches");
     expect(_pending.empty(), "Compute manager destroyed with pending GPU work");
 }
 
 auto ComputeManager::Impl::prepare(std::shared_ptr<const detail::ComputeProgramState> program,
-                                   const ComputeResources& resources) -> Result<std::unique_ptr<detail::ComputeCommand>>
+                                   const ComputeResources& resources,
+                                   std::vector<std::shared_ptr<detail::BufferResource>> buffers)
+    -> Result<std::unique_ptr<detail::ComputeCommand>>
 {
     if (const auto uploads = _uploads.collect(); !uploads)
     {
@@ -121,10 +101,10 @@ auto ComputeManager::Impl::prepare(std::shared_ptr<const detail::ComputeProgramS
         return std::unexpected {ready.error()};
     }
     return detail::ComputeCommand::create(detail::ComputeCommand::CreateInfo {.device = _device,
-                                                                              .pool = _pool,
                                                                               .queueFamily = _queueFamily,
                                                                               .program = std::move(program),
-                                                                              .resources = resources});
+                                                                              .resources = resources,
+                                                                              .buffers = std::move(buffers)});
 }
 
 auto ComputeManager::Impl::commit(std::unique_ptr<detail::ComputeCommand> command) -> Result<CompletionPoint>
@@ -175,6 +155,22 @@ auto ComputeManager::Impl::drain(std::uint64_t timeoutNanoseconds) -> Result<voi
     });
 }
 
+auto ComputeManager::Impl::hasActiveBatches() const noexcept -> bool
+{
+    return _activeBatches != 0;
+}
+
+void ComputeManager::Impl::retainBatch() noexcept
+{
+    ++_activeBatches;
+}
+
+void ComputeManager::Impl::releaseBatch()
+{
+    expect(_activeBatches != 0, "Compute batch ownership was lost");
+    --_activeBatches;
+}
+
 ComputeManager::ComputeManager(core::vulkan::compute::ComputeManagerCreateInfo createInfo)
     : _implementation {std::make_unique<Impl>(createInfo)}
 {
@@ -182,24 +178,45 @@ ComputeManager::ComputeManager(core::vulkan::compute::ComputeManagerCreateInfo c
 
 ComputeManager::~ComputeManager() = default;
 
-auto ComputeManager::submitWork(const ComputeProgram& program,
-                                const ComputeResources& resources,
-                                const ComputeWorkCallback& work) const -> Result<CompletionPoint>
+auto ComputeManager::createBatch(const ComputeProgram& program, const ComputeResources& resources) const
+    -> Result<ComputeBatch>
 {
-    if (!program.isValid() || !work)
+    if (!program.isValid())
     {
-        return std::unexpected {
-            makeError(ErrorCode::InvalidArgument, "Compute submission needs a program and callback")};
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Compute batch needs a valid program")};
     }
-    auto command = _implementation->prepare(program.snapshot(), resources);
+    auto snapshot = program.snapshot();
+    const auto& limits = _implementation->_pool.getPhysicalDevice().getProperties().limits;
+    const auto maximumGroupCounts = std::array {limits.maxComputeWorkGroupCount[0],
+                                                limits.maxComputeWorkGroupCount[1],
+                                                limits.maxComputeWorkGroupCount[2]};
+    auto batch = std::make_unique<detail::ComputeBatchImpl>(*this, std::move(snapshot), resources, maximumGroupCounts);
+    if (const auto validated = batch->validateResources(_implementation->_device, _implementation->_pool); !validated)
+    {
+        return std::unexpected {validated.error()};
+    }
+    return ComputeBatch {std::move(batch)};
+}
+
+auto ComputeManager::submitBatch(const detail::ComputeBatchImpl& batch) const -> Result<CompletionPoint>
+{
+    auto buffers = batch.validateResources(_implementation->_device, _implementation->_pool);
+    if (!buffers)
+    {
+        return std::unexpected {buffers.error()};
+    }
+    auto command = _implementation->prepare(batch._program, batch._resources, std::move(*buffers));
     if (!command)
     {
         return std::unexpected {command.error()};
     }
-    auto encoder = ComputeEncoder {**command};
-    if (const auto recorded = recordComputeCommands(work, encoder, **command); !recorded)
+    if (const auto recorded = batch.recordNativeCommands(**command); !recorded)
     {
         return std::unexpected {recorded.error()};
+    }
+    if (const auto ended = (*command)->end(); !ended)
+    {
+        return std::unexpected {ended.error()};
     }
     return _implementation->commit(std::move(*command));
 }
@@ -212,6 +229,21 @@ void ComputeManager::collectCompleted() noexcept
 auto ComputeManager::drain(std::uint64_t timeoutNanoseconds) -> Result<void>
 {
     return _implementation->drain(timeoutNanoseconds);
+}
+
+void ComputeManager::retainBatch() const noexcept
+{
+    _implementation->retainBatch();
+}
+
+void ComputeManager::releaseBatch() const noexcept
+{
+    _implementation->releaseBatch();
+}
+
+auto ComputeManager::hasActiveBatches() const noexcept -> bool
+{
+    return _implementation->hasActiveBatches();
 }
 
 }

@@ -66,13 +66,6 @@ auto shaderCode(std::string_view key, panda::ShaderStage stage) -> panda::Shader
     return {.words = resource.words, .stage = stage, .label = resource.key};
 }
 
-auto invalidMemoryIntent() -> panda::BufferMemory
-{
-    // Deliberate invalid input to verify validation before native creation.
-    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
-    return static_cast<panda::BufferMemory>(255);
-}
-
 auto extension(std::string_view name) -> VkExtensionProperties
 {
     auto value = VkExtensionProperties {};
@@ -866,18 +859,6 @@ protected:
             });
     }
 
-    void expectHostMapping(VkDeviceMemory memory)
-    {
-        EXPECT_CALL(vulkan, vkMapMemory(device, memory, 0, std::uint64_t {8} * 1024 * 1024, 0, NotNull()))
-            .WillOnce([this](VkDevice, VkDeviceMemory, VkDeviceSize, VkDeviceSize, VkMemoryMapFlags, void** output) {
-                *output = hostStorage.data();
-                return success;
-            });
-        const auto unmapped =
-            testing::Expectation {EXPECT_CALL(vulkan, vkUnmapMemory(device, memory)).After(bufferCleanup)};
-        memoryCleanup += EXPECT_CALL(vulkan, vkFreeMemory(device, memory, nullptr)).After(unmapped);
-    }
-
     panda::test::ScopedMock<panda::test::VulkanMock> vulkan;
     panda::test::ScopedMock<panda::test::SwapchainGenerationMock> generations;
     testing::StrictMock<panda::test::WindowSurfaceMock> window;
@@ -889,7 +870,6 @@ protected:
     testing::ExpectationSet bufferCleanup;
     testing::ExpectationSet imageCleanup;
     testing::ExpectationSet memoryCleanup;
-    std::array<std::byte, 128> hostStorage {};
     testing::Sequence bufferCreationOrder;
     testing::Sequence bindingOrder;
     testing::Sequence allocationOrder;
@@ -964,8 +944,7 @@ TEST_F(ContextResourcesIntegration, EmptyBufferAndInvalidDescriptionsNeverCreate
     for (const auto description : std::array {
              panda::BufferDesc {},
              panda::BufferDesc {.size = 1, .usage = {}},
-             panda::BufferDesc {.usage = ::panda::BufferUsage::Storage},
-             panda::BufferDesc {.size = 1, .usage = ::panda::BufferUsage::Storage, .memory = invalidMemoryIntent()}
+             panda::BufferDesc {.usage = ::panda::BufferUsage::Storage}
     })
     {
         const auto buffer = context->getResourceManager().createBuffer(description);
@@ -1625,32 +1604,6 @@ TEST_F(ContextResourcesIntegration, CopyAndMoveAssignmentReleaseOnlyTheReplacedO
     EXPECT_EQ(assigned.getSize(), 65);
 }
 
-TEST_F(ContextResourcesIntegration, HostMemoryIntentsSelectCoherenceForUploadsAndCachingForReadback)
-{
-    expectHeadless();
-    auto* const upload = fakeHandle<VkBuffer>(40);
-    auto* const readback = fakeHandle<VkBuffer>(41);
-    auto* const uploadMemory = fakeHandle<VkDeviceMemory>(50);
-    auto* const readbackMemory = fakeHandle<VkDeviceMemory>(51);
-    expectBuffer(upload);
-    expectBuffer(readback);
-    expectBufferAllocation(uploadMemory, 1);
-    expectBufferAllocation(readbackMemory, 2);
-    expectHostMapping(uploadMemory);
-    expectHostMapping(readbackMemory);
-    expectBinding(upload, uploadMemory);
-    expectBinding(readback, readbackMemory);
-    expectParentsDestroyed(true, false);
-    const auto context = panda::Engine::create();
-    ASSERT_TRUE(context);
-    const auto first = context->getResourceManager().createBuffer(
-        {.size = 65, .usage = ::panda::BufferUsage::Storage, .memory = panda::BufferMemory::Upload});
-    const auto second = context->getResourceManager().createBuffer(
-        {.size = 65, .usage = ::panda::BufferUsage::Storage, .memory = panda::BufferMemory::Readback});
-    ASSERT_TRUE(first);
-    ASSERT_TRUE(second);
-}
-
 using ContextResourcesIntegrationDeathTest = ContextResourcesIntegration;
 
 TEST_F(ContextResourcesIntegrationDeathTest, EngineRejectsDestructionBeforeTheLastResourceOwner)
@@ -1789,10 +1742,10 @@ TEST_F(ContextResourcesIntegration, MovedToEngineRejectsEmptyCompletionOperation
     ASSERT_TRUE(context);
     auto moved = std::move(*context);
     const auto empty = panda::CompletionPoint {};
-    const auto noWork = moved.getSubmissionManager().poll(empty);
+    const auto noWork = moved.getSubmissionManager().pollCompletion(empty);
     ASSERT_FALSE(noWork);
     EXPECT_EQ(noWork.error().code, panda::ErrorCode::InvalidArgument);
-    EXPECT_FALSE(moved.getSubmissionManager().wait(empty, std::chrono::nanoseconds {0}));
+    EXPECT_FALSE(moved.getSubmissionManager().waitCompletion(empty, std::chrono::nanoseconds {0}));
 }
 
 TEST_F(ContextResourcesIntegrationDeathTest, MovedFromEngineRejectsResourceAndSubmissionManagerGetters)
@@ -1815,13 +1768,13 @@ TEST_F(ContextResourcesIntegration, SuspendedEngineRejectsEmptyPointsAndNegative
     const auto context = panda::Engine::createWithSurface(window);
     ASSERT_TRUE(context);
     const auto empty = panda::CompletionPoint {};
-    const auto polled = context->getSubmissionManager().poll(empty);
+    const auto polled = context->getSubmissionManager().pollCompletion(empty);
     ASSERT_FALSE(polled);
     EXPECT_EQ(polled.error().code, panda::ErrorCode::InvalidArgument);
-    const auto waited = context->getSubmissionManager().wait(empty, std::chrono::nanoseconds {0});
+    const auto waited = context->getSubmissionManager().waitCompletion(empty, std::chrono::nanoseconds {0});
     ASSERT_FALSE(waited);
     EXPECT_EQ(waited.error().code, panda::ErrorCode::InvalidArgument);
-    const auto negative = context->getSubmissionManager().wait(empty, std::chrono::nanoseconds {-1});
+    const auto negative = context->getSubmissionManager().waitCompletion(empty, std::chrono::nanoseconds {-1});
     ASSERT_FALSE(negative);
     EXPECT_EQ(negative.error().code, panda::ErrorCode::InvalidArgument);
 }

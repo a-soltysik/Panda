@@ -43,18 +43,11 @@ void VulkanBackend::update(float deltaSeconds)
         return;
     }
     constexpr auto workgroupCount = (particleCount + particleWorkgroupSize - 1U) / particleWorkgroupSize;
-    const auto completion = panda::expect(
-        _manager.submitWork(_program,
-                            _resources,
-                            [deltaSeconds, workgroupCount](auto& encoder) {
-                                const auto constants = std::as_bytes(std::span {&deltaSeconds, std::size_t {1}});
-                                if (const auto pushed = encoder.setPushConstants(constants); !pushed)
-                                {
-                                    return pushed;
-                                }
-                                return encoder.dispatch(workgroupCount, 1, 1);
-                            }),
-        "Submit Vulkan compute update");
+    auto batch = panda::expect(_manager.createBatch(_program, _resources), "Create Vulkan compute batch");
+    const auto constants = std::as_bytes(std::span {&deltaSeconds, std::size_t {1}});
+    panda::expect(batch.setPushConstants(constants), "Set Vulkan compute push constants");
+    panda::expect(batch.dispatch(workgroupCount, 1, 1), "Record Vulkan compute dispatch");
+    const auto completion = panda::expect(batch.submit(), "Submit Vulkan compute update");
     std::ignore = completion;
 }
 

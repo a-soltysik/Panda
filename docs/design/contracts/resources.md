@@ -176,6 +176,10 @@ Failure releases unpublished temporary state. Replacement is
 transactional: prepare the replacement before publication, and keep the previous
 state when preparation fails.
 
+Public `BufferDesc` selects size and usage; every public `Buffer` uses device-local
+memory and exposes no mapping or direct CPU readback. Upload staging and readback
+buffers use private backend memory policies.
+
 An unsubmitted `UploadBatch` owns its staged writes and destination handles. Each
 write snapshots caller data before returning; a failed write leaves earlier batch
 writes unchanged. A mesh payload is queued as one logical write, so failure queues
@@ -216,9 +220,16 @@ An explicit `OffscreenTarget` is retained by the execution slot until the render
 completes. `OffscreenRenderer::beginFrame(target)` creates a `RenderFrame`; its
 `render(view)` returns a `FrameResult` with a `FrameSubmission` and
 `PresentationStatus::NotApplicable`. A `FrameSubmission` identifies accepted GPU
-work and its effective rendering settings. `readPixels()` accepts only a completion
-point covering that target's latest render, submits an image-to-buffer copy and
-waits for the copy before returning host pixels.
+work and its effective rendering settings. `beginReadback(target, completion)`
+accepts only a point covering that target's latest render and asynchronously submits
+an image-to-buffer copy. It returns a move-only `ReadbackRequest` with the copy's
+completion point. Observe the point through `SubmissionManager::pollCompletion()`
+or `waitCompletion()`; `tryRead()` returns pixels when ready or an empty optional
+while the copy is pending. Destroying an unread request does not wait: Engine
+retains the copy resources until completion. Each Engine allows one active or
+unfinished readback at a time; another request returns `ResourcesInUse` until the
+active request is received or an abandoned copy completes. Engine must outlive the
+request, and destruction with a live request is fatal.
 
 `WindowRenderer::beginFrame(captureTarget)` uses the same frame scope to render
 once to the window and capture target. When ImGui is enabled, the captured image

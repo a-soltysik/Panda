@@ -227,7 +227,7 @@ void configureLights(panda::RenderView& view, const Options& options)
 auto waitForUploadCompletion(const panda::Engine& context, const panda::CompletionPoint& completion)
     -> std::expected<void, Failure>
 {
-    const auto waited = context.getSubmissionManager().wait(completion, std::chrono::seconds {30});
+    const auto waited = context.getSubmissionManager().waitCompletion(completion, std::chrono::seconds {30});
     if (!waited)
     {
         return std::unexpected {failFromPanda(waited.error())};
@@ -525,7 +525,7 @@ auto VulkanSmokeRunBackend::processInput() -> std::expected<void, Failure>
 
 auto VulkanSmokeRunBackend::waitForLastFrame(std::chrono::nanoseconds timeout) -> std::expected<void, Failure>
 {
-    const auto waited = checkedEngine().getSubmissionManager().wait(_lastCompletion, timeout);
+    const auto waited = checkedEngine().getSubmissionManager().waitCompletion(_lastCompletion, timeout);
     if (!waited)
     {
         return std::unexpected {failFromPanda(waited.error())};

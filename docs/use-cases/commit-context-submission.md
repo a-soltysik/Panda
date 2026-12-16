@@ -56,7 +56,7 @@ future accepted submission can use it. Callers must not publish or wait on an
 uncommitted value.
 
 **Completion is separate.** A committed value means the queue accepted work. Use
-`SubmissionManager::poll()` or `SubmissionManager::wait()` to observe completion. WindowPresentation also
+`SubmissionManager::pollCompletion()` or `SubmissionManager::waitCompletion()` to observe completion. WindowPresentation also
 uses a per-image present fence because the queue timeline alone does not retire
 presentation-engine references.
 

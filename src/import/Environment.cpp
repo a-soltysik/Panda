@@ -108,7 +108,7 @@ auto waitForEnvironmentUpload(const SubmissionManager& submissions, UploadBatch&
     {
         return std::unexpected {std::move(completion.error())};
     }
-    auto status = submissions.wait(*completion, environmentUploadTimeout);
+    auto status = submissions.waitCompletion(*completion, environmentUploadTimeout);
     if (!status)
     {
         return std::unexpected {std::move(status.error())};

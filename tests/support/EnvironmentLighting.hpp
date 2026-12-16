@@ -64,7 +64,7 @@ inline auto waitForFixtureUpload(const Engine& engine, UploadBatch& batch) -> Re
     {
         return std::unexpected {completion.error()};
     }
-    const auto waited = engine.getSubmissionManager().wait(*completion, std::chrono::seconds {10});
+    const auto waited = engine.getSubmissionManager().waitCompletion(*completion, std::chrono::seconds {10});
     if (!waited)
     {
         return std::unexpected {waited.error()};

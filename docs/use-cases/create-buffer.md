@@ -87,25 +87,15 @@ before allocation and binding succeed. Earlier native success does not imply ope
 therefore uses the same manager before or after the first upload batch; with no
 pending packets, collection returns without querying the timeline.
 
-**Memory selection.** `BufferDesc::memory` tells Panda which memory properties to
-require and prefer. `Upload` and `Readback` require memory that
-Vulkan allows the CPU to access. The returned `Buffer` is still an owning handle,
-not a CPU pointer; Panda's current public API writes buffer data through `UploadBatch`.
+**Memory selection.** Every public `Buffer` uses device-local memory. Panda creates
+host-visible upload staging and image-readback storage through private backend
+allocations; the public buffer handle does not expose mapping or direct CPU readback.
+Write buffer contents through `UploadBatch`.
 
 **Safe updates.** If the GPU is still reading a buffer, overwriting its bytes can
-change the data underneath that work. Updates must be ordered after the earlier
-GPU reads. Choosing `Upload` or `Readback` does not establish that ordering; the
+change the data underneath that work. Order updates after earlier GPU reads; the
 [resource synchronization contract](../design/contracts/resources.md#lifetime-is-not-synchronization)
-defines this separate obligation.
-
-| Memory intent | Required property | Preferred property          |
-|---------------|-------------------|-----------------------------|
-| `Device`      | Device-local      | None beyond the requirement |
-| `Upload`      | Host-visible      | Host-coherent               |
-| `Readback`    | Host-visible      | Host-cached                 |
-
-A preferred property helps select memory; it is not an additional mandatory
-capability. The actual type must also satisfy the native buffer's requirements.
+defines this obligation.
 
 ## Ownership after success
 

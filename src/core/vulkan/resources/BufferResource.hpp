@@ -16,11 +16,18 @@ namespace panda::detail
 class ExternalSemaphoreResource;
 namespace buffer_resources = ::panda::core::vulkan::resources;
 
+enum class BufferMemoryIntent : std::uint8_t
+{
+    Device,
+    Upload,
+    Readback
+};
+
 struct BufferResourceCreateInfo
 {
     std::uint64_t size;
     vk::BufferUsageFlags usage;
-    BufferMemory memory;
+    BufferMemoryIntent memory;
 };
 
 // Declaration order destroys the bound buffer before releasing its allocation.
@@ -35,6 +42,8 @@ public:
     [[nodiscard]] static auto createNative(const vk::raii::Device& device,
                                            buffer_resources::MemoryPool& pool,
                                            const BufferResourceCreateInfo& description)
+        -> Result<std::shared_ptr<BufferResource>>;
+    [[nodiscard]] static auto createReadback(const Buffer& source, std::uint64_t size)
         -> Result<std::shared_ptr<BufferResource>>;
     [[nodiscard]] static auto createExportable(const vk::raii::Device& device,
                                                buffer_resources::MemoryPool& pool,
@@ -62,7 +71,8 @@ public:
 
 private:
     [[nodiscard]] static auto validateDescription(const BufferResourceCreateInfo& description) -> Result<void>;
-    BufferResource(buffer_resources::MemoryPool& pool,
+    BufferResource(const vk::raii::Device& device,
+                   buffer_resources::MemoryPool& pool,
                    vk::raii::Buffer buffer,
                    const BufferResourceCreateInfo& description);
     [[nodiscard]] auto bind(const vk::raii::Device& device,
@@ -74,12 +84,13 @@ private:
                                              vk::ExternalMemoryHandleTypeFlags handleTypes)
         -> Result<std::shared_ptr<BufferResource>>;
 
+    const vk::raii::Device& _device;
     buffer_resources::MemoryPool& _pool;
     buffer_resources::MemoryAllocation _allocation;
     vk::raii::Buffer _buffer;
     std::uint64_t _size;
     vk::BufferUsageFlags _usage;
-    BufferMemory _intent;
+    BufferMemoryIntent _intent;
     std::shared_ptr<ExternalSemaphoreResource> _externalSemaphore;
     std::uint64_t _externalTimelineValue {0};
     bool _externallyOwned {false};

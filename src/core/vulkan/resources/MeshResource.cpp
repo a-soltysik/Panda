@@ -13,6 +13,7 @@
 #include <panda/resources/Mesh.hpp>
 #include <utility>
 
+#include "BufferResource.hpp"
 #include "MeshLayout.hpp"
 #include "resources/memory/MemoryPool.hpp"
 
@@ -26,7 +27,9 @@ namespace
 auto createMeshBuffer(const vk::raii::Device& device, MemoryPool& pool, std::uint64_t size, vk::BufferUsageFlags usage)
     -> Result<std::shared_ptr<BufferResource>>
 {
-    return BufferResource::createNative(device, pool, {.size = size, .usage = usage, .memory = BufferMemory::Device});
+    return BufferResource::createNative(device,
+                                        pool,
+                                        {.size = size, .usage = usage, .memory = BufferMemoryIntent::Device});
 }
 
 auto createIndexBuffer(const vk::raii::Device& device, MemoryPool& pool, const MeshLayout& layout)

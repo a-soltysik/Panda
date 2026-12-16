@@ -34,7 +34,8 @@ if(TARGET Panda::Panda)
         VULKAN_INTERNAL
         SOURCES OffscreenRendering.cpp
         HEADERS "${PROJECT_SOURCE_DIR}/tests/support/EnvironmentLighting.hpp"
-        LIBRARIES Panda::Panda PandaTest::LogCapture)
+                "${PROJECT_SOURCE_DIR}/tests/support/RenderingTestSupport.hpp"
+        LIBRARIES Panda::Panda PandaTest::LogCapture PandaTest::RenderingSupport)
 
     panda_add_test(panda_system_compute system
         SOURCES ComputeRendering.cpp
@@ -78,7 +79,8 @@ if(TARGET Panda::Panda)
 
     panda_add_test(panda_system_upload system
         VULKAN_INTERNAL
-        SOURCES Upload.cpp
+        SOURCES Upload.cpp VulkanBufferReadback.cpp
+        HEADERS VulkanBufferReadback.hpp
         LIBRARIES Panda::Panda PandaTest::Support PandaTest::LogCapture)
 
     panda_add_test(panda_system_memory_allocation system
@@ -111,6 +113,7 @@ if(TARGET Panda::SceneFileIO)
     panda_add_test(panda_system_scene_file_io system
         VULKAN_INTERNAL
         SOURCES SceneFileIO.cpp
+        HEADERS "${PROJECT_SOURCE_DIR}/tests/support/RenderingTestSupport.hpp"
         LIBRARIES Panda::SceneFileIO Panda::Import PandaTest::TemporaryDirectory PandaTest::LogCapture
                   PandaTest::RenderingSupport)
 endif()

@@ -42,9 +42,9 @@ using testing::Return;
 constexpr auto success = static_cast<VkResult>(vk::Result::eSuccess);
 constexpr auto exhausted = static_cast<VkResult>(vk::Result::eErrorOutOfDeviceMemory);
 
-auto validDescription(panda::BufferMemory memory = panda::BufferMemory::Device) -> panda::BufferDesc
+auto validDescription() -> panda::BufferDesc
 {
-    return {.size = 80, .usage = panda::BufferUsage::Storage, .memory = memory};
+    return {.size = 80, .usage = panda::BufferUsage::Storage};
 }
 
 auto unsupportedBufferUsage() -> panda::BufferUsage
@@ -156,17 +156,26 @@ TEST(ResourceMappings, MapsOnlyPublicBufferUsages)
 
 TEST_F(BufferResourceTest, RejectsInvalidDescriptionsBeforeCallingDependencies)
 {
-    const auto empty = BufferResource::create(
-        device,
-        *pool,
-        {.size = 0, .usage = panda::BufferUsage::Storage, .memory = panda::BufferMemory::Device});
-    const auto zeroUsage =
-        BufferResource::create(device, *pool, {.size = 80, .usage = {}, .memory = panda::BufferMemory::Device});
+    const auto empty = BufferResource::create(device, *pool, {.size = 0, .usage = panda::BufferUsage::Storage});
+    const auto zeroUsage = BufferResource::create(device, *pool, {.size = 80, .usage = {}});
 
     ASSERT_FALSE(empty);
     ASSERT_FALSE(zeroUsage);
     EXPECT_EQ(empty.error().code, panda::ErrorCode::InvalidArgument);
     EXPECT_EQ(zeroUsage.error().code, panda::ErrorCode::InvalidArgument);
+}
+
+TEST_F(BufferResourceTest, RejectsUnknownPrivateMemoryIntentBeforeCallingDependencies)
+{
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
+    const auto invalidIntent = static_cast<panda::detail::BufferMemoryIntent>(std::uint8_t {255});
+    const auto created = BufferResource::createNative(
+        device,
+        *pool,
+        {.size = 80, .usage = vk::BufferUsageFlagBits::eStorageBuffer, .memory = invalidIntent});
+
+    ASSERT_FALSE(created);
+    EXPECT_EQ(created.error().code, panda::ErrorCode::InvalidArgument);
 }
 
 TEST_F(BufferResourceTest, RejectsUnknownPublicUsageBeforeCallingDependencies)
@@ -176,16 +185,6 @@ TEST_F(BufferResourceTest, RejectsUnknownPublicUsageBeforeCallingDependencies)
 
     ASSERT_FALSE(unsupported);
     EXPECT_EQ(unsupported.error().code, panda::ErrorCode::Unsupported);
-}
-
-TEST_F(BufferResourceTest, RejectsNonDeviceMemoryBeforeExternalExport)
-{
-    const auto upload = BufferResource::createExportable(device,
-                                                         *pool,
-                                                         validDescription(panda::BufferMemory::Upload),
-                                                         vk::ExternalMemoryHandleTypeFlagBits::eOpaqueFd);
-    ASSERT_FALSE(upload);
-    EXPECT_EQ(upload.error().code, panda::ErrorCode::InvalidArgument);
 }
 
 TEST_F(BufferResourceTest, PreservesNativeCreationFailureWithoutAdoptingTheOutput)
@@ -271,7 +270,11 @@ TEST_F(BufferResourceTest, WritesOnlyValidUploadRangesAndPropagatesMappedFlushRe
     EXPECT_CALL(vulkan, vkDestroyBuffer(deviceHandle, buffer, nullptr));
     EXPECT_CALL(poolMock, release(Ref(*pool), 8));
 
-    auto created = BufferResource::create(device, *pool, validDescription(panda::BufferMemory::Upload));
+    auto created = BufferResource::createNative(device,
+                                                *pool,
+                                                {.size = 80,
+                                                 .usage = vk::BufferUsageFlagBits::eStorageBuffer,
+                                                 .memory = panda::detail::BufferMemoryIntent::Upload});
     ASSERT_TRUE(created);
     EXPECT_EQ((*created)->getSize(), 80);
     EXPECT_EQ((*created)->getUsage(), vk::BufferUsageFlagBits::eStorageBuffer);

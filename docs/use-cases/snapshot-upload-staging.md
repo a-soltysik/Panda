@@ -24,9 +24,9 @@ or submit work. [UC Upload bytes into a buffer](upload-buffer.md) and
    explains the completion check and packet release.
 2. **Find or create a page.** The batch reuses its last staging page when an
    aligned slice fits. Otherwise, `UploadManager` creates a mapped transfer-source
-   `BufferResource` with `BufferMemory::Upload`, sized for at least the write and
-   a 4 KiB minimum page. The Engine's `MemoryPool` supplies its host-visible
-   memory; [UC Allocate a compatible device-memory range](allocate-memory-range.md)
+   mapped transfer-source `BufferResource` backed by host-visible memory, sized for
+   at least the write and a 4 KiB minimum page. The Engine's `MemoryPool` supplies
+   that memory; [UC Allocate a compatible device-memory range](allocate-memory-range.md)
    covers compatible range selection.
 3. **Copy and flush the source.** `BufferResource::writeMapped()` copies the
    caller's bytes into the chosen slice and flushes it when the memory is

@@ -66,7 +66,7 @@ using testing::ReturnRef;
 
 auto bufferDescription(std::uint64_t size) -> panda::BufferDesc
 {
-    return {.size = size, .usage = ::panda::BufferUsage::TransferDestination, .memory = panda::BufferMemory::Upload};
+    return {.size = size, .usage = ::panda::BufferUsage::TransferDestination};
 }
 
 auto textureDescription() -> panda::TextureDesc

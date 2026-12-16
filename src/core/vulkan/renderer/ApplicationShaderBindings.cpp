@@ -589,10 +589,11 @@ auto ApplicationShaderBindings::createUniform(const ShaderProgramDescriptor& bin
         return std::unexpected {bindingError(binding.names.front(),
                                              "uniform byte size differs from reflection or exceeds the device limit")};
     }
-    return BufferResource::createNative(
-               _device,
-               _pool,
-               {.size = bytes, .usage = vk::BufferUsageFlagBits::eUniformBuffer, .memory = BufferMemory::Upload})
+    return BufferResource::createNative(_device,
+                                        _pool,
+                                        {.size = bytes,
+                                         .usage = vk::BufferUsageFlagBits::eUniformBuffer,
+                                         .memory = ::panda::detail::BufferMemoryIntent::Upload})
         .and_then([&](auto buffer) {
             return buffer->writeMapped(0, value.bytes).transform([&] {
                 const auto native = buffer->getNative();

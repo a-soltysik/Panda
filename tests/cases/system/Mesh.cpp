@@ -87,7 +87,7 @@ protected:
         const auto submitted = batch.submit();
         ASSERT_TRUE(submitted) << submitted.error().message;
         mesh.reset();
-        const auto waited = activeEngine().getSubmissionManager().wait(*submitted, std::chrono::seconds {10});
+        const auto waited = activeEngine().getSubmissionManager().waitCompletion(*submitted, std::chrono::seconds {10});
         ASSERT_TRUE(waited) << waited.error().message;
         EXPECT_EQ(*waited, panda::WaitStatus::Completed);
     }
@@ -146,7 +146,7 @@ TEST_F(MeshSystem, UploadsIndexedGeometry)
     ASSERT_TRUE(written) << written.error().message;
     const auto submitted = batch.submit();
     ASSERT_TRUE(submitted) << submitted.error().message;
-    const auto waited = activeEngine().getSubmissionManager().wait(*submitted, std::chrono::seconds {10});
+    const auto waited = activeEngine().getSubmissionManager().waitCompletion(*submitted, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
     EXPECT_EQ(*waited, panda::WaitStatus::Completed);
 }
@@ -163,7 +163,7 @@ TEST_F(MeshSystem, UploadsApplicationOwnedNonIndexedGeometry)
     ASSERT_TRUE(written) << written.error().message;
     const auto submitted = batch.submit();
     ASSERT_TRUE(submitted) << submitted.error().message;
-    const auto waited = activeEngine().getSubmissionManager().wait(*submitted, std::chrono::seconds {10});
+    const auto waited = activeEngine().getSubmissionManager().waitCompletion(*submitted, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
     EXPECT_EQ(*waited, panda::WaitStatus::Completed);
 }
@@ -204,7 +204,7 @@ TEST_F(MeshSystem, RejectsGeometryWithOutOfRangeIndex)
     ASSERT_TRUE(retried) << retried.error().message;
     const auto submitted = batch.submit();
     ASSERT_TRUE(submitted) << submitted.error().message;
-    const auto waited = activeEngine().getSubmissionManager().wait(*submitted, std::chrono::seconds {10});
+    const auto waited = activeEngine().getSubmissionManager().waitCompletion(*submitted, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
     EXPECT_EQ(*waited, panda::WaitStatus::Completed);
 }

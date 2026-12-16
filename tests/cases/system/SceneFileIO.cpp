@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "LogCapture.hpp"
+#include "RenderingTestSupport.hpp"
 #include "TemporaryDirectory.hpp"
 #include "resources/TextureResource.hpp"
 
@@ -161,7 +162,10 @@ TEST_F(SceneFileIOSystem, ImportedGltfDoubleSidedMaterialRendersFromBothSides)
         {
             return std::unexpected {frame.error()};
         }
-        const auto readback = engine().getOffscreenRenderer().readPixels(*target, frame->submission->completion);
+        const auto readback = panda::test::rendering::readRenderedImage(engine().getSubmissionManager(),
+                                                                        engine().getOffscreenRenderer(),
+                                                                        *target,
+                                                                        frame->submission->completion);
         if (!readback)
         {
             return std::unexpected {readback.error()};

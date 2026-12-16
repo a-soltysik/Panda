@@ -43,9 +43,9 @@ auto BufferResource::create(const vk::raii::Device& device,
         return std::unexpected {created.error()};
     }
     const auto nativeDescription =
-        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = description.memory};
+        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = BufferMemoryIntent::Device};
     return std::shared_ptr<BufferResource> {
-        new BufferResource {pool, vk::raii::Buffer {nullptr}, nativeDescription}
+        new BufferResource {device, pool, vk::raii::Buffer {nullptr}, nativeDescription}
     };
 }
 
@@ -61,7 +61,7 @@ auto BufferResource::createNative(const vk::raii::Device& device,
         return std::unexpected {created.error()};
     }
     return std::shared_ptr<BufferResource> {
-        new BufferResource {pool, vk::raii::Buffer {nullptr}, description}
+        new BufferResource {device, pool, vk::raii::Buffer {nullptr}, description}
     };
 }
 
@@ -83,16 +83,18 @@ auto BufferResource::createExportable(const vk::raii::Device& device,
         return std::unexpected {created.error()};
     }
     const auto nativeDescription =
-        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = description.memory};
+        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = BufferMemoryIntent::Device};
     return std::shared_ptr<BufferResource> {
-        new BufferResource {pool, vk::raii::Buffer {nullptr}, nativeDescription}
+        new BufferResource {device, pool, vk::raii::Buffer {nullptr}, nativeDescription}
     };
 }
 
-BufferResource::BufferResource(buffer_resources::MemoryPool& pool,
+BufferResource::BufferResource(const vk::raii::Device& device,
+                               buffer_resources::MemoryPool& pool,
                                vk::raii::Buffer buffer,
                                const BufferResourceCreateInfo& description)
-    : _pool {pool},
+    : _device {device},
+      _pool {pool},
       _buffer {std::move(buffer)},
       _size {description.size},
       _usage {description.usage},

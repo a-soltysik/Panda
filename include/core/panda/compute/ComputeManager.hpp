@@ -5,10 +5,9 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <panda/base/Error.hpp>
-#include <panda/compute/ComputeEncoder.hpp>
+#include <panda/compute/ComputeBatch.hpp>
 #include <panda/compute/ComputeProgram.hpp>
 #include <panda/compute/ComputeResources.hpp>
 #include <panda/submission/CompletionPoint.hpp>
@@ -47,9 +46,6 @@ namespace detail
 class SubmissionQueue;
 }
 
-/// @brief Records zero or more Vulkan dispatches synchronously into a bounded submission.
-using ComputeWorkCallback = std::function<Result<void>(ComputeEncoder&)>;
-
 /// @brief Submits application-owned Vulkan compute work for one Engine.
 /// This facade is borrowed from Engine and serializes with its rendering and uploads.
 class ComputeManager final
@@ -61,22 +57,24 @@ public:
     auto operator=(ComputeManager&&) -> ComputeManager& = delete;
     ~ComputeManager();
 
-    /// @brief Records the callback's dispatches and submits them as one queue operation.
-    /// The callback runs synchronously and the encoder cannot escape. A callback error
-    /// discards its unsubmitted command buffer. The program and buffers remain retained
-    /// through the returned completion point; compute writes are made visible to later
-    /// compute and graphics shader accesses on this Engine queue. No CPU wait is performed.
-    /// @return A completion point after submission, or a validation/backend error.
-    [[nodiscard]] auto submitWork(const ComputeProgram& program,
-                                  const ComputeResources& resources,
-                                  const ComputeWorkCallback& work) const -> Result<CompletionPoint>;
+    /// @brief Captures the program version and validates resources for a deferred batch.
+    /// @param program Same-Engine compute program to capture.
+    /// @param resources Named storage-buffer bindings retained by the batch.
+    /// @return A batch borrowing this Engine, or a validation/backend error.
+    [[nodiscard]] auto createBatch(const ComputeProgram& program, const ComputeResources& resources) const
+        -> Result<ComputeBatch>;
 
 private:
     friend class Engine;
     friend class SubmissionManager;
+    friend class detail::ComputeBatchImpl;
 
     class Impl;
     explicit ComputeManager(core::vulkan::compute::ComputeManagerCreateInfo createInfo);
+    [[nodiscard]] auto submitBatch(const detail::ComputeBatchImpl& batch) const -> Result<CompletionPoint>;
+    void retainBatch() const noexcept;
+    void releaseBatch() const noexcept;
+    [[nodiscard]] auto hasActiveBatches() const noexcept -> bool;
     void collectCompleted() noexcept;
     [[nodiscard]] auto drain(std::uint64_t timeoutNanoseconds) -> Result<void>;
 

@@ -103,7 +103,7 @@ that packet.
 **Completion.** The returned point identifies committed work on the Engine's
 shared timeline. It is a copyable token and does not retain Engine or resources;
 the issuing Engine must remain alive while the application observes it. Use
-`SubmissionManager::poll()` or `SubmissionManager::wait()` to observe GPU completion when needed;
+`SubmissionManager::pollCompletion()` or `SubmissionManager::waitCompletion()` to observe GPU completion when needed;
 [UC Observe or wait for submitted GPU work](observe-completion.md) explains
 their results and limits.
 Submission itself does not block for completion. Uploads use explicit barriers

@@ -24,7 +24,7 @@ auto uploadGeometry(const SubmissionManager& submissions, const Mesh& mesh, cons
             return batch.submit();
         })
         .and_then([&](auto point) {
-            return submissions.wait(point, std::chrono::seconds {10});
+            return submissions.waitCompletion(point, std::chrono::seconds {10});
         })
         .and_then([](WaitStatus status) -> Result<void> {
             if (status == WaitStatus::Completed)

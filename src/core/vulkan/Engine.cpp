@@ -237,6 +237,7 @@ void Engine::Impl::drain()
 {
     static constexpr auto timeoutNanoseconds = std::uint64_t {10'000'000'000};
     expect(!_uploads->hasActiveBatches(), "Engine destroyed with live upload batches");
+    expect(!_computeManager.hasActiveBatches(), "Engine destroyed with live compute batches");
     expect(_uploads->drain(timeoutNanoseconds), "Cannot safely drain upload submissions");
     if (_presentation)
     {
@@ -244,6 +245,7 @@ void Engine::Impl::drain()
         _windowRenderer.reset();
         _presentation.reset();
     }
+    expect(!_backend->hasActiveReadbackRequest(), "Engine destroyed with an active readback request");
     expect(_backend->drain(), "Cannot safely drain offscreen rendering");
     _backend.reset();
     expect(_computeManager.drain(timeoutNanoseconds), "Cannot safely drain compute submissions");
