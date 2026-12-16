@@ -140,7 +140,7 @@ auto retainSubmission(const panda::FrameResult& frame,
     }
     lastCompletion = submission.completion;
     effectiveSampleCount = static_cast<std::uint32_t>(submission.effectiveSampleCount);
-    effectiveAnisotropy = submission.effectiveAnisotropy;
+    effectiveAnisotropy = submission.effectiveAnisotropyLimit;
     return {};
 }
 

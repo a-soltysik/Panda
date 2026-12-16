@@ -123,20 +123,21 @@ base-color texture, instance tint, or vertex color contributes white. If supplie
 must be an uploaded, sampled `R8G8B8A8Srgb` or `B8G8R8A8Srgb` texture from the same Engine, and its mesh must declare
 `TexCoord0`.
 Built-in material maps use the Engine-wide `TextureFilteringPreset`: Nearest,
-Bilinear, Trilinear, or Anisotropic2x/4x/8x/16x. Anisotropic presets use
-trilinear filtering and are capped at the device limit; unsupported anisotropy
-falls back to trilinear. The default is Anisotropic8x. `TextureDesc::mipPolicy`
-chooses single-level data, a supplied chain, 2D downsampling, or cubemap specular
-environment prefiltering. Generated specular cubemaps use six base-level face writes;
+Bilinear, Trilinear, or Anisotropic2x/4x/8x/16x. Each explicit `TextureSamplerDesc`
+filter field overrides its matching preset value; omitted filter fields use the
+Engine preset. An explicit minification, magnification, or mip filter disables
+preset anisotropy for that texture. Otherwise anisotropy is capped at the device
+limit; unsupported anisotropy falls back to trilinear. The default is
+Anisotropic8x. `TextureDesc::mipPolicy` chooses single-level data, a supplied
+chain, 2D downsampling, or cubemap specular environment prefiltering. Generated
+specular cubemaps use six base-level face writes;
 `TextureDesc::specularEnvironmentSamplesPerTexel` controls GGX filter quality. The
 policy does not choose sampler filtering. `TextureDesc::addressMode` applies
-repeat, mirrored repeat, or clamp-to-edge to both UV axes. The optional
-`TextureDesc::sampler` overrides minification, magnification, mip filtering and
-addressing per axis. Imported samplers can use these overrides. Explicit filters
-disable preset anisotropy for that texture. sRGB texture
-formats decode color channels to linear values while alpha remains linear. The
-sampled alpha participates in Mask and Blend with material, draw, and vertex
-alpha.
+repeat, mirrored repeat, or clamp-to-edge to both UV axes. Explicit sampler
+address axes override that value; omitted axes keep it. Imported samplers can use
+these overrides. sRGB texture formats decode color channels to linear values
+while alpha remains linear. The sampled alpha participates in Mask and Blend
+with material, draw, and vertex alpha.
 Applications choose the initial preset with `EngineOptions::textureFilteringPreset`
 and can change it later with `Engine::setTextureFilteringPreset()`; changes apply
 to later window and offscreen frames. `Engine::getTextureFilteringPreset()` reports
@@ -226,13 +227,16 @@ below.
 
 - Mesh rendering takes `RenderView::requestedSampleCount` for each frame, with 4x by default.
   Choose the highest supported count at or below the request from 1x, 2x and 4x, using
-  the actual color/depth formats and attachment usages. The window and offscreen renderers
-  each expose a support query. The offscreen query also applies to capture frames.
-  `FrameSubmission::effectiveSampleCount` reports the submitted count. Clear-only frames use 1x.
+  the actual HDR color and depth formats. `Engine::getSupportedSampleCounts()` reports
+  those counts from Engine creation, independent of swapchain readiness; the result
+  applies to window, offscreen, and capture rendering. `FrameSubmission::effectiveSampleCount`
+  reports the submitted count. Clear-only frames use 1x.
 - Generate/use mip chains where appropriate and support nearest, bilinear,
   trilinear, and anisotropic 2x/4x/8x/16x Engine-wide filtering presets.
-- Request 8x anisotropy by default and cap it at the device limit. Unsupported
-  anisotropy falls back to trilinear without making an otherwise capable device unusable.
+- Request 8x anisotropy by default and cap it at the device limit.
+  `FrameSubmission::effectiveAnisotropyLimit` reports the effective limit for
+  mipmapped material samplers. Unsupported anisotropy falls back to trilinear
+  without making an otherwise capable device unusable.
 - MSAA addresses geometry-edge coverage, not all texture, specular, or temporal aliasing. Procedurally masked billboard
   edges need a separate quality check.
 - TAA, motion-vector history, and advanced temporal reconstruction are not required.
@@ -577,8 +581,8 @@ the camera pass. Blend casts no shadow by default.
 
 Select MSAA 4x, then 2x, then off based on both actual HDR/depth format
 capabilities; report the effective mode. Texture filtering uses the global
-`TextureFilteringPreset`, with the requested preset and effective anisotropy
-reported. Shadow and color format fallback is
+`TextureFilteringPreset`, with the requested preset and
+`FrameSubmission::effectiveAnisotropyLimit` reported. Shadow and color format fallback is
 capability driven, not a performance auto-tuner. The sphere edge remains a
 documented masked silhouette.
 

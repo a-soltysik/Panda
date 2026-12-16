@@ -22,6 +22,7 @@
 #include <panda/submission/SubmissionManager.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
 #include <utility>
+#include <vector>
 
 #include "DeviceContext.hpp"
 #include "EngineCreateInfo.hpp"
@@ -85,6 +86,7 @@ public:
     [[nodiscard]] auto getWindowRenderer() const noexcept -> const WindowRenderer&;
     [[nodiscard]] auto getDeviceInfo() const -> const DeviceInfo&;
     [[nodiscard]] auto getFeatures() const noexcept -> EngineFeatures;
+    [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>;
     [[nodiscard]] auto getTextureFilteringPreset() const noexcept -> TextureFilteringPreset;
     [[nodiscard]] auto setTextureFilteringPreset(TextureFilteringPreset preset) -> Result<void>;
     [[nodiscard]] auto getPerformanceManager() noexcept -> PerformanceManager&;
@@ -201,6 +203,11 @@ auto Engine::Impl::getFeatures() const noexcept -> EngineFeatures
     return _features;
 }
 
+auto Engine::Impl::getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>
+{
+    return _backend->getSupportedSampleCounts();
+}
+
 auto Engine::Impl::getTextureFilteringPreset() const noexcept -> TextureFilteringPreset
 {
     return *_textureFilteringPreset;
@@ -270,6 +277,11 @@ auto Engine::getDeviceInfo() const -> DeviceInfo
 auto Engine::getFeatures() const -> EngineFeatures
 {
     return expect(_implementation, "Cannot use a moved-from Engine").getFeatures();
+}
+
+auto Engine::getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>
+{
+    return expect(_implementation, "Cannot use a moved-from Engine").getSupportedSampleCounts();
 }
 
 auto Engine::getTextureFilteringPreset() const -> TextureFilteringPreset

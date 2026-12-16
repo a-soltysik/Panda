@@ -84,8 +84,7 @@ public:
     [[nodiscard]] auto getSupportedPresentationModes() const -> Result<std::vector<EngineOptions::PresentationMode>>;
     [[nodiscard]] auto getRequestedPresentationMode() const noexcept -> EngineOptions::PresentationMode;
     [[nodiscard]] auto getEffectivePresentationMode() const noexcept -> std::optional<EngineOptions::PresentationMode>;
-    [[nodiscard]] auto setPresentationMode(EngineOptions::PresentationMode mode) -> Result<void>;
-    [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>;
+    [[nodiscard]] auto requestPresentationMode(EngineOptions::PresentationMode mode) -> Result<void>;
 
     [[nodiscard]] auto render(const RenderView& view) -> std::expected<FrameResult, Error>;
     [[nodiscard]] auto render(const RenderView& view, std::optional<std::size_t>& submittedPerformanceSlot)

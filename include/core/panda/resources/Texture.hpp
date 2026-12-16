@@ -90,7 +90,8 @@ enum class TextureMipmapFilterMode : std::uint8_t
 };
 
 /// @brief Optional per-texture sampling override.
-/// When present, it replaces Engine filtering and the legacy addressMode value for this texture.
+/// Explicit fields override their matching filter or address setting. Missing filter fields follow
+/// the Engine preset, and missing address fields follow TextureDesc::addressMode.
 struct TextureSamplerDesc
 {
     /// Optional filter used when shrinking the image; absence follows the Engine preset.
@@ -129,7 +130,8 @@ struct TextureDesc
     TextureAddressMode addressMode {TextureAddressMode::Repeat};
     /// Image view type; CubeMap requires square Rgba16Float data.
     TextureType type {TextureType::Texture2D};
-    /// Optional explicit sampler. Absence keeps Engine filtering and addressMode behavior.
+    /// Optional per-texture sampler overrides. Unspecified filter fields use the Engine preset;
+    /// unspecified address axes use addressMode.
     std::optional<TextureSamplerDesc> sampler = std::nullopt;
 };
 

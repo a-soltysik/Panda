@@ -271,7 +271,7 @@ auto renderEveryFilteringPreset(const panda::Engine& engine,
         {
             return std::unexpected {frame.error()};
         }
-        EXPECT_GE(frame->submission->effectiveAnisotropy, 1.0F);
+        EXPECT_GE(frame->submission->effectiveAnisotropyLimit, 1.0F);
     }
     return {};
 }
@@ -1295,8 +1295,8 @@ TEST_F(OffscreenRenderBackendSystem, SelectsSuppliedMipsAndSamplesGeneratedSrgbM
             return frameScope.render(*generatedView);
         });
     ASSERT_TRUE(generatedFrame) << generatedFrame.error().message;
-    EXPECT_LE(generatedFrame->submission->effectiveAnisotropy, 8.0F);
-    EXPECT_GE(generatedFrame->submission->effectiveAnisotropy, 1.0F);
+    EXPECT_LE(generatedFrame->submission->effectiveAnisotropyLimit, 8.0F);
+    EXPECT_GE(generatedFrame->submission->effectiveAnisotropyLimit, 1.0F);
 
     ASSERT_TRUE(activeEngine().setTextureFilteringPreset(panda::TextureFilteringPreset::Nearest));
     auto supplied = activeEngine().getResourceManager().createTexture({
@@ -1338,7 +1338,7 @@ TEST_F(OffscreenRenderBackendSystem, SelectsSuppliedMipsAndSamplesGeneratedSrgbM
             return frameScope.render(*suppliedView);
         });
     ASSERT_TRUE(suppliedFrame) << suppliedFrame.error().message;
-    EXPECT_FLOAT_EQ(suppliedFrame->submission->effectiveAnisotropy, 1.0F);
+    EXPECT_FLOAT_EQ(suppliedFrame->submission->effectiveAnisotropyLimit, 1.0F);
 
     const auto generatedReadback =
         activeEngine().getOffscreenRenderer().readPixels(*generatedTarget, generatedFrame->submission->completion);

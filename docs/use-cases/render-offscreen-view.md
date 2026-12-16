@@ -111,7 +111,8 @@ chosen target; submitted work retains the target until it is safe to release. Se
 the [resource lifetime contract](../design/contracts/resources.md#frame-and-window-state).
 
 **Sample count.** Request a count through `RenderView` and query supported choices
-with `OffscreenRenderer::getSupportedSampleCounts()`. Multisampled mesh color is
+with `Engine::getSupportedSampleCounts()`. The query is available before a
+window swapchain exists and applies to offscreen rendering. Multisampled mesh color is
 resolved into a single-sample HDR image before tone mapping writes the SDR target
 for readback or window capture. See
 [UC Render a view through the shared HDR path](render-hdr-output.md).

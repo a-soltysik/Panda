@@ -468,7 +468,7 @@ auto OffscreenRenderBackend::submitFrame(std::size_t slotIndex,
     return FrameResult {
         .submission = FrameSubmission {.completion = _submissions.getPoint(*submitted),
                                        .effectiveSampleCount = _execution->getSampleCount(request.view),
-                                       .effectiveAnisotropy = _execution->getEffectiveAnisotropy(request.view)}
+                                       .effectiveAnisotropyLimit = _execution->getEffectiveAnisotropy(request.view)}
     };
 }
 

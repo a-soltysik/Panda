@@ -19,7 +19,6 @@
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/SampleCount.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/vulkan/Error.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
@@ -37,7 +36,6 @@
 #include "presentation/GuiOverlay.hpp"
 #include "presentation/OffscreenRenderBackend.hpp"
 #include "presentation/SwapchainGeneration.hpp"
-#include "renderer/RenderAttachments.hpp"
 
 namespace panda::core::vulkan
 {
@@ -273,7 +271,7 @@ auto WindowPresentation::getEffectivePresentationMode() const noexcept -> std::o
     return _generation ? std::optional {_lastPresentationMode} : std::nullopt;
 }
 
-auto WindowPresentation::setPresentationMode(EngineOptions::PresentationMode mode) -> Result<void>
+auto WindowPresentation::requestPresentationMode(EngineOptions::PresentationMode mode) -> Result<void>
 {
     if (const auto selected = selectPresentMode(_physicalDevice, _surface, mode); !selected)
     {
@@ -281,15 +279,6 @@ auto WindowPresentation::setPresentationMode(EngineOptions::PresentationMode mod
     }
     _requestedPresentationMode = mode;
     return {};
-}
-
-auto WindowPresentation::getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>
-{
-    if (!_generation)
-    {
-        return std::unexpected {makeError(ErrorCode::Unsupported, "Window has no active swapchain format")};
-    }
-    return renderer::RenderAttachments::getSupportedSampleCounts(_physicalDevice, renderer::hdrColorFormat);
 }
 
 auto WindowPresentation::ensureWindowGeneration(glm::uvec2 requested) -> std::expected<void, Error>
@@ -515,7 +504,7 @@ auto WindowPresentation::submitAcquiredFrame(const AcquiredImage& acquired,
     auto frameResult = FrameResult {
         .submission = FrameSubmission {.completion = {},
                                        .effectiveSampleCount = _execution->getSampleCount(view),
-                                       .effectiveAnisotropy = _execution->getEffectiveAnisotropy(view)}
+                                       .effectiveAnisotropyLimit = _execution->getEffectiveAnisotropy(view)}
     };
     return presentFrame(acquired, *completion, frameResult, submittedPerformanceSlot);
 }
