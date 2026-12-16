@@ -14,7 +14,6 @@
 #include <limits>
 #include <memory>
 #include <optional>
-#include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
@@ -476,22 +475,9 @@ auto OffscreenRenderBackend::beginReadback(
     const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource, CompletionPoint completion)
     -> Result<ReadbackTicket>
 {
-    if (_pendingReadback)
+    if (const auto collected = collectAbandonedReadback(); !collected)
     {
-        if (_pendingReadback->requestActive)
-        {
-            return std::unexpected {makeError(ErrorCode::ResourcesInUse, "Engine already has a readback request")};
-        }
-        const auto finished = _submissions.poll(_submissions.getPoint(_pendingReadback->completion));
-        if (!finished)
-        {
-            return std::unexpected {finished.error()};
-        }
-        if (!*finished)
-        {
-            return std::unexpected {makeError(ErrorCode::ResourcesInUse, "An abandoned readback is still pending")};
-        }
-        _pendingReadback.reset();
+        return std::unexpected {collected.error()};
     }
     if (const auto covered =
             _submissions.validateCompletionCoversRender(completion, targetResource->getLastRenderCompletion());
@@ -517,6 +503,29 @@ auto OffscreenRenderBackend::beginReadback(
         return std::unexpected {buffer.error()};
     }
     return submitReadbackCommands(targetResource, std::move(*buffer), extent, id);
+}
+
+auto OffscreenRenderBackend::collectAbandonedReadback() -> Result<void>
+{
+    if (!_pendingReadback)
+    {
+        return {};
+    }
+    if (_pendingReadback->requestActive)
+    {
+        return std::unexpected {makeError(ErrorCode::ResourcesInUse, "Engine already has a readback request")};
+    }
+    const auto finished = _submissions.poll(_submissions.getPoint(_pendingReadback->completion));
+    if (!finished)
+    {
+        return std::unexpected {finished.error()};
+    }
+    if (!*finished)
+    {
+        return std::unexpected {makeError(ErrorCode::ResourcesInUse, "An abandoned readback is still pending")};
+    }
+    _pendingReadback.reset();
+    return {};
 }
 
 auto OffscreenRenderBackend::submitReadbackCommands(

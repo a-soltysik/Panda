@@ -17,6 +17,7 @@
 #include <panda/geometry/Geometry.hpp>
 #include <panda/geometry/VertexLayout.hpp>
 #include <panda/rendering/Camera.hpp>
+#include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/resources/OffscreenTarget.hpp>

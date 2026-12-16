@@ -26,7 +26,11 @@ class ComputeBatch final
 public:
     ComputeBatch(const ComputeBatch&) = delete;
     auto operator=(const ComputeBatch&) -> ComputeBatch& = delete;
+    /// @brief Transfers the pending commands and Engine borrow.
+    /// @param other Batch to transfer from.
     ComputeBatch(ComputeBatch&& other) noexcept;
+    /// @brief Discards this batch's pending commands and takes the source batch.
+    /// @param other Batch to transfer from.
     auto operator=(ComputeBatch&& other) noexcept -> ComputeBatch&;
     ~ComputeBatch();
 

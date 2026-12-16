@@ -25,7 +25,11 @@ class ReadbackRequest final
 public:
     ReadbackRequest(const ReadbackRequest&) = delete;
     auto operator=(const ReadbackRequest&) -> ReadbackRequest& = delete;
+    /// @brief Transfers the request and its completion point.
+    /// @param other Request to transfer from.
     ReadbackRequest(ReadbackRequest&& other) noexcept;
+    /// @brief Abandons this request and takes the source request.
+    /// @param other Request to transfer from.
     auto operator=(ReadbackRequest&& other) noexcept -> ReadbackRequest&;
     ~ReadbackRequest();
 

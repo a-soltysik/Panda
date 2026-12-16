@@ -2,7 +2,8 @@
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 // clang-format on
 
-#include <expected>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <panda/base/Error.hpp>
 #include <panda/compute/ComputeBatch.hpp>

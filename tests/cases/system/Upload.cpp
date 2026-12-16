@@ -14,7 +14,6 @@
 #include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
@@ -65,10 +64,10 @@ protected:
         EXPECT_TRUE(*polled);
     }
 
-    void verifyBytes(const panda::Engine& engine,
-                     const panda::Buffer& target,
-                     std::uint64_t offset,
-                     std::span<const std::byte> expected)
+    static void verifyBytes(const panda::Engine& engine,
+                            const panda::Buffer& target,
+                            std::uint64_t offset,
+                            std::span<const std::byte> expected)
     {
         auto readback = panda::test::VulkanBufferReadback::create(engine, target, offset, expected.size(), 1);
         ASSERT_TRUE(readback) << readback.error().message;

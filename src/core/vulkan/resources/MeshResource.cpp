@@ -13,6 +13,7 @@
 #include <panda/resources/Mesh.hpp>
 #include <utility>
 
+#include "BufferResource.hpp"
 #include "MeshLayout.hpp"
 #include "resources/memory/MemoryPool.hpp"
 

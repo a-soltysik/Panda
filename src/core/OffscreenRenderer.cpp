@@ -5,12 +5,12 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <optional>
 #include <panda/Stopwatch.hpp>
 #include <panda/base/Error.hpp>
-#include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/ReadbackRequest.hpp>
 #include <panda/submission/CompletionPoint.hpp>
@@ -30,6 +30,10 @@ class ReadbackRequestImpl final
 {
 public:
     ReadbackRequestImpl(core::vulkan::presentation::OffscreenRenderBackend& rendering, std::uint64_t id) noexcept;
+    ReadbackRequestImpl(const ReadbackRequestImpl&) = delete;
+    auto operator=(const ReadbackRequestImpl&) -> ReadbackRequestImpl& = delete;
+    ReadbackRequestImpl(ReadbackRequestImpl&&) = delete;
+    auto operator=(ReadbackRequestImpl&&) -> ReadbackRequestImpl& = delete;
     ~ReadbackRequestImpl();
     [[nodiscard]] auto tryRead() -> Result<std::optional<ImageReadback>>;
 

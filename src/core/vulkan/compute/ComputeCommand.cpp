@@ -10,7 +10,6 @@
 #include <cstdint>
 #include <expected>
 #include <iterator>
-#include <limits>
 #include <memory>
 #include <panda/base/Error.hpp>
 #include <panda/compute/ComputeResources.hpp>

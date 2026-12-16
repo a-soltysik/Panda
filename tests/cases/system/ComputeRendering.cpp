@@ -10,6 +10,7 @@
 #include <glm/trigonometric.hpp>
 #include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
+#include <panda/compute/ComputeBatch.hpp>
 #include <panda/compute/ComputeManager.hpp>
 #include <panda/compute/ComputeProgram.hpp>
 #include <panda/compute/ComputeResources.hpp>
@@ -94,40 +95,64 @@ void uploadInitialColor(const panda::Engine& engine, const panda::Buffer& buffer
     std::ignore = panda::expect(upload.submit(), "Submit initial upload");
 }
 
+void expectNoDispatchRejected(panda::ComputeBatch& batch)
+{
+    const auto noDispatch = batch.submit();
+    ASSERT_FALSE(noDispatch);
+    EXPECT_EQ(noDispatch.error().code, panda::ErrorCode::InvalidArgument);
+}
+
+void expectMissingPushConstantsRejected(panda::ComputeBatch& batch)
+{
+    const auto missingPushConstants = batch.dispatch(1, 1, 1);
+    ASSERT_FALSE(missingPushConstants);
+    EXPECT_EQ(missingPushConstants.error().code, panda::ErrorCode::InvalidArgument);
+}
+
+void setPushConstantsAndSubmit(panda::ComputeBatch& batch, const glm::vec4& color)
+{
+    ASSERT_TRUE(batch.setPushConstants(std::as_bytes(std::span {&color, std::size_t {1}})));
+    ASSERT_TRUE(batch.dispatch(1, 1, 1));
+    ASSERT_TRUE(batch.submit());
+}
+
 void verifyMissingWorkAndPushConstants(const panda::Engine& engine,
                                        const panda::ComputeProgram& program,
                                        const panda::ComputeResources& resources)
 {
     auto batch = engine.getComputeManager().createBatch(program, resources);
     ASSERT_TRUE(batch) << batch.error().message;
-    const auto noDispatch = batch->submit();
-    ASSERT_FALSE(noDispatch);
-    EXPECT_EQ(noDispatch.error().code, panda::ErrorCode::InvalidArgument);
-
-    const auto missingPushConstants = batch->dispatch(1, 1, 1);
-    ASSERT_FALSE(missingPushConstants);
-    EXPECT_EQ(missingPushConstants.error().code, panda::ErrorCode::InvalidArgument);
+    expectNoDispatchRejected(*batch);
+    expectMissingPushConstantsRejected(*batch);
     const auto initialColor = glm::vec4 {0.9F, 0.05F, 0.05F, 1.0F};
-    ASSERT_TRUE(batch->setPushConstants(std::as_bytes(std::span {&initialColor, std::size_t {1}})));
-    ASSERT_TRUE(batch->dispatch(1, 1, 1));
-    ASSERT_TRUE(batch->submit());
+    setPushConstantsAndSubmit(*batch, initialColor);
 }
 
-void verifyInvalidDispatchAndBinding(const panda::Engine& engine,
-                                     const panda::ComputeProgram& program,
-                                     const panda::Buffer& buffer)
+void expectInvalidDispatchRejected(panda::ComputeBatch& batch)
+{
+    const auto invalidDispatch = batch.dispatch(0, 1, 1);
+    ASSERT_FALSE(invalidDispatch);
+    EXPECT_EQ(invalidDispatch.error().code, panda::ErrorCode::InvalidArgument);
+}
+
+void verifyInvalidDispatch(const panda::Engine& engine,
+                           const panda::ComputeProgram& program,
+                           const panda::Buffer& buffer)
 {
     const auto resources = createComputeResources(buffer, "computeResult", buffer.getSize());
     const auto writeColor = glm::vec4 {0.1F, 0.8F, 0.2F, 1.0F};
     auto batch = engine.getComputeManager().createBatch(program, resources);
     ASSERT_TRUE(batch) << batch.error().message;
     ASSERT_TRUE(batch->setPushConstants(std::as_bytes(std::span {&writeColor, std::size_t {1}})));
-    const auto invalidDispatch = batch->dispatch(0, 1, 1);
-    ASSERT_FALSE(invalidDispatch);
-    EXPECT_EQ(invalidDispatch.error().code, panda::ErrorCode::InvalidArgument);
+    expectInvalidDispatchRejected(*batch);
     ASSERT_TRUE(batch->dispatch(1, 1, 1));
     ASSERT_TRUE(batch->submit());
+}
 
+void verifyInvalidBindingName(const panda::Engine& engine,
+                              const panda::ComputeProgram& program,
+                              const panda::Buffer& buffer)
+{
     const auto wrongName = createComputeResources(buffer, "wrongName", buffer.getSize());
     const auto missingBinding = engine.getComputeManager().createBatch(program, wrongName);
     ASSERT_FALSE(missingBinding);
@@ -184,7 +209,8 @@ void verifyRejectedBatches(const panda::Engine& engine,
 {
     const auto resources = createComputeResources(buffer, "computeResult", buffer.getSize());
     verifyMissingWorkAndPushConstants(engine, program, resources);
-    verifyInvalidDispatchAndBinding(engine, program, buffer);
+    verifyInvalidDispatch(engine, program, buffer);
+    verifyInvalidBindingName(engine, program, buffer);
 }
 
 auto submitComputeWrite(const panda::Engine& engine, const panda::Buffer& buffer) -> panda::CompletionPoint

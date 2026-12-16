@@ -62,6 +62,9 @@ private:
         std::array<std::uint32_t, 3> groupCounts;
     };
 
+    [[nodiscard]] static auto recordOperation(ComputeCommand& command, const PushConstants& operation) -> Result<void>;
+    [[nodiscard]] static auto recordOperation(ComputeCommand& command, const Dispatch& operation) -> Result<void>;
+
     using Operation = std::variant<PushConstants, Dispatch>;
 
     const ComputeManager& _manager;

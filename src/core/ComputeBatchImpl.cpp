@@ -1,3 +1,8 @@
+// clang-format off
+#include "vulkan/VulkanHpp.hpp" // IWYU pragma: keep
+#include <vulkan/vulkan.hpp>
+// clang-format on
+
 #include "ComputeBatchImpl.hpp"
 
 #include <algorithm>
@@ -5,16 +10,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <iterator>
 #include <memory>
 #include <panda/base/Error.hpp>
 #include <panda/compute/ComputeManager.hpp>
 #include <panda/compute/ComputeResources.hpp>
 #include <panda/resources/Buffer.hpp>
-#include <ranges>
+#include <panda/submission/CompletionPoint.hpp>
 #include <span>
-#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "vulkan/compute/ComputeCommand.hpp"
@@ -130,7 +134,21 @@ auto ComputeBatchImpl::dispatch(std::uint32_t x, std::uint32_t y, std::uint32_t 
 
 auto ComputeBatchImpl::submit() -> Result<CompletionPoint>
 {
+    if (!_hasDispatch)
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Compute batch contains no dispatches")};
+    }
     return _manager.submitBatch(*this);
+}
+
+auto ComputeBatchImpl::recordOperation(ComputeCommand& command, const PushConstants& operation) -> Result<void>
+{
+    return command.setPushConstants(operation.bytes);
+}
+
+auto ComputeBatchImpl::recordOperation(ComputeCommand& command, const Dispatch& operation) -> Result<void>
+{
+    return command.dispatch(operation.groupCounts.at(0), operation.groupCounts.at(1), operation.groupCounts.at(2));
 }
 
 auto ComputeBatchImpl::recordNativeCommands(ComputeCommand& command) const -> Result<void>
@@ -138,16 +156,8 @@ auto ComputeBatchImpl::recordNativeCommands(ComputeCommand& command) const -> Re
     for (const auto& operation : _operations)
     {
         const auto recorded = std::visit(
-            [&]<typename Operation>(const Operation& item) -> Result<void> {
-                if constexpr (std::is_same_v<Operation, PushConstants>)
-                {
-                    return command.setPushConstants(item.bytes);
-                }
-                else
-                {
-                    const auto& counts = item.groupCounts;
-                    return command.dispatch(counts.at(0), counts.at(1), counts.at(2));
-                }
+            [&](const auto& item) {
+                return recordOperation(command, item);
             },
             operation);
         if (!recorded)

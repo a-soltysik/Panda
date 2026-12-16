@@ -48,7 +48,7 @@ sequenceDiagram
     B->>M: Step 3 - create and record command buffer
     M-)Q: Step 3 - submit dispatches and barriers
     Q-->>M: Accepted submission
-    M-->>A: Step 3 - CompletionPoint; batch consumed
+    M-->>A: Step 3 - CompletionPoint, batch consumed
     A->>R: Step 4 - render with the same storage buffer
     R-)Q: Step 4 - submit vertex shader reads after compute
 ```

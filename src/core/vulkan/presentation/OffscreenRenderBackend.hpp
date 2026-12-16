@@ -71,7 +71,7 @@ struct WindowCaptureRequest
 
 struct ReadbackTicket
 {
-    std::uint64_t id;
+    std::uint64_t id {};
     CompletionPoint completion;
 };
 
@@ -143,6 +143,7 @@ private:
                                               std::shared_ptr<::panda::detail::BufferResource> buffer,
                                               vk::Extent2D extent,
                                               std::uint64_t id) -> Result<ReadbackTicket>;
+    [[nodiscard]] auto collectAbandonedReadback() -> Result<void>;
     [[nodiscard]] auto waitPendingReadback() -> std::expected<void, Error>;
     [[nodiscard]] static auto copyReadbackBytes(const ::panda::detail::BufferResource& buffer, vk::Extent2D extent)
         -> std::expected<ImageReadback, Error>;

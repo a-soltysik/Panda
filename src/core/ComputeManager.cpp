@@ -16,6 +16,7 @@
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <utility>
+#include <vector>
 
 #include "ComputeBatchImpl.hpp"
 #include "vulkan/SubmissionQueue.hpp"
@@ -197,12 +198,8 @@ auto ComputeManager::createBatch(const ComputeProgram& program, const ComputeRes
     return ComputeBatch {std::move(batch)};
 }
 
-auto ComputeManager::submitBatch(detail::ComputeBatchImpl& batch) const -> Result<CompletionPoint>
+auto ComputeManager::submitBatch(const detail::ComputeBatchImpl& batch) const -> Result<CompletionPoint>
 {
-    if (!batch._hasDispatch)
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Compute batch contains no dispatches")};
-    }
     auto buffers = batch.validateResources(_implementation->_device, _implementation->_pool);
     if (!buffers)
     {

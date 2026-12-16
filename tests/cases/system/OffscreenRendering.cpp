@@ -311,13 +311,10 @@ auto renderOffscreenPixels(const panda::SubmissionManager& submissions,
     return panda::test::rendering::readRenderedImage(submissions, renderer, target, frame->submission->completion);
 }
 
-auto renderSpecularEnvironment(const panda::SubmissionManager& submissions,
-                               const panda::OffscreenRenderer& renderer,
-                               const panda::OffscreenTarget& target,
-                               const panda::RenderCamera& camera,
-                               const panda::Texture& diffuse,
-                               const panda::Texture& specular,
-                               const panda::Mesh& sphere) -> panda::Result<panda::ImageReadback>
+auto makeSpecularEnvironmentView(const panda::RenderCamera& camera,
+                                 const panda::Texture& diffuse,
+                                 const panda::Texture& specular,
+                                 const panda::Mesh& sphere) -> panda::RenderView
 {
     auto draw = panda::MeshDraw {.mesh = sphere, .shaderResources = {}};
     draw.material.model = panda::MaterialModel::Lit;
@@ -332,14 +329,7 @@ auto renderSpecularEnvironment(const panda::SubmissionManager& submissions,
                                    .proceduralDraws = {}};
     view.environment = panda::EnvironmentLighting {.diffuseIrradiance = diffuse, .specularRadiance = specular};
     view.requestedSampleCount = panda::SampleCount::One;
-    const auto frame = renderer.beginFrame(target).and_then([&](auto&& frameScope) {
-        return frameScope.render(view);
-    });
-    if (!frame)
-    {
-        return std::unexpected {frame.error()};
-    }
-    return panda::test::rendering::readRenderedImage(submissions, renderer, target, frame->submission->completion);
+    return view;
 }
 
 auto adjacentFacePixelsDiffer(const panda::ImageReadback& first, const panda::ImageReadback& second) -> bool
@@ -377,24 +367,15 @@ auto generatedEnvironmentSampleCountsDifferOnAdjacentFace(const panda::Engine& e
     {
         return std::unexpected {filteredSpecular.error()};
     }
-    const auto singleSamplePixels = renderSpecularEnvironment(engine.getSubmissionManager(),
-                                                              renderer,
-                                                              target,
-                                                              camera,
-                                                              diffuse,
-                                                              *singleSampleSpecular,
-                                                              sphere);
+    const auto singleSampleView = makeSpecularEnvironmentView(camera, diffuse, *singleSampleSpecular, sphere);
+    const auto singleSamplePixels =
+        renderOffscreenPixels(engine.getSubmissionManager(), renderer, singleSampleView, target);
     if (!singleSamplePixels)
     {
         return std::unexpected {singleSamplePixels.error()};
     }
-    const auto filteredPixels = renderSpecularEnvironment(engine.getSubmissionManager(),
-                                                          renderer,
-                                                          target,
-                                                          camera,
-                                                          diffuse,
-                                                          *filteredSpecular,
-                                                          sphere);
+    const auto filteredView = makeSpecularEnvironmentView(camera, diffuse, *filteredSpecular, sphere);
+    const auto filteredPixels = renderOffscreenPixels(engine.getSubmissionManager(), renderer, filteredView, target);
     if (!filteredPixels)
     {
         return std::unexpected {filteredPixels.error()};

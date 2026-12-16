@@ -20,9 +20,9 @@
 #include <panda/Engine.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/vulkan/Error.hpp>
-#include <ranges>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include "VulkanError.hpp"
 #include "resources/BufferResource.hpp"

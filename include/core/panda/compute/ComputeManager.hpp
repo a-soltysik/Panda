@@ -71,7 +71,7 @@ private:
 
     class Impl;
     explicit ComputeManager(core::vulkan::compute::ComputeManagerCreateInfo createInfo);
-    [[nodiscard]] auto submitBatch(detail::ComputeBatchImpl& batch) const -> Result<CompletionPoint>;
+    [[nodiscard]] auto submitBatch(const detail::ComputeBatchImpl& batch) const -> Result<CompletionPoint>;
     void retainBatch() const noexcept;
     void releaseBatch() const noexcept;
     [[nodiscard]] auto hasActiveBatches() const noexcept -> bool;
