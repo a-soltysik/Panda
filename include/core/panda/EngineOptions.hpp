@@ -15,9 +15,9 @@ struct EngineOptions
     /// Default maximum number of lights accepted by the built-in renderer.
     static constexpr std::uint32_t defaultMaxLights {64};
 
-    /// Whether external Vulkan buffers are unavailable, enabled when supported,
+    /// Whether external Vulkan memory export is unavailable, enabled when supported,
     /// or required on the selected device.
-    enum class ExternalBufferSupport : std::uint8_t
+    enum class ExternalMemorySupport : std::uint8_t
     {
         Disabled,
         Optional,
@@ -53,7 +53,7 @@ struct EngineOptions
     /// Ignored by headless Engines.
     PresentationMode presentationMode {PresentationMode::Fifo};
     /// External Vulkan memory export support.
-    ExternalBufferSupport externalBufferSupport {ExternalBufferSupport::Disabled};
+    ExternalMemorySupport externalMemorySupport {ExternalMemorySupport::Disabled};
     /// Initial Engine-wide filtering preset for built-in material textures.
     TextureFilteringPreset textureFilteringPreset {TextureFilteringPreset::Anisotropic8x};
 };

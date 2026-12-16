@@ -6,6 +6,9 @@
 #include <panda/base/Error.hpp>
 #include <panda/cuda/SharedCudaBuffer.hpp>
 #include <panda/interop/ExternalBuffer.hpp>
+#include <panda/interop/ExternalBufferRelease.hpp>
+#include <panda/interop/ExternalMemoryHandle.hpp>
+#include <panda/interop/ExternalSemaphoreHandle.hpp>
 
 #include "CudaAdapter.hpp"
 #include "CudaSessionState.hpp"
@@ -24,17 +27,19 @@ public:
 
     [[nodiscard]] auto getBuffer() const -> panda::Buffer;
     [[nodiscard]] auto getSize() const noexcept -> std::uint64_t;
-    [[nodiscard]] auto submitWork(std::uint64_t vulkanSignalValue, const CudaWorkCallback& work)
+    [[nodiscard]] auto submitWork(ExternalBufferRelease& release, const CudaWorkCallback& work)
         -> Result<CudaWorkSubmission>;
     [[nodiscard]] auto import() -> Result<void>;
 
 private:
-    [[nodiscard]] auto validateSubmission(std::uint64_t vulkanSignalValue, const CudaWorkCallback& work) const
+    [[nodiscard]] auto validateSubmission(const ExternalBufferRelease& release, const CudaWorkCallback& work) const
         -> Result<void>;
     [[nodiscard]] auto waitForVulkan(std::uint64_t value) -> Result<void>;
     [[nodiscard]] auto signalToVulkan(std::uint64_t value) -> Result<void>;
 
     panda::ExternalBuffer _externalBuffer;
+    panda::ExternalMemoryHandle _memoryHandle;
+    panda::ExternalSemaphoreHandle _semaphoreHandle;
     std::shared_ptr<CudaSessionState> _session;
     NativeExternalBufferResult _imported;
     std::optional<NativeExternalSemaphoreResult> _importedSemaphore;

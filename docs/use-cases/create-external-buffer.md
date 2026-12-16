@@ -23,8 +23,8 @@ allocation and, when available, its paired timeline semaphore.
 ## Main flow
 
 1. **Check capabilities.** The application creates `Engine` with
-   `EngineOptions::ExternalBufferSupport::Optional` and reads
-   `engine.getFeatures()`. Without `externalBufferExportEnabled` it uses its
+   `EngineOptions::ExternalMemorySupport::Optional` and reads
+   `engine.getFeatures()`. Without `externalMemoryExportEnabled` it uses its
    fallback. It checks `externalSemaphoreExportEnabled` separately because memory
    can be shared without a safe cross-API handoff.
 2. **Check CUDA availability.** When the application selects CUDA, it may call
@@ -43,7 +43,8 @@ allocation and, when available, its paired timeline semaphore.
    exports its memory handle. Core marks the resource as exportable. When supported,
    it also exports and retains a paired timeline semaphore.
 6. **Import and retain.** The application moves the `ExternalBuffer` into
-   `CudaSession::importBuffer`. CUDA imports and maps the allocation; when present,
+   `CudaSession::importBuffer`. CUDA takes the typed OS handles, imports and maps
+   the allocation; when present,
    it also imports the paired semaphore. The resulting `SharedCudaBuffer` retains
    the resource, mapping and session. Vulkan still owns the buffer, and no GPU work
    has been queued.

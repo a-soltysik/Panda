@@ -990,10 +990,10 @@ TEST_F(EngineLifecycleTest, ReportsOptionalExternalBufferCapabilityAtStartup)
     expectParentsDestroyed(true, false);
 
     auto context =
-        panda::Engine::create({.externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Optional});
+        panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Optional});
 
     ASSERT_TRUE(context);
-    EXPECT_TRUE(context->getFeatures().externalBufferExportEnabled);
+    EXPECT_TRUE(context->getFeatures().externalMemoryExportEnabled);
     EXPECT_EQ(context->getDeviceInfo().deviceUuid.at(0), 1U);
 }
 
@@ -1031,7 +1031,7 @@ TEST_F(EngineLifecycleTest, ExportedBufferUsesTheEngineDeviceUuid)
     expectParentsDestroyed(true, false);
 
     auto engine =
-        panda::Engine::create({.externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Optional});
+        panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Optional});
     ASSERT_TRUE(engine);
     auto exported =
         engine->getExternalBufferManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
@@ -1055,7 +1055,8 @@ TEST_F(EngineLifecycleTest, RejectsExternalBufferOperationsWhenExportIsUnavailab
     const auto released = externalBuffers.releaseToExternal(panda::Buffer {});
     ASSERT_FALSE(released);
     EXPECT_EQ(released.error().code, panda::ErrorCode::Unsupported);
-    const auto acquired = externalBuffers.acquireFromExternal(panda::Buffer {}, panda::ExternalTimelineValue {1});
+    auto release = panda::ExternalBufferRelease {};
+    const auto acquired = externalBuffers.acquireFromExternal(release);
     ASSERT_FALSE(acquired);
     EXPECT_EQ(acquired.error().code, panda::ErrorCode::Unsupported);
 }
@@ -1073,14 +1074,15 @@ TEST_F(EngineLifecycleTest, RejectsEmptyHandoffsWhenMemoryExportIsAvailable)
     expectDevice(false, success, false, true);
     expectParentsDestroyed(true, false);
     auto context =
-        panda::Engine::create({.externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Optional});
+        panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Optional});
     ASSERT_TRUE(context);
 
     auto& externalBuffers = context->getExternalBufferManager();
     const auto released = externalBuffers.releaseToExternal(panda::Buffer {});
     ASSERT_FALSE(released);
     EXPECT_EQ(released.error().code, panda::ErrorCode::InvalidArgument);
-    const auto acquired = externalBuffers.acquireFromExternal(panda::Buffer {}, panda::ExternalTimelineValue {1});
+    auto release = panda::ExternalBufferRelease {};
+    const auto acquired = externalBuffers.acquireFromExternal(release);
     ASSERT_FALSE(acquired);
     EXPECT_EQ(acquired.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -1090,9 +1092,6 @@ TEST_F(EngineLifecycleTest, RejectsEmptyHandoffsWhenMemoryExportIsAvailable)
     const auto ordinaryRelease = externalBuffers.releaseToExternal(*ordinary);
     ASSERT_FALSE(ordinaryRelease);
     EXPECT_EQ(ordinaryRelease.error().code, panda::ErrorCode::InvalidArgument);
-    const auto ordinaryAcquire = externalBuffers.acquireFromExternal(*ordinary, panda::ExternalTimelineValue {1});
-    ASSERT_FALSE(ordinaryAcquire);
-    EXPECT_EQ(ordinaryAcquire.error().code, panda::ErrorCode::InvalidArgument);
 }
 
 TEST_F(EngineLifecycleTest, ReportsOptionalExternalBufferCapabilityUnavailableAtStartup)
@@ -1104,10 +1103,10 @@ TEST_F(EngineLifecycleTest, ReportsOptionalExternalBufferCapabilityUnavailableAt
     expectParentsDestroyed(true, false);
 
     auto context =
-        panda::Engine::create({.externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Optional});
+        panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Optional});
 
     ASSERT_TRUE(context);
-    EXPECT_FALSE(context->getFeatures().externalBufferExportEnabled);
+    EXPECT_FALSE(context->getFeatures().externalMemoryExportEnabled);
 }
 
 TEST_F(EngineLifecycleTest, RequiresExternalBufferCapabilityBeforePublishingEngine)
@@ -1118,7 +1117,7 @@ TEST_F(EngineLifecycleTest, RequiresExternalBufferCapabilityBeforePublishingEngi
     expectParentsDestroyed(false, false);
 
     const auto context =
-        panda::Engine::create({.externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Required});
+        panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Required});
 
     ASSERT_FALSE(context);
     EXPECT_EQ(context.error().code, panda::ErrorCode::Unsupported);
@@ -1134,10 +1133,10 @@ TEST_F(EngineLifecycleTest, EnablesTimelineSemaphoreExportWhenTheTimelineQueryIs
     expectParentsDestroyed(true, false);
 
     auto context =
-        panda::Engine::create({.externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Optional});
+        panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Optional});
 
     ASSERT_TRUE(context);
-    EXPECT_TRUE(context->getFeatures().externalBufferExportEnabled);
+    EXPECT_TRUE(context->getFeatures().externalMemoryExportEnabled);
     EXPECT_TRUE(context->getFeatures().externalSemaphoreExportEnabled);
 }
 
@@ -1151,10 +1150,10 @@ TEST_F(EngineLifecycleTest, DoesNotEnableBinaryOnlyExternalSemaphoreSupportForTi
     expectParentsDestroyed(true, false);
 
     auto context =
-        panda::Engine::create({.externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Optional});
+        panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Optional});
 
     ASSERT_TRUE(context);
-    EXPECT_TRUE(context->getFeatures().externalBufferExportEnabled);
+    EXPECT_TRUE(context->getFeatures().externalMemoryExportEnabled);
     EXPECT_FALSE(context->getFeatures().externalSemaphoreExportEnabled);
 }
 

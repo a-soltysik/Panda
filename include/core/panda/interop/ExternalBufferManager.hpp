@@ -8,8 +8,9 @@
 #include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/interop/ExternalBuffer.hpp>
-#include <panda/interop/ExternalTimelineValue.hpp>
+#include <panda/interop/ExternalBufferRelease.hpp>
 #include <panda/resources/Buffer.hpp>
+#include <panda/submission/CompletionPoint.hpp>
 
 namespace panda
 {
@@ -39,18 +40,17 @@ public:
 
     /// @brief Releases a Buffer view to an external GPU API and signals its timeline semaphore.
     /// @param buffer An external buffer view returned by its owning adapter.
-    /// @return The timeline value that the external API must wait for, or an error before submission.
-    /// The returned value leaves room for the external API's next signal value.
+    /// @return A token containing the Vulkan wait value, next external signal value,
+    /// and identity of this buffer cycle, or an error before submission.
     /// The queue operation does not wait on the CPU. No unsubmitted upload batch may be alive.
-    [[nodiscard]] auto releaseToExternal(const Buffer& buffer) -> Result<ExternalTimelineValue>;
+    [[nodiscard]] auto releaseToExternal(const Buffer& buffer) -> Result<ExternalBufferRelease>;
 
-    /// @brief Queues a wait for the external timeline signal and reacquires Vulkan ownership.
-    /// @param buffer The same external Buffer view passed to releaseToExternal.
-    /// @param externalSignalValue The next value returned by external GPU work.
-    /// @return Success once the wait and ownership barrier are submitted, or an error before submission.
+    /// @brief Queues the external timeline wait and reacquires Vulkan ownership.
+    /// @param release The unconsumed token returned by releaseToExternal for this buffer cycle.
+    /// The external adapter must queue its signal at the token's signal value first.
+    /// @return A completion point for the accepted acquire, or an error before submission.
     /// Later Vulkan queue work follows the acquire without a CPU wait.
-    [[nodiscard]] auto acquireFromExternal(const Buffer& buffer, ExternalTimelineValue externalSignalValue)
-        -> Result<void>;
+    [[nodiscard]] auto acquireFromExternal(ExternalBufferRelease& release) -> Result<CompletionPoint>;
 
 private:
     friend class Engine;

@@ -2,24 +2,29 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <expected>
-#include <limits>
 #include <panda/DeviceUuid.hpp>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/cuda/CudaSession.hpp>
 #include <panda/cuda/SharedCudaBuffer.hpp>
+#include <panda/interop/ExternalBuffer.hpp>
+#include <panda/interop/ExternalBufferManager.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
+
+#ifdef __linux__
+#    include <unistd.h>
+#endif
 
 #include "FakeHandle.hpp"
 #include "ScopedMock.hpp"
@@ -57,12 +62,98 @@ void expectCudaDeviceAndStream(panda::test::CudaRuntimeMock& cudaRuntime,
     ON_CALL(cudaRuntime, cudaStreamDestroy(stream)).WillByDefault(testing::Return(cudaSuccess));
     EXPECT_CALL(cudaRuntime, cudaStreamDestroy(stream)).Times(1);
 }
+
+auto createHandoffBuffers(const panda::ExternalBufferManager& externalBuffers)
+    -> panda::Result<std::array<panda::ExternalBuffer, 3>>
+{
+    auto buffers = std::array<panda::ExternalBuffer, 3> {};
+    for (auto& buffer : buffers)
+    {
+        auto created = externalBuffers.createBuffer({.size = 1024, .usage = ::panda::BufferUsage::Storage});
+        if (!created)
+        {
+            return std::unexpected {created.error()};
+        }
+        if (!created->hasSemaphore())
+        {
+            return std::unexpected {
+                panda::makeError(panda::ErrorCode::Unsupported, "External timeline semaphore export is unavailable")};
+        }
+        buffer = std::move(*created);
+    }
+    return buffers;
+}
+
+auto importHandoffBuffers(panda::cuda::CudaSession& session, std::array<panda::ExternalBuffer, 3>& buffers)
+    -> panda::Result<std::array<panda::cuda::SharedCudaBuffer, 3>>
+{
+    auto imported = std::array<panda::cuda::SharedCudaBuffer, 3> {};
+    for (auto index = std::size_t {}; index < imported.size(); ++index)
+    {
+        auto result = session.importBuffer(std::move(buffers.at(index)));
+        if (!result)
+        {
+            return std::unexpected {result.error()};
+        }
+        imported.at(index) = std::move(*result);
+    }
+    return imported;
+}
+
+auto releaseHandoffBuffers(panda::ExternalBufferManager& externalBuffers,
+                           const std::array<panda::cuda::SharedCudaBuffer, 3>& buffers)
+    -> panda::Result<std::array<panda::ExternalBufferRelease, 3>>
+{
+    auto releases = std::array<panda::ExternalBufferRelease, 3> {};
+    for (auto index = std::size_t {}; index < releases.size(); ++index)
+    {
+        auto release = externalBuffers.releaseToExternal(buffers.at(index).getBuffer());
+        if (!release)
+        {
+            return std::unexpected {release.error()};
+        }
+        EXPECT_EQ(release->getWaitValue().getValue(), 1U);
+        EXPECT_EQ(release->getSignalValue().getValue(), 2U);
+        releases.at(index) = std::move(*release);
+    }
+    return releases;
+}
+
+void expectHandoffCleanup(panda::test::CudaRuntimeMock& cudaRuntime,
+                          cudaStream_t stream,
+                          const std::array<cudaExternalSemaphore_t, 3>& semaphores,
+                          const std::array<void*, 3>& devicePointers,
+                          const std::array<cudaExternalMemory_t, 3>& memories)
+{
+    ON_CALL(cudaRuntime, cudaStreamSynchronize(stream)).WillByDefault(testing::Return(cudaSuccess));
+    EXPECT_CALL(cudaRuntime, cudaStreamSynchronize(stream)).Times(3);
+    for (auto* const semaphore : semaphores)
+    {
+        ON_CALL(cudaRuntime, cudaDestroyExternalSemaphore(semaphore)).WillByDefault(testing::Return(cudaSuccess));
+        EXPECT_CALL(cudaRuntime, cudaDestroyExternalSemaphore(semaphore)).Times(1);
+    }
+    for (auto* const devicePointer : devicePointers)
+    {
+        ON_CALL(cudaRuntime, cudaFree(devicePointer)).WillByDefault(testing::Return(cudaSuccess));
+        EXPECT_CALL(cudaRuntime, cudaFree(devicePointer)).Times(1);
+    }
+    for (auto* const memory : memories)
+    {
+        ON_CALL(cudaRuntime, cudaDestroyExternalMemory(memory)).WillByDefault(testing::Return(cudaSuccess));
+        EXPECT_CALL(cudaRuntime, cudaDestroyExternalMemory(memory)).Times(1);
+    }
+}
+
+void releaseImportedBuffers(std::array<panda::cuda::SharedCudaBuffer, 3>& buffers)
+{
+    std::ranges::fill(buffers, panda::cuda::SharedCudaBuffer {});
+}
 }
 
 TEST(ExternalBufferCudaSystem, ReleasesImportedMemoryWhenSemaphoreImportFails)
 {
     auto context =
-        panda::Engine::create({.externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Required});
+        panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Required});
     if (!context && context.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << context.error().message;
@@ -101,6 +192,9 @@ TEST(ExternalBufferCudaSystem, ReleasesImportedMemoryWhenSemaphoreImportFails)
         .WillByDefault([&](auto* output, const auto* descriptor) {
             EXPECT_EQ(descriptor->type, memoryHandleType);
             EXPECT_EQ(descriptor->flags, cudaExternalMemoryDedicated);
+#ifdef __linux__
+            EXPECT_EQ(close(descriptor->handle.fd), 0);
+#endif
             *output = memory;
             return cudaSuccess;
         });
@@ -149,7 +243,7 @@ TEST(ExternalBufferCudaSystem, ReleasesImportedMemoryWhenSemaphoreImportFails)
 TEST(ExternalBufferCudaSystem, RejectsDeviceUuidMismatchBeforeNativeImport)
 {
     auto context =
-        panda::Engine::create({.externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Required});
+        panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Required});
     if (!context && context.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << context.error().message;
@@ -182,61 +276,73 @@ TEST(ExternalBufferCudaSystem, RejectsDeviceUuidMismatchBeforeNativeImport)
 TEST(ExternalBufferCudaSystem, QueuesWorkBetweenTimelineWaitAndSignal)
 {
     auto context =
-        panda::Engine::create({.externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Required});
+        panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Required});
     if (!context && context.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << context.error().message;
     }
     ASSERT_TRUE(context) << context.error().message;
 
-    auto buffer =
-        context->getExternalBufferManager().createBuffer({.size = 1024, .usage = ::panda::BufferUsage::Storage});
-    if (!buffer && buffer.error().code == panda::ErrorCode::Unsupported)
+    auto& externalBuffers = context->getExternalBufferManager();
+    auto buffersResult = createHandoffBuffers(externalBuffers);
+    if (!buffersResult && buffersResult.error().code == panda::ErrorCode::Unsupported)
     {
-        GTEST_SKIP() << buffer.error().message;
+        GTEST_SKIP() << buffersResult.error().message;
     }
-    ASSERT_TRUE(buffer) << buffer.error().message;
-    if (!buffer->hasSemaphore())
-    {
-        GTEST_SKIP() << "The selected Vulkan device cannot export a timeline semaphore";
-    }
+    ASSERT_TRUE(buffersResult) << buffersResult.error().message;
+    auto buffers = std::move(*buffersResult);
 
     auto cudaRuntime = panda::test::ScopedMock<panda::test::CudaRuntimeMock> {};
     const auto deviceUuid = context->getDeviceInfo().deviceUuid;
     auto* const stream = fakeHandle<cudaStream_t>(5);
-    expectCudaDeviceAndStream(cudaRuntime, deviceUuid, stream, 16);
-    auto* const memory = fakeHandle<cudaExternalMemory_t>(6);
-    auto* const semaphore = fakeHandle<cudaExternalSemaphore_t>(7);
-    auto* const devicePointer = fakeHandle<void*>(8);
+    expectCudaDeviceAndStream(cudaRuntime, deviceUuid, stream, 24);
+    const auto memories = std::array {fakeHandle<cudaExternalMemory_t>(6),
+                                      fakeHandle<cudaExternalMemory_t>(16),
+                                      fakeHandle<cudaExternalMemory_t>(26)};
+    const auto semaphores = std::array {fakeHandle<cudaExternalSemaphore_t>(7),
+                                        fakeHandle<cudaExternalSemaphore_t>(17),
+                                        fakeHandle<cudaExternalSemaphore_t>(27)};
+    const auto devicePointers = std::array {fakeHandle<void*>(8), fakeHandle<void*>(18), fakeHandle<void*>(28)};
+    auto importIndex = std::size_t {};
+    auto mapIndex = std::size_t {};
+    auto semaphoreIndex = std::size_t {};
     auto callOrder = std::vector<int> {};
 
-    constexpr auto waitValues = std::array<std::uint64_t, 5> {1, 1, 3, 5, 7};
-    constexpr auto waitOrder = std::array {1, 2, 5, 8, 11};
-    constexpr auto waitResults = std::array {cudaErrorNotSupported, cudaSuccess, cudaSuccess, cudaSuccess, cudaSuccess};
+    constexpr auto waitValues = std::array<std::uint64_t, 4> {1, 1, 1, 1};
+    constexpr auto waitOrder = std::array {1, 2, 5, 8};
+    constexpr auto waitResults = std::array {cudaErrorNotSupported, cudaSuccess, cudaSuccess, cudaSuccess};
     auto waitIndex = std::size_t {};
-    constexpr auto signalValues = std::array<std::uint64_t, 4> {2, 4, 6, 8};
-    constexpr auto signalOrder = std::array {4, 7, 10, 13};
-    constexpr auto signalResults = std::array {cudaSuccess, cudaSuccess, cudaSuccess, cudaErrorNotSupported};
+    constexpr auto signalValues = std::array<std::uint64_t, 3> {2, 2, 2};
+    constexpr auto signalOrder = std::array {4, 7, 10};
+    constexpr auto signalResults = std::array {cudaSuccess, cudaSuccess, cudaErrorNotSupported};
     auto signalIndex = std::size_t {};
     ON_CALL(cudaRuntime, cudaImportExternalMemory(testing::NotNull(), testing::NotNull()))
-        .WillByDefault([&](auto* output, const auto*) {
-            *output = memory;
+        .WillByDefault([&](auto* output, [[maybe_unused]] const auto* descriptor) {
+            auto* const imported = memories.at(importIndex++);
+#ifdef __linux__
+            EXPECT_EQ(close(descriptor->handle.fd), 0);
+#endif
+            *output = imported;
             return cudaSuccess;
         });
-    EXPECT_CALL(cudaRuntime, cudaImportExternalMemory(testing::NotNull(), testing::NotNull())).Times(1);
-    ON_CALL(cudaRuntime, cudaExternalMemoryGetMappedBuffer(testing::NotNull(), memory, testing::NotNull()))
+    EXPECT_CALL(cudaRuntime, cudaImportExternalMemory(testing::NotNull(), testing::NotNull())).Times(3);
+    ON_CALL(cudaRuntime, cudaExternalMemoryGetMappedBuffer(testing::NotNull(), testing::_, testing::NotNull()))
         .WillByDefault([&](auto* output, auto, const auto*) {
-            *output = devicePointer;
+            *output = devicePointers.at(mapIndex++);
             return cudaSuccess;
         });
-    EXPECT_CALL(cudaRuntime, cudaExternalMemoryGetMappedBuffer(testing::NotNull(), memory, testing::NotNull()))
-        .Times(1);
+    EXPECT_CALL(cudaRuntime, cudaExternalMemoryGetMappedBuffer(testing::NotNull(), testing::_, testing::NotNull()))
+        .Times(3);
     ON_CALL(cudaRuntime, cudaImportExternalSemaphore(testing::NotNull(), testing::NotNull()))
-        .WillByDefault([&](auto* output, const auto*) {
-            *output = semaphore;
+        .WillByDefault([&](auto* output, [[maybe_unused]] const auto* descriptor) {
+            auto* const imported = semaphores.at(semaphoreIndex++);
+#ifdef __linux__
+            EXPECT_EQ(close(descriptor->handle.fd), 0);
+#endif
+            *output = imported;
             return cudaSuccess;
         });
-    EXPECT_CALL(cudaRuntime, cudaImportExternalSemaphore(testing::NotNull(), testing::NotNull())).Times(1);
+    EXPECT_CALL(cudaRuntime, cudaImportExternalSemaphore(testing::NotNull(), testing::NotNull())).Times(3);
     ON_CALL(cudaRuntime, cudaWaitExternalSemaphoresAsync(testing::NotNull(), testing::NotNull(), 1, stream))
         .WillByDefault([&](const auto*, const auto* params, auto, auto) {
             EXPECT_EQ(params->params.fence.value, waitValues.at(waitIndex));
@@ -244,7 +350,7 @@ TEST(ExternalBufferCudaSystem, QueuesWorkBetweenTimelineWaitAndSignal)
             return waitResults.at(waitIndex++);
         });
     EXPECT_CALL(cudaRuntime, cudaWaitExternalSemaphoresAsync(testing::NotNull(), testing::NotNull(), 1, stream))
-        .Times(5);
+        .Times(4);
     ON_CALL(cudaRuntime, cudaSignalExternalSemaphoresAsync(testing::NotNull(), testing::NotNull(), 1, stream))
         .WillByDefault([&](const auto*, const auto* params, auto, auto) {
             EXPECT_EQ(params->params.fence.value, signalValues.at(signalIndex));
@@ -252,103 +358,90 @@ TEST(ExternalBufferCudaSystem, QueuesWorkBetweenTimelineWaitAndSignal)
             return signalResults.at(signalIndex++);
         });
     EXPECT_CALL(cudaRuntime, cudaSignalExternalSemaphoresAsync(testing::NotNull(), testing::NotNull(), 1, stream))
-        .Times(4);
-    ON_CALL(cudaRuntime, cudaStreamSynchronize(stream)).WillByDefault(testing::Return(cudaSuccess));
-    EXPECT_CALL(cudaRuntime, cudaStreamSynchronize(stream)).Times(1);
-    ON_CALL(cudaRuntime, cudaDestroyExternalSemaphore(semaphore)).WillByDefault(testing::Return(cudaSuccess));
-    EXPECT_CALL(cudaRuntime, cudaDestroyExternalSemaphore(semaphore)).Times(1);
-    ON_CALL(cudaRuntime, cudaFree(devicePointer)).WillByDefault(testing::Return(cudaSuccess));
-    EXPECT_CALL(cudaRuntime, cudaFree(devicePointer)).Times(1);
-    ON_CALL(cudaRuntime, cudaDestroyExternalMemory(memory)).WillByDefault(testing::Return(cudaSuccess));
-    EXPECT_CALL(cudaRuntime, cudaDestroyExternalMemory(memory)).Times(1);
+        .Times(3);
+    expectHandoffCleanup(cudaRuntime, stream, semaphores, devicePointers, memories);
 
     auto session = panda::cuda::CudaSession::create(context->getDeviceInfo().deviceUuid);
     ASSERT_TRUE(session) << session.error().message;
-    auto imported = session->importBuffer(std::move(*buffer));
-    ASSERT_TRUE(imported) << imported.error().message;
-    auto invalid = imported->submitWork(panda::ExternalTimelineValue {0}, {});
+    auto importedResult = importHandoffBuffers(*session, buffers);
+    ASSERT_TRUE(importedResult) << importedResult.error().message;
+    auto imported = std::move(*importedResult);
+    auto releasesResult = releaseHandoffBuffers(externalBuffers, imported);
+    ASSERT_TRUE(releasesResult) << releasesResult.error().message;
+    auto releases = std::move(*releasesResult);
+    auto invalidRelease = panda::ExternalBufferRelease {};
+    auto invalid = imported.at(0).submitWork(invalidRelease, {});
     ASSERT_FALSE(invalid);
     EXPECT_EQ(invalid.error().code, panda::ErrorCode::InvalidArgument);
 
     auto callbackCalled = false;
-    const auto overflowValue =
-        imported->submitWork(panda::ExternalTimelineValue {std::numeric_limits<std::uint64_t>::max()},
-                             [&](auto, auto, auto) -> panda::Result<void> {
-                                 callbackCalled = true;
-                                 return {};
-                             });
-    ASSERT_FALSE(overflowValue);
-    EXPECT_EQ(overflowValue.error().code, panda::ErrorCode::InvalidArgument);
+    const auto wrongBuffer = imported.at(0).submitWork(releases.at(1), [&](auto, auto, auto) -> panda::Result<void> {
+        callbackCalled = true;
+        return {};
+    });
+    ASSERT_FALSE(wrongBuffer);
+    EXPECT_EQ(wrongBuffer.error().code, panda::ErrorCode::InvalidArgument);
     EXPECT_FALSE(callbackCalled);
 
-    const auto wrongValue =
-        imported->submitWork(panda::ExternalTimelineValue {2}, [&](auto, auto, auto) -> panda::Result<void> {
-            callbackCalled = true;
-            return {};
-        });
-    ASSERT_FALSE(wrongValue);
-    EXPECT_EQ(wrongValue.error().code, panda::ErrorCode::InvalidArgument);
+    const auto noCallback = imported.at(0).submitWork(releases.at(0), {});
+    ASSERT_FALSE(noCallback);
+    EXPECT_EQ(noCallback.error().code, panda::ErrorCode::InvalidArgument);
     EXPECT_FALSE(callbackCalled);
 
-    const auto failedWait =
-        imported->submitWork(panda::ExternalTimelineValue {1}, [&](auto, auto, auto) -> panda::Result<void> {
-            callbackCalled = true;
-            return {};
-        });
+    const auto failedWait = imported.at(0).submitWork(releases.at(0), [&](auto, auto, auto) -> panda::Result<void> {
+        callbackCalled = true;
+        return {};
+    });
     ASSERT_FALSE(failedWait);
     EXPECT_EQ(failedWait.error().code, panda::ErrorCode::Unsupported);
     EXPECT_FALSE(callbackCalled);
 
-    const auto submitted = imported->submitWork(panda::ExternalTimelineValue {1},
-                                                [&](auto callbackStream, auto* callbackBuffer, auto size) {
-                                                    EXPECT_EQ(callbackStream, stream);
-                                                    EXPECT_EQ(callbackBuffer, devicePointer);
-                                                    EXPECT_EQ(size, 1024U);
-                                                    callOrder.push_back(3);
-                                                    return panda::Result<void> {};
-                                                });
-    ASSERT_TRUE(submitted) << submitted.error().message;
-    EXPECT_EQ(submitted->signalValue.getValue(), 2U);
-    EXPECT_TRUE(submitted->workResult);
-
-    const auto failedWork =
-        imported->submitWork(panda::ExternalTimelineValue {3}, [&](auto, auto*, auto) -> panda::Result<void> {
-            callOrder.push_back(6);
-            return std::unexpected {panda::makeError(panda::ErrorCode::BackendFailure, "injected callback failure")};
+    const auto submitted =
+        imported.at(0).submitWork(releases.at(0), [&](auto callbackStream, auto* callbackBuffer, auto size) {
+            EXPECT_EQ(callbackStream, stream);
+            EXPECT_EQ(callbackBuffer, devicePointers.at(0));
+            EXPECT_EQ(size, 1024U);
+            callOrder.push_back(3);
+            return panda::Result<void> {};
         });
+    ASSERT_TRUE(submitted) << submitted.error().message;
+    EXPECT_TRUE(submitted->workResult);
+    const auto reusedRelease = imported.at(0).submitWork(releases.at(0), [](auto, auto*, auto) {
+        return panda::Result<void> {};
+    });
+    ASSERT_FALSE(reusedRelease);
+    EXPECT_EQ(reusedRelease.error().code, panda::ErrorCode::InvalidArgument);
+
+    const auto failedWork = imported.at(1).submitWork(releases.at(1), [&](auto, auto*, auto) -> panda::Result<void> {
+        callOrder.push_back(6);
+        return std::unexpected {panda::makeError(panda::ErrorCode::BackendFailure, "injected callback failure")};
+    });
     ASSERT_TRUE(failedWork) << failedWork.error().message;
-    EXPECT_EQ(failedWork->signalValue.getValue(), 4U);
     ASSERT_FALSE(failedWork->workResult);
     EXPECT_EQ(failedWork->workResult.error().code, panda::ErrorCode::BackendFailure);
 
-    const auto thrownWork =
-        imported->submitWork(panda::ExternalTimelineValue {5}, [](auto, auto*, auto) -> panda::Result<void> {
-            throw std::runtime_error {"injected callback exception"};
-        });
-    ASSERT_TRUE(thrownWork) << thrownWork.error().message;
-    EXPECT_EQ(thrownWork->signalValue.getValue(), 6U);
-    ASSERT_FALSE(thrownWork->workResult);
-    EXPECT_NE(thrownWork->workResult.error().message.find("injected callback exception"), std::string::npos);
-
     auto callbackRanBeforeSignalFailure = false;
-    const auto failedSignal = imported->submitWork(panda::ExternalTimelineValue {7}, [&](auto, auto*, auto) {
+    const auto failedSignal = imported.at(2).submitWork(releases.at(2), [&](auto, auto*, auto) {
         callbackRanBeforeSignalFailure = true;
-        callOrder.push_back(12);
+        callOrder.push_back(9);
         return panda::Result<void> {};
     });
     ASSERT_FALSE(failedSignal);
     EXPECT_EQ(failedSignal.error().code, panda::ErrorCode::Unsupported);
     EXPECT_TRUE(callbackRanBeforeSignalFailure);
     auto callbackRanAfterSignalFailure = false;
-    const auto faultedHandoff = imported->submitWork(panda::ExternalTimelineValue {7}, [&](auto, auto*, auto) {
+    const auto faultedHandoff = imported.at(2).submitWork(releases.at(2), [&](auto, auto*, auto) {
         callbackRanAfterSignalFailure = true;
         return panda::Result<void> {};
     });
     ASSERT_FALSE(faultedHandoff);
     EXPECT_EQ(faultedHandoff.error().code, panda::ErrorCode::BackendFailure);
     EXPECT_FALSE(callbackRanAfterSignalFailure);
-    EXPECT_EQ(callOrder, (std::vector<int> {1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13}));
+    const auto blockedAcquire = externalBuffers.acquireFromExternal(releases.at(2));
+    ASSERT_FALSE(blockedAcquire);
+    EXPECT_EQ(blockedAcquire.error().code, panda::ErrorCode::BackendFailure);
+    EXPECT_EQ(callOrder, (std::vector<int> {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}));
 
-    *imported = panda::cuda::SharedCudaBuffer {};
+    releaseImportedBuffers(imported);
     EXPECT_TRUE(session->close());
 }

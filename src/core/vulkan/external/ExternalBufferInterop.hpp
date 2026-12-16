@@ -10,6 +10,7 @@
 #include <panda/interop/ExternalBuffer.hpp>
 #include <panda/interop/ExternalSemaphoreHandle.hpp>
 #include <panda/resources/Buffer.hpp>
+#include <panda/submission/CompletionPoint.hpp>
 #include <string>
 #include <utility>
 #include <vector>
@@ -65,7 +66,8 @@ public:
     [[nodiscard]] auto supportsSemaphoreExport() const noexcept -> bool;
     [[nodiscard]] auto createBuffer(const BufferDesc& description) -> Result<ExternalBuffer>;
     [[nodiscard]] auto release(const Buffer& buffer) -> Result<std::uint64_t>;
-    [[nodiscard]] auto acquire(const Buffer& buffer, std::uint64_t externalSignalValue) -> Result<void>;
+    [[nodiscard]] auto acquire(const Buffer& buffer, std::uint64_t waitValue, std::uint64_t externalSignalValue)
+        -> Result<CompletionPoint>;
     [[nodiscard]] auto drain(std::uint64_t timeoutNanoseconds) -> Result<void>;
 
 private:
@@ -79,7 +81,7 @@ private:
     [[nodiscard]] auto getHandoffBuffer(const Buffer& buffer) const -> Result<HandoffBuffer>;
     [[nodiscard]] auto submitHandoff(const HandoffBuffer& buffer,
                                      ExternalBufferOwnershipTransferDirection direction,
-                                     std::uint64_t semaphoreValue) -> Result<void>;
+                                     std::uint64_t semaphoreValue) -> Result<std::uint64_t>;
     [[nodiscard]] auto prepareHandoff() -> Result<void>;
     [[nodiscard]] auto collectCompleted() -> Result<void>;
     [[nodiscard]] auto collectPending() -> Result<void>;

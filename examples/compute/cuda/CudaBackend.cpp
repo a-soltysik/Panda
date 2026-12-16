@@ -42,7 +42,7 @@ void CudaBackend::update(float deltaSeconds)
     }
     const auto buffer = _buffer.getBuffer();
     auto& externalBuffers = _engine.getExternalBufferManager();
-    const auto released = panda::expect(externalBuffers.releaseToExternal(buffer), "Release buffer to CUDA");
+    auto released = panda::expect(externalBuffers.releaseToExternal(buffer), "Release buffer to CUDA");
     const auto submitted = panda::expect(
         _buffer.submitWork(
             released,
@@ -57,7 +57,8 @@ void CudaBackend::update(float deltaSeconds)
                 return {};
             }),
         "Submit CUDA update");
-    panda::expect(externalBuffers.acquireFromExternal(buffer, submitted.signalValue), "Reacquire buffer for Vulkan");
+    [[maybe_unused]] const auto acquired =
+        panda::expect(externalBuffers.acquireFromExternal(released), "Reacquire buffer for Vulkan");
     panda::expect(submitted.workResult, "Queue CUDA instance update");
 }
 

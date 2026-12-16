@@ -20,7 +20,7 @@ TEST(ExternalBufferSystem, CreatesDedicatedBufferAndOwnsPlatformHandle)
 {
     auto context =
         panda::Engine::create({.applicationName = "Panda external buffer smoke",
-                               .externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Required});
+                               .externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Required});
     if (!context && context.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << context.error().message;
@@ -38,7 +38,7 @@ TEST(ExternalBufferSystem, CreatesDedicatedBufferAndOwnsPlatformHandle)
     EXPECT_TRUE(created->getBuffer().isValid());
     EXPECT_EQ(created->getSize(), 1024);
     EXPECT_GE(created->getAllocationSize(), created->getSize());
-    EXPECT_TRUE(created->getHandle().isValid());
+    EXPECT_TRUE(created->getMemoryHandle().isValid());
     EXPECT_EQ(created->hasSemaphore(), context->getFeatures().externalSemaphoreExportEnabled);
     EXPECT_EQ(created->getSemaphoreHandle().isValid(), created->hasSemaphore());
 #ifdef _WIN32
@@ -52,12 +52,23 @@ TEST(ExternalBufferSystem, CreatesDedicatedBufferAndOwnsPlatformHandle)
         EXPECT_EQ(created->getSemaphoreHandle().getType(), panda::ExternalSemaphoreHandleType::OpaqueFd);
     }
 #endif
+    auto memoryHandle = created->takeMemoryHandle();
+    EXPECT_TRUE(memoryHandle.isValid());
+    EXPECT_FALSE(created->getMemoryHandle().isValid());
+    EXPECT_TRUE(created->isValid());
+    if (created->hasSemaphore())
+    {
+        auto semaphoreHandle = created->takeSemaphoreHandle();
+        EXPECT_TRUE(semaphoreHandle.isValid());
+        EXPECT_FALSE(created->getSemaphoreHandle().isValid());
+        EXPECT_TRUE(created->hasSemaphore());
+    }
 }
 
 TEST(ExternalBufferSystem, RejectsOrdinaryAndForeignEngineBuffers)
 {
     const auto options =
-        panda::EngineOptions {.externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Required};
+        panda::EngineOptions {.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Required};
     auto owner = panda::Engine::create(options);
     if (!owner && owner.error().code == panda::ErrorCode::Unsupported)
     {
@@ -91,13 +102,22 @@ TEST(ExternalBufferSystem, RejectsOrdinaryAndForeignEngineBuffers)
     const auto foreignRelease = owner->getExternalBufferManager().releaseToExternal(external->getBuffer());
     ASSERT_FALSE(foreignRelease);
     EXPECT_EQ(foreignRelease.error().code, panda::ErrorCode::InvalidArgument);
+    if (external->hasSemaphore())
+    {
+        auto release = foreignOwner->getExternalBufferManager().releaseToExternal(external->getBuffer());
+        ASSERT_TRUE(release) << release.error().message;
+        const auto foreignAcquire = owner->getExternalBufferManager().acquireFromExternal(*release);
+        ASSERT_FALSE(foreignAcquire);
+        EXPECT_EQ(foreignAcquire.error().code, panda::ErrorCode::InvalidArgument);
+        EXPECT_EQ(release->getWaitValue().getValue(), 1U);
+    }
 }
 
 TEST(ExternalBufferSystem, ReleaseSignalsTimelineAndPreventsVulkanUploadsUntilAcquire)
 {
     auto context =
         panda::Engine::create({.applicationName = "Panda external handoff smoke",
-                               .externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Required});
+                               .externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Required});
     if (!context && context.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << context.error().message;
@@ -125,16 +145,13 @@ TEST(ExternalBufferSystem, ReleaseSignalsTimelineAndPreventsVulkanUploadsUntilAc
     }
 
     const auto externalView = buffer->getBuffer();
-    const auto released = externalBuffers.releaseToExternal(externalView);
+    auto released = externalBuffers.releaseToExternal(externalView);
     ASSERT_TRUE(released) << released.error().message;
-    EXPECT_EQ(released->getValue(), 1);
+    EXPECT_EQ(released->getWaitValue().getValue(), 1U);
+    EXPECT_EQ(released->getSignalValue().getValue(), 2U);
     const auto duplicateRelease = externalBuffers.releaseToExternal(externalView);
     ASSERT_FALSE(duplicateRelease);
     EXPECT_EQ(duplicateRelease.error().code, panda::ErrorCode::InvalidArgument);
-    const auto wrongAcquire = externalBuffers.acquireFromExternal(externalView, *released);
-    ASSERT_FALSE(wrongAcquire);
-    EXPECT_EQ(wrongAcquire.error().code, panda::ErrorCode::InvalidArgument);
-
     auto batch = context->getSubmissionManager().createUploadBatch();
     const auto bytes = std::array<std::byte, 4> {};
     const auto blockedUpload = batch.write(externalView, 0, bytes);

@@ -9,6 +9,7 @@
 #include <panda/interop/ExternalMemoryHandle.hpp>
 #include <panda/interop/ExternalSemaphoreHandle.hpp>
 #include <panda/resources/Buffer.hpp>
+#include <utility>
 
 #include "resources/BufferResource.hpp"
 
@@ -27,19 +28,14 @@ auto ExternalBuffer::getBuffer() const -> Buffer
     return _buffer;
 }
 
-auto ExternalBuffer::getHandle() noexcept -> ExternalMemoryHandle&
+auto ExternalBuffer::getMemoryHandle() const noexcept -> const ExternalMemoryHandle&
 {
     return _handle;
 }
 
-auto ExternalBuffer::getHandle() const noexcept -> const ExternalMemoryHandle&
+auto ExternalBuffer::takeMemoryHandle() noexcept -> ExternalMemoryHandle
 {
-    return _handle;
-}
-
-auto ExternalBuffer::getSemaphoreHandle() noexcept -> ExternalSemaphoreHandle&
-{
-    return _semaphoreHandle;
+    return std::move(_handle);
 }
 
 auto ExternalBuffer::getSemaphoreHandle() const noexcept -> const ExternalSemaphoreHandle&
@@ -47,10 +43,14 @@ auto ExternalBuffer::getSemaphoreHandle() const noexcept -> const ExternalSemaph
     return _semaphoreHandle;
 }
 
+auto ExternalBuffer::takeSemaphoreHandle() noexcept -> ExternalSemaphoreHandle
+{
+    return std::move(_semaphoreHandle);
+}
+
 auto ExternalBuffer::hasSemaphore() const noexcept -> bool
 {
-    return _buffer.isValid() && _semaphoreHandle.isValid() &&
-           detail::BufferResource::getResource(_buffer)->getExternalSemaphore() != nullptr;
+    return _buffer.isValid() && detail::BufferResource::getResource(_buffer)->getExternalSemaphore() != nullptr;
 }
 
 auto ExternalBuffer::getSize() const noexcept -> std::uint64_t
@@ -70,6 +70,6 @@ auto ExternalBuffer::getDeviceUuid() const noexcept -> const DeviceUuid&
 
 auto ExternalBuffer::isValid() const noexcept -> bool
 {
-    return _buffer.isValid() && _handle.isValid();
+    return _buffer.isValid();
 }
 }

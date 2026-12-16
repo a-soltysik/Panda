@@ -188,7 +188,7 @@ auto ExternalBufferInterop::getHandoffBuffer(const Buffer& buffer) const -> Resu
 
 auto ExternalBufferInterop::submitHandoff(const HandoffBuffer& buffer,
                                           ExternalBufferOwnershipTransferDirection direction,
-                                          std::uint64_t semaphoreValue) -> Result<void>
+                                          std::uint64_t semaphoreValue) -> Result<std::uint64_t>
 {
     if (const auto prepared = prepareHandoff(); !prepared)
     {
@@ -217,7 +217,7 @@ auto ExternalBufferInterop::submitHandoff(const HandoffBuffer& buffer,
         return std::unexpected {submitted.error()};
     }
     _pending.back().first = *submitted;
-    return {};
+    return *submitted;
 }
 
 auto ExternalBufferInterop::release(const Buffer& buffer) -> Result<std::uint64_t>
@@ -248,7 +248,8 @@ auto ExternalBufferInterop::release(const Buffer& buffer) -> Result<std::uint64_
     return signalValue;
 }
 
-auto ExternalBufferInterop::acquire(const Buffer& buffer, std::uint64_t externalSignalValue) -> Result<void>
+auto ExternalBufferInterop::acquire(const Buffer& buffer, std::uint64_t waitValue, std::uint64_t externalSignalValue)
+    -> Result<CompletionPoint>
 {
     auto handoff = getHandoffBuffer(buffer);
     if (!handoff)
@@ -257,21 +258,21 @@ auto ExternalBufferInterop::acquire(const Buffer& buffer, std::uint64_t external
     }
     auto& resource = *handoff->resource;
     const auto previousValue = resource.getExternalTimelineValue();
-    if (!resource.isExternallyOwned() || previousValue == std::numeric_limits<std::uint64_t>::max() ||
-        externalSignalValue != previousValue + 1)
+    if (!resource.isExternallyOwned() || previousValue != waitValue ||
+        waitValue == std::numeric_limits<std::uint64_t>::max() || externalSignalValue != waitValue + 1)
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "External acquire uses an unexpected timeline value")};
     }
-    if (const auto submitted =
-            submitHandoff(*handoff, ExternalBufferOwnershipTransferDirection::Acquire, externalSignalValue);
-        !submitted)
+    const auto submitted =
+        submitHandoff(*handoff, ExternalBufferOwnershipTransferDirection::Acquire, externalSignalValue);
+    if (!submitted)
     {
         return std::unexpected {submitted.error()};
     }
     resource.setExternalTimelineValue(externalSignalValue);
     resource.setExternallyOwned(false);
-    return {};
+    return _submissions.getPoint(*submitted);
 }
 
 auto ExternalBufferInterop::prepareHandoff() -> Result<void>

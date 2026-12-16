@@ -38,14 +38,17 @@ callback on its session stream.
    kernels on the supplied CUDA stream.
 2. **Release to CUDA.** The application calls
    `ExternalBufferManager::releaseToExternal`. Core queues the Vulkan ownership
-   release and timeline signal, returning value `N` after earlier queue reads.
+   release and timeline signal, returning a token with wait value `N` and signal
+   value `N+1` for this buffer cycle.
 3. **Queue one CUDA batch.** The application calls
-   `SharedCudaBuffer::submitWork(N, callback)`. CUDA waits for `N` on the session
+   `SharedCudaBuffer::submitWork(release, callback)`. CUDA waits for `N` on the session
    stream, then the callback queues all selected steps against the borrowed mapped
-   device pointer. Panda queues one signal at `N+1` after the callback's stream work.
-4. **Reacquire for Vulkan.** The application passes `N+1` to
+   device pointer. Panda queues one signal at the token's signal value after the
+   callback's stream work.
+4. **Reacquire for Vulkan.** The application passes the same token to
    `ExternalBufferManager::acquireFromExternal`. Core queues the wait and Vulkan
-   ownership acquire without waiting on the CPU.
+   ownership acquire without waiting on the CPU, consumes the token after queue
+   acceptance and returns a `CompletionPoint`.
 5. **Render from the same buffer.** The application binds the shared `Buffer` as a
    read-only `ShaderBufferRange` on one `ProceduralDraw`. The particle vertex shader
    reads the same state. The renderer retains the binding through
@@ -63,16 +66,16 @@ sequenceDiagram
     A ->> A: Step 1 - choose the step count
     A ->> X: Step 2 - releaseToExternal(Buffer)
     X -) V: Step 2 - enqueue release barrier and timeline signal N
-    X -->> A: Step 2 - return N
-    A ->> Q: Step 3 - submitWork(N, callback)
+    X -->> A: Step 2 - return release token (N, N+1)
+    A ->> Q: Step 3 - submitWork(release, callback)
     Q -) R: Step 3 - enqueue wait for N on session stream
     Q ->> A: Step 3 - callback(stream, device pointer, size)
     loop Each selected simulation step
         A -) R: Step 3 - enqueue one kernel on the supplied stream
     end
     Q -) R: Step 3 - enqueue one signal N+1 after the batch
-    Q -->> A: Step 3 - return N+1 and callback result
-    A ->> X: Step 4 - acquireFromExternal(Buffer, N+1)
+    Q -->> A: Step 3 - return callback result
+    A ->> X: Step 4 - acquireFromExternal(release)
     X -) V: Step 4 - enqueue timeline wait and acquire barrier
     A ->> F: Step 5 - render particles from the shared buffer
     F -) V: Step 5 - retain and read the same storage range
@@ -91,26 +94,26 @@ and renders the CPU-uploaded initial state.
 not finished. The callback's device pointer is borrowed and must not escape; its
 CUDA operations must use the supplied stream.
 
-**Timeline values require the semaphore.** `N` comes from a successful
+**Timeline values require the semaphore.** The token's wait value comes from a successful
 `releaseToExternal`, which queues Vulkan's semaphore signal. Without an exported
 semaphore that call returns `Unsupported` before submission, so there is no `N`.
 Calling `submitWork` on a memory-only import also returns `Unsupported` at its CUDA
 wait; the callback is not invoked. This API has no alternate synchronization path.
 
 **Callback errors.** If the callback reports an enqueue error or throws,
-`submitWork` still queues the timeline signal and returns the callback error
-separately. Queue Vulkan reacquisition with the returned signal value before
-handling that error. The example stops after reporting it, but the buffer has
-returned to Vulkan ownership.
+`submitWork` still queues the token's timeline signal and returns the callback error
+separately. Queue Vulkan reacquisition with the same token before handling that
+error. The example stops after reporting it, but the buffer has returned to Vulkan
+ownership.
 
 |                    | Point and condition                                                   | Response                                                              | Resulting state and next action                                                                    |
 |--------------------|-----------------------------------------------------------------------|-----------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
 | **Variant&nbsp;1** | Step 2: the buffer has no paired timeline semaphore                   | `releaseToExternal` returns `Unsupported` before submitting a release | No timeline value `N` exists; keep Vulkan ownership and use memory-sharing only                    |
 | **Error&nbsp;1**   | Step 2: the buffer is invalid, ordinary, foreign, or already released | Return before submitting the release                                  | No release is submitted; correct the handle or ownership state before retrying                     |
-| **Error&nbsp;2**   | Step 3: CUDA cannot enqueue its wait                                  | Return a CUDA error without invoking the callback or queuing a signal | The earlier Vulkan release remains submitted; no acquire value is available for automatic recovery |
-| **Error&nbsp;3**   | Step 3: the callback reports an enqueue error or throws               | Return the callback error alongside the queued signal value           | Queue Step 4 before handling the callback error; already-enqueued work may have run                |
-| **Error&nbsp;4**   | Step 3: CUDA cannot enqueue its signal                                | Return a CUDA error and fault this imported handoff                   | No successful signal value is available; the application has no automatic recovery path            |
-| **Error&nbsp;5**   | Step 4: acquire uses an unexpected timeline value                     | Return `InvalidArgument` before submitting the acquire                | Keep the externally owned state; use the value returned by `submitWork`                            |
+| **Error&nbsp;2**   | Step 3: CUDA cannot enqueue its wait                                  | Return a CUDA error without invoking the callback or queuing a signal | The token remains retryable; the earlier Vulkan release remains submitted                             |
+| **Error&nbsp;3**   | Step 3: the callback reports an enqueue error or throws               | Return the callback error alongside the successful signal             | Queue Step 4 with the same token before handling the callback error; queued work may have run       |
+| **Error&nbsp;4**   | Step 3: CUDA cannot enqueue its signal                                | Return a CUDA error and fault this token's handoff                    | Acquire and further CUDA work are rejected; there is no automatic recovery                         |
+| **Error&nbsp;5**   | Step 4: acquire receives a token from another Engine or cycle          | Return `InvalidArgument` before submitting the acquire                | The token remains unconsumed; use the matching live token                                           |
 
 **Success.** Both render passes consume the selected batch's state. `submitWork`
 reports enqueue success, not GPU completion; the renderer completion point identifies

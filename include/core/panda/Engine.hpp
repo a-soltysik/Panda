@@ -38,8 +38,8 @@ struct EngineFeatures
     bool validationEnabled {false};
     /// GPU timestamp support and whether frame sampling is active.
     PerformanceCapabilities performance;
-    /// Whether external buffer memory export was enabled.
-    bool externalBufferExportEnabled {false};
+    /// Whether external memory export was enabled.
+    bool externalMemoryExportEnabled {false};
     /// Whether external timeline semaphore export was enabled.
     bool externalSemaphoreExportEnabled {false};
 };
