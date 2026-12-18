@@ -14,17 +14,19 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <panda/Overloaded.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/math/Projection.hpp>
 #include <panda/math/Transform.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
+#include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/ObjectId.hpp>
 #include <panda/scene/Scene.hpp>
-#include <panda/scene/SceneSnapshot.hpp>
 #include <random>
 #include <ranges>
 #include <utility>
@@ -32,7 +34,6 @@
 #include <vector>
 
 #include "Math.hpp"
-#include "Overloaded.hpp"
 #include "SceneRenderViewBuilder.hpp"
 #include "SceneTransformMath.hpp"
 
@@ -47,14 +48,10 @@ auto transformError() -> Error
     return makeError(ErrorCode::InvalidArgument, "Entity handle is stale or belongs to another Scene");
 }
 
-auto validateCamera(const std::optional<PerspectiveCamera>& camera) -> Result<void>
+auto validateCamera(const PerspectiveLens& camera) -> Result<void>
 {
-    if (!camera)
-    {
-        return {};
-    }
-    auto projection =
-        createPerspectiveProjection(camera->verticalFieldOfViewRadians, 1.0F, camera->nearPlane, camera->farPlane);
+    const auto projection =
+        createPerspectiveProjection(camera.verticalFieldOfViewRadians, 1.0F, camera.nearPlane, camera.farPlane);
     if (!projection)
     {
         return std::unexpected {projection.error()};
@@ -62,18 +59,29 @@ auto validateCamera(const std::optional<PerspectiveCamera>& camera) -> Result<vo
     return {};
 }
 
-auto validateCamera(const std::optional<OrthographicCamera>& camera) -> Result<void>
+auto validateCamera(const OrthographicLens& camera) -> Result<void>
 {
-    if (!camera)
-    {
-        return {};
-    }
-    auto projection = createOrthographicProjection(camera->height, 1.0F, camera->nearPlane, camera->farPlane);
+    const auto projection = createOrthographicProjection(camera.height, 1.0F, camera.nearPlane, camera.farPlane);
     if (!projection)
     {
         return std::unexpected {projection.error()};
     }
     return {};
+}
+
+auto validateCamera(const std::optional<CameraLens>& camera) -> Result<void>
+{
+    if (!camera)
+    {
+        return {};
+    }
+    return std::visit(::panda::detail::Overloaded {[](const PerspectiveLens& lens) {
+                                                       return validateCamera(lens);
+                                                   },
+                                                   [](const OrthographicLens& lens) {
+                                                       return validateCamera(lens);
+                                                   }},
+                      *camera);
 }
 
 auto isValidLightColorAndIntensity(glm::vec3 color, float intensity) -> bool
@@ -105,37 +113,44 @@ auto isValidShadowSettings(const std::optional<ShadowSettings>& shadow) -> bool
            shadow->normalOffset >= 0.0F;
 }
 
-auto isValidLightData(const DirectionalLight& light) -> bool
+auto isValidLightData(const DirectionalLightSettings& light) -> bool
 {
     return isValidLightColorAndIntensity(light.color, light.intensity) && isValidShadowSettings(light.shadow) &&
            (!light.shadow || (std::isfinite(light.shadowCoverageMeters) && light.shadowCoverageMeters > 0.0F));
 }
 
-auto isValidLightData(const PointLight& light) -> bool
+auto isValidLightData(const PointLightSettings& light) -> bool
 {
-    return isValidLightColorAndIntensity(light.color, light.intensity) && isValidLightRange(light.range) &&
+    return isValidLightColorAndIntensity(light.color, light.intensity) && isValidLightRange(light.rangeMeters) &&
            isValidShadowSettings(light.shadow);
 }
 
-auto isValidLightData(const SpotLight& light) -> bool
+auto isValidLightData(const SpotLightSettings& light) -> bool
 {
-    return isValidLightColorAndIntensity(light.color, light.intensity) && isValidLightRange(light.range) &&
+    return isValidLightColorAndIntensity(light.color, light.intensity) && isValidLightRange(light.rangeMeters) &&
            isValidSpotCone(light.innerConeAngleRadians, light.outerConeAngleRadians) &&
            isValidShadowSettings(light.shadow);
 }
 
 auto isValidSceneLight(const Light& light) -> bool
 {
-    return std::visit(::panda::detail::Overloaded {[](const DirectionalLight& value) {
+    return std::visit(::panda::detail::Overloaded {[](const DirectionalLightSettings& value) {
                                                        return isValidLightData(value);
                                                    },
-                                                   [](const PointLight& value) {
+                                                   [](const PointLightSettings& value) {
                                                        return isValidLightData(value);
                                                    },
-                                                   [](const SpotLight& value) {
+                                                   [](const SpotLightSettings& value) {
                                                        return isValidLightData(value);
                                                    }},
                       light);
+}
+
+auto isEnvironmentMap(const Texture& texture) -> bool
+{
+    return texture.isValid() && texture.getType() == TextureType::CubeMap &&
+           texture.getFormat() == PixelFormat::Rgba16Float &&
+           (texture.getUsage() & TextureUsage::Sampled) == TextureUsage::Sampled;
 }
 
 auto generateDocumentId() -> DocumentId
@@ -176,7 +191,7 @@ auto SceneState::setSettings(const SceneSettings& settings) -> Result<void>
     return {};
 }
 
-auto SceneState::registerMaterial(Material material) -> Result<MaterialId>
+auto SceneState::createMaterial(Material material) -> Result<MaterialId>
 {
     auto candidate = _nextMaterialId.getValue();
     while (_materials.contains(candidate))
@@ -193,7 +208,7 @@ auto SceneState::registerMaterial(Material material) -> Result<MaterialId>
     return materialId;
 }
 
-auto SceneState::getRegisteredMaterial(MaterialId materialId) const -> Result<Material>
+auto SceneState::getMaterial(MaterialId materialId) const -> Result<Material>
 {
     const auto material = _materials.find(materialId.getValue());
     if (material == _materials.end())
@@ -203,7 +218,7 @@ auto SceneState::getRegisteredMaterial(MaterialId materialId) const -> Result<Ma
     return material->second;
 }
 
-auto SceneState::setRegisteredMaterial(MaterialId materialId, Material material) -> Result<void>
+auto SceneState::setMaterial(MaterialId materialId, Material material) -> Result<void>
 {
     const auto found = _materials.find(materialId.getValue());
     if (found == _materials.end())
@@ -214,7 +229,7 @@ auto SceneState::setRegisteredMaterial(MaterialId materialId, Material material)
     return {};
 }
 
-auto SceneState::setSceneMaterial(const Entity& entity, MaterialId materialId) -> Result<void>
+auto SceneState::setEntityMaterial(const Entity& entity, MaterialId materialId) -> Result<void>
 {
     auto index = resolve(entity);
     if (!index)
@@ -244,7 +259,7 @@ auto SceneState::findAvailableMaterialId() const -> Result<MaterialId>
     return MaterialId {candidate};
 }
 
-auto SceneState::cloneMaterialForEntity(const Entity& entity) -> Result<MaterialId>
+auto SceneState::cloneAndAssignMaterial(const Entity& entity) -> Result<MaterialId>
 {
     auto index = resolve(entity);
     if (!index)
@@ -275,7 +290,7 @@ auto SceneState::cloneMaterialForEntity(const Entity& entity) -> Result<Material
 
 auto SceneState::createEntity(const EntityDesc& description) -> Result<Entity>
 {
-    auto validated = validateTransform(description.transform);
+    auto validated = validateTransform(description.localTransform);
     if (!validated)
     {
         return std::unexpected {validated.error()};
@@ -285,7 +300,7 @@ auto SceneState::createEntity(const EntityDesc& description) -> Result<Entity>
 
 auto SceneState::createEntity(ObjectId objectId, const EntityDesc& description) -> Result<Entity>
 {
-    auto validated = validateTransform(description.transform);
+    auto validated = validateTransform(description.localTransform);
     if (!validated)
     {
         return std::unexpected {validated.error()};
@@ -315,7 +330,6 @@ auto SceneState::insertEntity(ObjectId objectId,
                  .dirty = false,
                  .mesh = std::nullopt,
                  .camera = std::nullopt,
-                 .orthographicCamera = std::nullopt,
                  .light = std::nullopt};
     _objectSlots.emplace(objectId, slotIndex);
     return makeEntity(slotIndex);
@@ -445,7 +459,7 @@ auto SceneState::setLocalTransform(const Entity& entity, const Transform& transf
     return {};
 }
 
-auto SceneState::getWorldTransform(const Entity& entity) -> Result<glm::mat4>
+auto SceneState::getWorldMatrix(const Entity& entity) -> Result<glm::mat4>
 {
     auto slot = resolve(entity);
     if (!slot)
@@ -603,7 +617,7 @@ auto SceneState::localAfterReparent(std::size_t child, std::optional<std::size_t
     {
         return std::pair {slotAt(child).local, slotAt(child).localMatrix};
     }
-    auto world = getWorldTransform(makeEntity(child));
+    auto world = getWorldMatrix(makeEntity(child));
     if (!world)
     {
         return std::unexpected {world.error()};
@@ -733,7 +747,7 @@ void SceneState::destroySlot(std::size_t slotIndex)
     _freeSlots.push_back(slotIndex);
 }
 
-auto SceneState::setMesh(const Entity& entity, std::optional<MeshInstance> mesh) -> Result<void>
+auto SceneState::setMesh(const Entity& entity, std::optional<MeshComponent> mesh) -> Result<void>
 {
     auto index = resolve(entity);
     if (!index)
@@ -761,17 +775,21 @@ auto SceneState::snapshotObject(ObjectId id, const Slot& slot) const -> SceneSna
                                          .parentId = slot.parent ? slotAt(*slot.parent).objectId : std::nullopt,
                                          .visible = slot.visible,
                                          .mesh = slot.mesh,
-                                         .camera = std::nullopt,
+                                         .camera = slot.camera,
                                          .light = slot.light};
-    if (slot.camera)
-    {
-        object.camera = *slot.camera;
-    }
-    else if (slot.orthographicCamera)
-    {
-        object.camera = *slot.orthographicCamera;
-    }
     return object;
+}
+
+auto SceneState::getObjectSnapshot(const Entity& entity) const -> Result<SceneSnapshot::Object>
+{
+    const auto index = resolve(entity);
+    if (!index)
+    {
+        return std::unexpected {index.error()};
+    }
+    const auto& slot = slotAt(*index);
+    const auto objectId = ::panda::expect(slot.objectId, "Live Scene entity is missing its ObjectId");
+    return snapshotObject(objectId, slot);
 }
 
 auto SceneState::getSnapshot() const -> SceneSnapshot
@@ -799,7 +817,7 @@ auto SceneState::getSnapshot() const -> SceneSnapshot
     return snapshot;
 }
 
-auto SceneState::setCamera(const Entity& entity, std::optional<PerspectiveCamera> camera) -> Result<void>
+auto SceneState::setCamera(const Entity& entity, std::optional<CameraLens> camera) -> Result<void>
 {
     auto index = resolve(entity);
     if (!index)
@@ -812,35 +830,7 @@ auto SceneState::setCamera(const Entity& entity, std::optional<PerspectiveCamera
         return std::unexpected {validation.error()};
     }
     slotAt(*index).camera = camera;
-    if (camera)
-    {
-        slotAt(*index).orthographicCamera.reset();
-    }
-    if (!camera && !slotAt(*index).orthographicCamera && _activeCamera == *index)
-    {
-        _activeCamera.reset();
-    }
-    return {};
-}
-
-auto SceneState::setOrthographicCamera(const Entity& entity, std::optional<OrthographicCamera> camera) -> Result<void>
-{
-    auto index = resolve(entity);
-    if (!index)
-    {
-        return std::unexpected {index.error()};
-    }
-    auto validation = validateCamera(camera);
-    if (!validation)
-    {
-        return std::unexpected {validation.error()};
-    }
-    slotAt(*index).orthographicCamera = camera;
-    if (camera)
-    {
-        slotAt(*index).camera.reset();
-    }
-    if (!camera && !slotAt(*index).camera && _activeCamera == *index)
+    if (!slotAt(*index).camera && _activeCamera == *index)
     {
         _activeCamera.reset();
     }
@@ -862,14 +852,29 @@ auto SceneState::setLight(const Entity& entity, std::optional<Light> light) -> R
     return {};
 }
 
-void SceneState::setEnvironment(std::optional<EnvironmentLighting> environment)
+auto SceneState::setEnvironment(std::optional<EnvironmentLighting> environment) -> Result<void>
 {
+    if (environment &&
+        (!isEnvironmentMap(environment->diffuseIrradiance) || environment->diffuseIrradiance.getMipLevels() != 1 ||
+         !isEnvironmentMap(environment->specularRadiance) || environment->specularRadiance.getMipLevels() < 2))
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument,
+                                          "Environment requires sampled RGBA16F cubemaps with one diffuse mip "
+                                          "and at least two specular mips")};
+    }
     _environment = std::move(environment);
+    return {};
 }
 
-void SceneState::setSkybox(std::optional<Texture> skybox)
+auto SceneState::setSkybox(std::optional<Texture> skybox) -> Result<void>
 {
+    if (skybox && (!isEnvironmentMap(*skybox) || skybox->getMipLevels() == 0))
+    {
+        return std::unexpected {
+            makeError(ErrorCode::InvalidArgument, "Skybox requires a sampled RGBA16F cubemap with at least one mip")};
+    }
     _skybox = std::move(skybox);
+    return {};
 }
 
 auto SceneState::setVisible(const Entity& entity, bool visible) -> Result<void>
@@ -883,14 +888,19 @@ auto SceneState::setVisible(const Entity& entity, bool visible) -> Result<void>
     return {};
 }
 
-auto SceneState::setActiveCamera(const Entity& entity) -> Result<void>
+auto SceneState::setActiveCamera(std::optional<Entity> entity) -> Result<void>
 {
-    auto index = resolve(entity);
+    if (!entity)
+    {
+        _activeCamera.reset();
+        return {};
+    }
+    auto index = resolve(*entity);
     if (!index)
     {
         return std::unexpected {index.error()};
     }
-    if (!slotAt(*index).camera && !slotAt(*index).orthographicCamera)
+    if (!slotAt(*index).camera)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Active object has no camera")};
     }

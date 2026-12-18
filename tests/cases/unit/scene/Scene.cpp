@@ -5,6 +5,7 @@
 #include <limits>
 #include <optional>
 #include <panda/base/Error.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/resources/Texture.hpp>
@@ -47,7 +48,7 @@ TEST(Scene, ConstructsAndPreparesRenderView)
 
     const auto camera = scene->createEntity({.name = "Camera"});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene->setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene->setCamera(*camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene->setActiveCamera(*camera));
     EXPECT_FALSE(scene->createRenderView(0.0F));
 
@@ -58,6 +59,10 @@ TEST(Scene, ConstructsAndPreparesRenderView)
     EXPECT_FALSE(view->environment);
     EXPECT_FALSE(view->skybox);
 
+    ASSERT_TRUE(scene->setActiveCamera(std::nullopt));
+    EXPECT_FALSE(scene->createRenderView(1.0F));
+    ASSERT_TRUE(scene->setActiveCamera(*camera));
+
     auto moved = std::move(*scene);
     EXPECT_DEATH(std::ignore = scene->createEntity(), "Cannot use a moved-from Scene");
     EXPECT_DEATH(std::ignore = scene->createRenderView(1.0F), "Cannot use a moved-from Scene");
@@ -66,12 +71,31 @@ TEST(Scene, ConstructsAndPreparesRenderView)
     EXPECT_TRUE(moved.createRenderView(1.0F));
 }
 
+TEST(Scene, CopiesOneObjectSnapshot)
+{
+    auto scene = panda::scene::Scene {};
+    const auto entity = scene.createEntity({.name = "Object", .localTransform = {.position = {1.0F, 2.0F, 3.0F}}});
+    ASSERT_TRUE(entity);
+
+    const auto snapshot = scene.getObjectSnapshot(*entity);
+
+    ASSERT_TRUE(snapshot);
+    EXPECT_EQ(snapshot->name, "Object");
+    EXPECT_EQ(snapshot->localTransform.position, (glm::vec3 {1.0F, 2.0F, 3.0F}));
+    EXPECT_FALSE(snapshot->parentId);
+    EXPECT_FALSE(snapshot->mesh);
+    EXPECT_FALSE(snapshot->camera);
+    EXPECT_FALSE(snapshot->light);
+    ASSERT_TRUE(scene.destroyEntity(*entity));
+    EXPECT_FALSE(scene.getObjectSnapshot(*entity));
+}
+
 TEST(Scene, ConvertsToAndFromAHandleFreeDocument)
 {
     auto original = panda::scene::Scene {};
-    auto camera = original.createEntity({.name = "Camera", .transform = {.position = {0.0F, 1.0F, 2.0F}}});
+    auto camera = original.createEntity({.name = "Camera", .localTransform = {.position = {0.0F, 1.0F, 2.0F}}});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(original.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(original.setCamera(*camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(original.setActiveCamera(*camera));
     auto object = original.createEntity({.name = "Object"});
     ASSERT_TRUE(object);
@@ -124,29 +148,27 @@ TEST(Scene, RejectsInvalidHierarchyAndUnresolvedMeshAssets)
     EXPECT_EQ(missingMesh.error().code, panda::ErrorCode::InvalidArgument);
 }
 
-TEST(Scene, CopiesEnvironmentAndSkyboxIntoRenderSnapshots)
+TEST(Scene, RejectsInvalidEnvironmentAndSkyboxWithoutChangingSceneState)
 {
     auto scene = panda::scene::Scene {};
     const auto camera = scene.createEntity({.name = "Camera"});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(*camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
 
-    scene.setEnvironment(panda::EnvironmentLighting {});
-    scene.setSkybox(panda::Texture {});
-    const auto snapshot = scene.createRenderView(1.0F);
-    ASSERT_TRUE(snapshot);
-    EXPECT_TRUE(snapshot->environment);
-    EXPECT_TRUE(snapshot->skybox);
+    EXPECT_FALSE(scene.setEnvironment(panda::EnvironmentLighting {}));
+    EXPECT_FALSE(scene.setSkybox(panda::Texture {}));
+    const auto unchanged = scene.createRenderView(1.0F);
+    ASSERT_TRUE(unchanged);
+    EXPECT_FALSE(unchanged->environment);
+    EXPECT_FALSE(unchanged->skybox);
 
-    scene.setEnvironment(std::nullopt);
-    scene.setSkybox(std::nullopt);
+    ASSERT_TRUE(scene.setEnvironment(std::nullopt));
+    ASSERT_TRUE(scene.setSkybox(std::nullopt));
     const auto clearedSnapshot = scene.createRenderView(1.0F);
     ASSERT_TRUE(clearedSnapshot);
     EXPECT_FALSE(clearedSnapshot->environment);
     EXPECT_FALSE(clearedSnapshot->skybox);
-    EXPECT_TRUE(snapshot->environment);
-    EXPECT_TRUE(snapshot->skybox);
 }
 
 TEST(Scene, OmitsDeletedObjectsFromDocuments)
@@ -186,25 +208,29 @@ TEST(Scene, ExposesSettingsAndRegisteredMaterialOperations)
     EXPECT_EQ(scene.getSettings().requestedSampleCount, settings.requestedSampleCount);
     EXPECT_EQ(scene.getSettings().backgroundColor, settings.backgroundColor);
 
+    const auto studioMaterial = scene.getMaterial(panda::scene::studioMaterialId);
+    ASSERT_TRUE(studioMaterial);
+    EXPECT_TRUE(studioMaterial->isCompatibleForInstancing(panda::createStudioMaterial()));
+
     auto material = panda::Material {};
     material.baseColor = {0.1F, 0.2F, 0.3F, 0.4F};
-    const auto materialId = scene.registerMaterial(material);
+    const auto materialId = scene.createMaterial(material);
     ASSERT_TRUE(materialId);
     EXPECT_EQ(materialId->getValue(), 1U);
-    const auto registered = scene.getRegisteredMaterial(*materialId);
+    const auto registered = scene.getMaterial(*materialId);
     ASSERT_TRUE(registered);
     EXPECT_EQ(registered->baseColor, material.baseColor);
 
     material.roughness = 0.25F;
-    ASSERT_TRUE(scene.setRegisteredMaterial(*materialId, material));
-    EXPECT_FLOAT_EQ(scene.getRegisteredMaterial(*materialId)->roughness, 0.25F);
-    EXPECT_FALSE(scene.getRegisteredMaterial(panda::scene::MaterialId {99}));
-    EXPECT_FALSE(scene.setRegisteredMaterial(panda::scene::MaterialId {99}, material));
+    ASSERT_TRUE(scene.setMaterial(*materialId, material));
+    EXPECT_FLOAT_EQ(scene.getMaterial(*materialId)->roughness, 0.25F);
+    EXPECT_FALSE(scene.getMaterial(panda::scene::MaterialId {99}));
+    EXPECT_FALSE(scene.setMaterial(panda::scene::MaterialId {99}, material));
 
     const auto object = scene.createEntity();
     ASSERT_TRUE(object);
-    EXPECT_FALSE(scene.setSceneMaterial(*object, *materialId));
-    EXPECT_FALSE(scene.setSceneMaterial(*object, panda::scene::MaterialId {99}));
+    EXPECT_FALSE(scene.setEntityMaterial(*object, *materialId));
+    EXPECT_FALSE(scene.setEntityMaterial(*object, panda::scene::MaterialId {99}));
 }
 
 TEST(SceneDocument, RejectsUnsupportedVersionsAndInvalidSettings)
@@ -383,13 +409,13 @@ TEST(SceneDocument, RejectsInvalidComponentsAndMissingResources)
         document.objects.front().localTransform.position.x = std::numeric_limits<float>::quiet_NaN();
     });
     addInvalid([](auto& document) {
-        document.objects.front().camera = panda::scene::PerspectiveCamera {.verticalFieldOfViewRadians = 0.0F};
+        document.objects.front().camera = panda::PerspectiveLens {.verticalFieldOfViewRadians = 0.0F};
     });
     addInvalid([](auto& document) {
-        document.objects.front().camera = panda::scene::OrthographicCamera {.height = 0.0F};
+        document.objects.front().camera = panda::OrthographicLens {.height = 0.0F};
     });
     addInvalid([](auto& document) {
-        document.objects.front().light = panda::scene::PointLight {.range = 0.0F, .shadow = std::nullopt};
+        document.objects.front().light = panda::PointLightSettings {.rangeMeters = 0.0F, .shadow = std::nullopt};
     });
     addInvalid([](auto& document) {
         document.materials.front().baseColorTextureAssetId = panda::scene::detail::AssetId {17};
@@ -439,7 +465,7 @@ TEST(Scene, DoesNotExportApplicationShaderBindingsOrInvalidResources)
     material.shaderResources = panda::ShaderResources {
         std::vector {panda::ShaderResourceBinding {.name = "applicationData",
                                                    .resource = panda::ShaderUniformBlock {.bytes = {std::byte {1}}}}}};
-    ASSERT_TRUE(scene.registerMaterial(std::move(material)));
+    ASSERT_TRUE(scene.createMaterial(std::move(material)));
     const auto shaderBindings = panda::scene::detail::SceneDocumentAdapter::toDocument(scene);
     ASSERT_FALSE(shaderBindings);
     EXPECT_EQ(shaderBindings.error().code, panda::ErrorCode::NotSerializable);
@@ -447,20 +473,8 @@ TEST(Scene, DoesNotExportApplicationShaderBindingsOrInvalidResources)
     auto invalidMaterialScene = panda::scene::Scene {};
     auto invalidMaterial = panda::Material {};
     invalidMaterial.baseColor.x = -1.0F;
-    ASSERT_TRUE(invalidMaterialScene.registerMaterial(invalidMaterial));
+    ASSERT_TRUE(invalidMaterialScene.createMaterial(invalidMaterial));
     const auto materialValues = panda::scene::detail::SceneDocumentAdapter::toDocument(invalidMaterialScene);
     ASSERT_FALSE(materialValues);
     EXPECT_EQ(materialValues.error().code, panda::ErrorCode::NotSerializable);
-
-    auto invalidEnvironmentScene = panda::scene::Scene {};
-    invalidEnvironmentScene.setEnvironment(panda::EnvironmentLighting {});
-    const auto environment = panda::scene::detail::SceneDocumentAdapter::exportDocument(invalidEnvironmentScene);
-    ASSERT_FALSE(environment);
-    EXPECT_EQ(environment.error().code, panda::ErrorCode::NotSerializable);
-
-    auto invalidSkyboxScene = panda::scene::Scene {};
-    invalidSkyboxScene.setSkybox(panda::Texture {});
-    const auto skybox = panda::scene::detail::SceneDocumentAdapter::exportDocument(invalidSkyboxScene);
-    ASSERT_FALSE(skybox);
-    EXPECT_EQ(skybox.error().code, panda::ErrorCode::NotSerializable);
 }

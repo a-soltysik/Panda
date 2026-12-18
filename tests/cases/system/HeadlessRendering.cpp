@@ -90,8 +90,7 @@ TEST_F(HeadlessRendererSystem, RendersValidPointAndSpotLights)
     auto view = panda::RenderView {};
     view.lights.emplace_back(panda::PointLight {
         .position = {1.0F, 2.0F, 3.0F},
-        .range = 8.0F,
-        .shadow = panda::ShadowSettings {}
+        .settings = {.rangeMeters = 8.0F, .shadow = panda::ShadowSettings {}}
     });
     auto frame = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
@@ -102,10 +101,10 @@ TEST_F(HeadlessRendererSystem, RendersValidPointAndSpotLights)
     view.lights.clear();
     view.lights.emplace_back(panda::SpotLight {
         .position = {1.0F, 2.0F, 3.0F},
-        .range = 8.0F,
-        .innerConeAngleRadians = 0.2F,
-        .outerConeAngleRadians = 0.4F,
-        .shadow = panda::ShadowSettings {}
+        .settings = {.rangeMeters = 8.0F,
+                     .innerConeAngleRadians = 0.2F,
+                     .outerConeAngleRadians = 0.4F,
+                     .shadow = panda::ShadowSettings {}}
     });
     frame = context.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);

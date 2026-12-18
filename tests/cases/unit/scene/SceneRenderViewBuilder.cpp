@@ -10,6 +10,7 @@
 #include <limits>
 #include <optional>
 #include <panda/base/Error.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/scene/Scene.hpp>
 
@@ -31,9 +32,8 @@ TEST(SceneRenderViewBuilder, BuildsOrthographicCameraAndDefaultsToNoDirectLight)
     auto scene = panda::scene::detail::SceneState {};
     const auto camera = scene.createEntity({});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene.setOrthographicCamera(
-        *camera,
-        panda::scene::OrthographicCamera {.height = 4.0F, .nearPlane = 0.1F, .farPlane = 100.0F}));
+    ASSERT_TRUE(
+        scene.setCamera(*camera, panda::OrthographicLens {.height = 4.0F, .nearPlane = 0.1F, .farPlane = 100.0F}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
     auto builder = panda::scene::detail::SceneRenderViewBuilder {scene};
 
@@ -50,7 +50,7 @@ TEST(SceneRenderViewBuilder, CopiesSceneSettingsIntoRenderView)
     auto scene = panda::scene::detail::SceneState {};
     const auto camera = scene.createEntity({});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(*camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
     const auto settings = panda::scene::SceneSettings {
         .ambientColor = {0.2F, 0.3F, 0.4F},
@@ -79,7 +79,7 @@ TEST(SceneRenderViewBuilder, RejectsInvalidAspectAndNonuniformCameraPose)
     auto scene = panda::scene::detail::SceneState {};
     const auto camera = scene.createEntity({});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(*camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
     auto builder = panda::scene::detail::SceneRenderViewBuilder {scene};
 
@@ -87,7 +87,7 @@ TEST(SceneRenderViewBuilder, RejectsInvalidAspectAndNonuniformCameraPose)
     ASSERT_FALSE(invalidAspect);
     EXPECT_EQ(invalidAspect.error().code, panda::ErrorCode::InvalidArgument);
 
-    const auto parent = scene.createEntity({.name = {}, .transform = {.scale = {2.0F, 1.0F, 1.0F}}});
+    const auto parent = scene.createEntity({.name = {}, .localTransform = {.scale = {2.0F, 1.0F, 1.0F}}});
     ASSERT_TRUE(parent);
     ASSERT_TRUE(scene.setParent(*camera, *parent, panda::scene::ReparentMode::KeepLocal));
     const auto invalidPose = builder.build(1.0F);
@@ -100,21 +100,22 @@ TEST(SceneRenderViewBuilder, PreservesVisibleDirectionalLightOrder)
     auto scene = panda::scene::detail::SceneState {};
     const auto camera = scene.createEntity({});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(*camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
     const auto parent = scene.createEntity(
-        {.name = {}, .transform = {.rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3 {0.0F, 1.0F, 0.0F})}});
+        {.name = {},
+         .localTransform = {.rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3 {0.0F, 1.0F, 0.0F})}});
     ASSERT_TRUE(parent);
     const auto firstLight = scene.createEntity({});
     ASSERT_TRUE(firstLight);
     ASSERT_TRUE(scene.setLight(*firstLight,
-                               panda::scene::DirectionalLight {.intensity = 2.0F,
-                                                               .shadow = panda::ShadowSettings {},
-                                                               .shadowCoverageMeters = 42.0F}));
+                               panda::DirectionalLightSettings {.intensity = 2.0F,
+                                                                .shadow = panda::ShadowSettings {},
+                                                                .shadowCoverageMeters = 42.0F}));
     ASSERT_TRUE(scene.setParent(*firstLight, *parent, panda::scene::ReparentMode::KeepLocal));
     const auto secondLight = scene.createEntity({});
     ASSERT_TRUE(secondLight);
-    ASSERT_TRUE(scene.setLight(*secondLight, panda::scene::DirectionalLight {}));
+    ASSERT_TRUE(scene.setLight(*secondLight, panda::DirectionalLightSettings {}));
     ASSERT_TRUE(scene.setVisible(*secondLight, false));
     auto builder = panda::scene::detail::SceneRenderViewBuilder {scene};
 
@@ -125,8 +126,8 @@ TEST(SceneRenderViewBuilder, PreservesVisibleDirectionalLightOrder)
     const auto& singleLight = std::get<panda::DirectionalLight>(singleLightView->lights.front());
     EXPECT_NEAR(singleLight.direction.x, -1.0F, 1.0e-5F);
     EXPECT_NEAR(singleLight.direction.z, 0.0F, 1.0e-5F);
-    ASSERT_TRUE(singleLight.shadow);
-    EXPECT_EQ(singleLight.shadowCoverageMeters, 42.0F);
+    ASSERT_TRUE(singleLight.settings.shadow);
+    EXPECT_EQ(singleLight.settings.shadowCoverageMeters, 42.0F);
     ASSERT_TRUE(scene.setVisible(*secondLight, true));
     const auto multipleLightView = builder.build(1.0F);
     ASSERT_TRUE(multipleLightView);
@@ -145,16 +146,16 @@ TEST(SceneRenderViewBuilder, BuildsPointLightFromItsWorldPosition)
     auto scene = panda::scene::detail::SceneState {};
     const auto camera = scene.createEntity({});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(*camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
 
-    const auto point = scene.createEntity({.name = {}, .transform = {.position = {1.0F, 2.0F, 3.0F}}});
+    const auto point = scene.createEntity({.name = {}, .localTransform = {.position = {1.0F, 2.0F, 3.0F}}});
     ASSERT_TRUE(point);
     ASSERT_TRUE(scene.setLight(*point,
-                               panda::scene::PointLight {
+                               panda::PointLightSettings {
                                    .color = {0.2F, 0.3F, 0.4F},
                                    .intensity = 2.0F,
-                                   .range = 8.0F,
+                                   .rangeMeters = 8.0F,
                                    .shadow = panda::ShadowSettings {.resolution = 256U}
     }));
     auto builder = panda::scene::detail::SceneRenderViewBuilder {scene};
@@ -165,10 +166,11 @@ TEST(SceneRenderViewBuilder, BuildsPointLightFromItsWorldPosition)
     ASSERT_EQ(view->lights.size(), 1U);
     const auto& pointLight = std::get<panda::PointLight>(view->lights.front());
     EXPECT_EQ(pointLight.position, (glm::vec3 {1.0F, 2.0F, 3.0F}));
-    EXPECT_EQ(pointLight.color, (glm::vec3 {0.2F, 0.3F, 0.4F}));
-    EXPECT_EQ(pointLight.intensity, 2.0F);
-    EXPECT_EQ(pointLight.range, 8.0F);
-    EXPECT_EQ(pointLight.shadow.value_or(panda::ShadowSettings {}).resolution, std::optional<std::uint32_t> {256U});
+    EXPECT_EQ(pointLight.settings.color, (glm::vec3 {0.2F, 0.3F, 0.4F}));
+    EXPECT_EQ(pointLight.settings.intensity, 2.0F);
+    EXPECT_EQ(pointLight.settings.rangeMeters, 8.0F);
+    EXPECT_EQ(pointLight.settings.shadow.value_or(panda::ShadowSettings {}).resolution,
+              std::optional<std::uint32_t> {256U});
 }
 
 TEST(SceneRenderViewBuilder, BuildsSpotLightFromItsWorldPose)
@@ -176,20 +178,20 @@ TEST(SceneRenderViewBuilder, BuildsSpotLightFromItsWorldPose)
     auto scene = panda::scene::detail::SceneState {};
     const auto camera = scene.createEntity({});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(*camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
 
     const auto spot = scene.createEntity({
         .name = {},
-        .transform = {.position = {4.0F, 5.0F, 6.0F},
+        .localTransform = {.position = {4.0F, 5.0F, 6.0F},
                  .rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3 {0.0F, 1.0F, 0.0F})}
     });
     ASSERT_TRUE(spot);
     ASSERT_TRUE(scene.setLight(*spot,
-                               panda::scene::SpotLight {
+                               panda::SpotLightSettings {
                                    .color = {0.5F, 0.6F, 0.7F},
                                    .intensity = 3.0F,
-                                   .range = 12.0F,
+                                   .rangeMeters = 12.0F,
                                    .innerConeAngleRadians = 0.2F,
                                    .outerConeAngleRadians = 0.4F,
                                    .shadow = panda::ShadowSettings {.resolution = 512U}
@@ -204,12 +206,13 @@ TEST(SceneRenderViewBuilder, BuildsSpotLightFromItsWorldPose)
     EXPECT_EQ(spotLight.position, (glm::vec3 {4.0F, 5.0F, 6.0F}));
     EXPECT_NEAR(spotLight.direction.x, -1.0F, 1.0e-5F);
     EXPECT_NEAR(spotLight.direction.z, 0.0F, 1.0e-5F);
-    EXPECT_EQ(spotLight.color, (glm::vec3 {0.5F, 0.6F, 0.7F}));
-    EXPECT_EQ(spotLight.intensity, 3.0F);
-    EXPECT_EQ(spotLight.range, 12.0F);
-    EXPECT_EQ(spotLight.innerConeAngleRadians, 0.2F);
-    EXPECT_EQ(spotLight.outerConeAngleRadians, 0.4F);
-    EXPECT_EQ(spotLight.shadow.value_or(panda::ShadowSettings {}).resolution, std::optional<std::uint32_t> {512U});
+    EXPECT_EQ(spotLight.settings.color, (glm::vec3 {0.5F, 0.6F, 0.7F}));
+    EXPECT_EQ(spotLight.settings.intensity, 3.0F);
+    EXPECT_EQ(spotLight.settings.rangeMeters, 12.0F);
+    EXPECT_EQ(spotLight.settings.innerConeAngleRadians, 0.2F);
+    EXPECT_EQ(spotLight.settings.outerConeAngleRadians, 0.4F);
+    EXPECT_EQ(spotLight.settings.shadow.value_or(panda::ShadowSettings {}).resolution,
+              std::optional<std::uint32_t> {512U});
 }
 
 TEST(SceneRenderViewBuilder, RejectsLightWithNonuniformWorldPose)
@@ -217,13 +220,13 @@ TEST(SceneRenderViewBuilder, RejectsLightWithNonuniformWorldPose)
     auto scene = panda::scene::detail::SceneState {};
     const auto camera = scene.createEntity({});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(*camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
-    const auto parent = scene.createEntity({.name = {}, .transform = {.scale = {2.0F, 1.0F, 1.0F}}});
+    const auto parent = scene.createEntity({.name = {}, .localTransform = {.scale = {2.0F, 1.0F, 1.0F}}});
     ASSERT_TRUE(parent);
     const auto light = scene.createEntity({});
     ASSERT_TRUE(light);
-    ASSERT_TRUE(scene.setLight(*light, panda::scene::DirectionalLight {}));
+    ASSERT_TRUE(scene.setLight(*light, panda::DirectionalLightSettings {}));
     ASSERT_TRUE(scene.setParent(*light, *parent, panda::scene::ReparentMode::KeepLocal));
     auto builder = panda::scene::detail::SceneRenderViewBuilder {scene};
 
@@ -238,12 +241,12 @@ TEST(SceneRenderViewBuilder, PropagatesUnrepresentableWorldTransform)
     static constexpr auto maximumScale = std::numeric_limits<float>::max();
     auto invalidCameraScene = panda::scene::detail::SceneState {};
     const auto cameraParent =
-        invalidCameraScene.createEntity({.name = {}, .transform = {.scale = glm::vec3 {maximumScale}}});
+        invalidCameraScene.createEntity({.name = {}, .localTransform = {.scale = glm::vec3 {maximumScale}}});
     ASSERT_TRUE(cameraParent);
     const auto invalidCamera =
-        invalidCameraScene.createEntity({.name = {}, .transform = {.scale = glm::vec3 {maximumScale}}});
+        invalidCameraScene.createEntity({.name = {}, .localTransform = {.scale = glm::vec3 {maximumScale}}});
     ASSERT_TRUE(invalidCamera);
-    ASSERT_TRUE(invalidCameraScene.setCamera(*invalidCamera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(invalidCameraScene.setCamera(*invalidCamera, panda::PerspectiveLens {}));
     ASSERT_TRUE(invalidCameraScene.setActiveCamera(*invalidCamera));
     ASSERT_TRUE(invalidCameraScene.setParent(*invalidCamera, *cameraParent, panda::scene::ReparentMode::KeepLocal));
     auto invalidCameraBuilder = panda::scene::detail::SceneRenderViewBuilder {invalidCameraScene};
@@ -252,13 +255,13 @@ TEST(SceneRenderViewBuilder, PropagatesUnrepresentableWorldTransform)
     auto scene = panda::scene::detail::SceneState {};
     const auto camera = scene.createEntity({});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(*camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
-    const auto parent = scene.createEntity({.name = {}, .transform = {.scale = glm::vec3 {maximumScale}}});
+    const auto parent = scene.createEntity({.name = {}, .localTransform = {.scale = glm::vec3 {maximumScale}}});
     ASSERT_TRUE(parent);
-    const auto light = scene.createEntity({.name = {}, .transform = {.scale = glm::vec3 {maximumScale}}});
+    const auto light = scene.createEntity({.name = {}, .localTransform = {.scale = glm::vec3 {maximumScale}}});
     ASSERT_TRUE(light);
-    ASSERT_TRUE(scene.setLight(*light, panda::scene::DirectionalLight {}));
+    ASSERT_TRUE(scene.setLight(*light, panda::DirectionalLightSettings {}));
     ASSERT_TRUE(scene.setParent(*light, *parent, panda::scene::ReparentMode::KeepLocal));
     auto builder = panda::scene::detail::SceneRenderViewBuilder {scene};
 

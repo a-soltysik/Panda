@@ -40,13 +40,13 @@ auto addMesh(Instantiation& build, const scene::Entity& entity, std::string_view
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Missing imported material")};
     }
-    return build.scene.setMesh(entity, scene::MeshInstance {.mesh = mesh->mesh, .materialId = material->second});
+    return build.scene.setMesh(entity, scene::MeshComponent {.mesh = mesh->mesh, .materialId = material->second});
 }
 
 auto addEntity(scene::Scene& scene, const ImportedNode& node, const std::optional<scene::Entity>& parent)
     -> Result<scene::Entity>
 {
-    return scene.createEntity({.name = node.name, .transform = node.localTransform}).and_then([&](auto entity) {
+    return scene.createEntity({.name = node.name, .localTransform = node.localTransform}).and_then([&](auto entity) {
         return scene.setParent(entity, parent).transform([&] {
             return entity;
         });
@@ -113,7 +113,7 @@ auto registerMaterials(Instantiation& build) -> Result<void>
 {
     for (const auto& material : build.asset.materials)
     {
-        const auto id = build.scene.registerMaterial(material.material);
+        const auto id = build.scene.createMaterial(material.material);
         if (!id)
         {
             return std::unexpected {id.error()};

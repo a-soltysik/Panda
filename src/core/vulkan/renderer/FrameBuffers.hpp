@@ -77,9 +77,9 @@ private:
     [[nodiscard]] static auto writeFrameUniform(FrameResources& frame, const RenderView& view, std::uint32_t lightCount)
         -> std::expected<void, Error>;
     [[nodiscard]] auto ensureMaterialBuffer(FrameResources& frame, std::size_t drawCount) -> std::expected<void, Error>;
-    [[nodiscard]] auto writeMeshInstanceRecords(FrameResources& frame, const RenderView& view)
+    [[nodiscard]] auto writeDrawInstanceRecords(FrameResources& frame, const RenderView& view)
         -> std::expected<void, Error>;
-    [[nodiscard]] auto writeMeshInstanceBuffer(FrameResources& frame) -> std::expected<void, Error>;
+    [[nodiscard]] auto writeDrawInstanceBuffer(FrameResources& frame) -> std::expected<void, Error>;
     [[nodiscard]] auto ensureLightBuffer(FrameResources& frame, std::size_t lightCount) -> std::expected<void, Error>;
     [[nodiscard]] auto ensureShadowBuffers(FrameResources& frame,
                                            std::size_t shadowViewCount,
@@ -102,7 +102,7 @@ private:
     std::uint64_t _shadowViewStride;
     std::vector<FrameResources> _frames;
     std::vector<MaterialRecord> _materialRecords;
-    std::vector<MeshInstanceData> _meshInstanceRecords;
+    std::vector<DrawInstanceData> _meshInstanceRecords;
     std::vector<LightRecord> _lightRecords;
 };
 }

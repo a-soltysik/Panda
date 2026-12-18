@@ -185,7 +185,7 @@ TEST_F(MeshPipelineCacheTest, BuiltInDrawUsesInstancePipelineForSingleOrMultiple
     EXPECT_TRUE(MeshPipelineCache::makeMeshPipelineKey(draw).instanced);
     EXPECT_TRUE(MeshPipelineCache::makeShadowPipelineKey(draw).instanced);
 
-    draw.instances.push_back(panda::MeshInstance {});
+    draw.instances.push_back(panda::DrawInstance {});
     EXPECT_TRUE(MeshPipelineCache::makeMeshPipelineKey(draw).instanced);
     EXPECT_TRUE(MeshPipelineCache::makeShadowPipelineKey(draw).instanced);
 

@@ -55,9 +55,8 @@ struct SceneObjectDocument
     Transform localTransform {};            ///< Transform relative to the parent.
     bool visible {true};                    ///< Whether this object contributes visible geometry.
     std::optional<SceneMeshDocument> mesh;  ///< Optional renderable mesh.
-    std::optional<std::variant<PerspectiveCamera, OrthographicCamera>>
-        camera;                  ///< Optional lens. Pose follows the object transform.
-    std::optional<Light> light;  ///< Optional light. Pose follows the object transform.
+    std::optional<CameraLens> camera;       ///< Optional lens. Pose follows the object transform.
+    std::optional<Light> light;             ///< Optional light. Pose follows the object transform.
 };
 
 /// @brief Versioned, handle-free value description of the Panda scene state.

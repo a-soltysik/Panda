@@ -161,12 +161,13 @@ rules are specified in the rendering contract.
 ## First useful scene
 
 A `Scene` starts empty. Create an entity, attach a perspective or orthographic camera
-with `Scene::setCamera()` or `Scene::setOrthographicCamera()`, select it with
-`Scene::setActiveCamera()`, and add lights with `Scene::setLight()`. Create and upload
-meshes through Core, attach them with `Scene::setMesh()`, and call
-`Scene::createRenderView()` to build the renderer snapshot. After uploading environment
-cubemaps, applications may set scene-wide lighting and skybox handles with
-`Scene::setEnvironment()` and `Scene::setSkybox()`.
+with `Scene::setCamera()`, select or clear it with `Scene::setActiveCamera()`, and
+add lights with `Scene::setLight()`. Create and upload meshes through Core, attach
+them with `Scene::setMesh()`, and call `Scene::createRenderView()` to build the
+renderer snapshot. After uploading environment cubemaps, applications may set
+scene-wide lighting and skybox handles with `Scene::setEnvironment()` and
+`Scene::setSkybox()`. These calls validate sampled RGBA16F cubemap metadata and
+required mip counts; renderer submission checks Engine ownership and upload completion.
 
 The [scene hierarchy example](../../../examples/scene_hierarchy/README.md) shows this Scene API
 with independently transformed objects. The shorter [simple_scene example](../../../examples/simple_scene/README.md)
@@ -222,11 +223,14 @@ its own storage and application state. A visualization anchor uses an
 `ObjectId` within its `DocumentId`.
 
 Every scene mesh references a material registered in that scene. A mesh
-defaults to the built-in Studio entry. Register a custom material with
-`Scene::registerMaterial` and pass its ID in `MeshInstance::materialId`.
+defaults to the built-in Studio entry created by Core's `createStudioMaterial()`.
+Create a custom material with `Scene::createMaterial`, read and update it with
+`Scene::getMaterial` and `Scene::setMaterial`, and assign it with
+`Scene::setEntityMaterial`. `Scene::cloneAndAssignMaterial` gives one mesh a
+private copy. Pass the material ID in `MeshComponent::materialId`.
 Import registers and assigns model materials when it instantiates into a scene.
-Use `Scene::getSnapshot` with `panda/scene/SceneSnapshot.hpp` to read the
-objects, components and material table for an application-owned format.
+Use `Scene::getSnapshot` to read the objects, components and material table for an
+application-owned format. `Scene::getObjectSnapshot` copies one live object.
 
 ## Persistence, import and tools
 

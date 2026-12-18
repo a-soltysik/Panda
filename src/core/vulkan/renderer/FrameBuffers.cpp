@@ -22,6 +22,7 @@
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <panda/Overloaded.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <span>
@@ -30,7 +31,6 @@
 #include <vector>
 
 #include "Math.hpp"
-#include "Overloaded.hpp"
 #include "renderer/ShaderData.hpp"
 #include "renderer/ShadowAtlas.hpp"
 #include "resources/BufferResource.hpp"
@@ -121,8 +121,8 @@ auto shadowViewStride(std::uint64_t alignment) -> std::uint64_t
     return matrixSize + ((effectiveAlignment - (matrixSize % effectiveAlignment)) % effectiveAlignment);
 }
 
-auto makeMeshInstanceData(const MeshInstance& instance, const Material& material, std::uint32_t materialIndex)
-    -> MeshInstanceData
+auto makeDrawInstanceData(const DrawInstance& instance, const Material& material, std::uint32_t materialIndex)
+    -> DrawInstanceData
 {
     const auto normalMatrix = glm::transpose(glm::inverse(glm::mat3 {instance.modelMatrix}));
     return {
@@ -155,7 +155,7 @@ auto makeDirectionalLightRecord(const DirectionalLight& light,
     return LightRecord {
         .positionRange = {},
         .directionOuterConeCos = glm::vec4 {glm::normalize(light.direction), 0.0F},
-        .colorIntensity = glm::vec4 {light.color, light.intensity},
+        .colorIntensity = glm::vec4 {light.settings.color, light.settings.intensity},
         .innerConeCos = 0.0F,
         .type = static_cast<std::uint32_t>(ShaderLightType::Directional),
         .shadowViewIndex = shadowViewIndex,
@@ -167,9 +167,9 @@ auto makePointLightRecord(const PointLight& light, std::uint32_t shadowViewIndex
     -> LightRecord
 {
     return LightRecord {
-        .positionRange = glm::vec4 {light.position, light.range},
+        .positionRange = glm::vec4 {light.position, light.settings.rangeMeters},
         .directionOuterConeCos = {},
-        .colorIntensity = glm::vec4 {light.color, light.intensity},
+        .colorIntensity = glm::vec4 {light.settings.color, light.settings.intensity},
         .innerConeCos = 0.0F,
         .type = static_cast<std::uint32_t>(ShaderLightType::Point),
         .shadowViewIndex = shadowViewIndex,
@@ -181,10 +181,11 @@ auto makeSpotLightRecord(const SpotLight& light, std::uint32_t shadowViewIndex, 
     -> LightRecord
 {
     return LightRecord {
-        .positionRange = glm::vec4 {light.position,                  light.range                          },
-        .directionOuterConeCos = glm::vec4 {glm::normalize(light.direction), std::cos(light.outerConeAngleRadians)},
-        .colorIntensity = glm::vec4 {light.color,                     light.intensity                      },
-        .innerConeCos = std::cos(light.innerConeAngleRadians),
+        .positionRange = glm::vec4 {light.position,                  light.settings.rangeMeters                    },
+        .directionOuterConeCos =
+            glm::vec4 {glm::normalize(light.direction), std::cos(light.settings.outerConeAngleRadians)},
+        .colorIntensity = glm::vec4 {light.settings.color,            light.settings.intensity                      },
+        .innerConeCos = std::cos(light.settings.innerConeAngleRadians),
         .type = static_cast<std::uint32_t>(ShaderLightType::Spot),
         .shadowViewIndex = shadowViewIndex,
         .shadowViewCount = shadowViewCount
@@ -451,7 +452,7 @@ auto FrameBuffers::writeMaterialRecords(FrameResources& frame, const RenderView&
     return frame.materialBuffer->writeMapped(0, std::as_bytes(std::span {_materialRecords}));
 }
 
-auto FrameBuffers::writeMeshInstanceRecords(FrameResources& frame, const RenderView& view) -> std::expected<void, Error>
+auto FrameBuffers::writeDrawInstanceRecords(FrameResources& frame, const RenderView& view) -> std::expected<void, Error>
 {
     _meshInstanceRecords.clear();
     frame.meshInstanceOffsets.clear();
@@ -459,29 +460,29 @@ auto FrameBuffers::writeMeshInstanceRecords(FrameResources& frame, const RenderV
     for (std::size_t drawIndex = 0; drawIndex < view.meshes.size(); ++drawIndex)
     {
         const auto& draw = view.meshes.at(drawIndex);
-        frame.meshInstanceOffsets.push_back(_meshInstanceRecords.size() * sizeof(MeshInstanceData));
+        frame.meshInstanceOffsets.push_back(_meshInstanceRecords.size() * sizeof(DrawInstanceData));
         if (draw.instances.empty() || draw.material.shaderProgram.isValid())
         {
             continue;
         }
         std::ranges::transform(draw.instances, std::back_inserter(_meshInstanceRecords), [&](const auto& instance) {
-            return makeMeshInstanceData(instance, draw.material, static_cast<std::uint32_t>(drawIndex));
+            return makeDrawInstanceData(instance, draw.material, static_cast<std::uint32_t>(drawIndex));
         });
     }
-    return writeMeshInstanceBuffer(frame);
+    return writeDrawInstanceBuffer(frame);
 }
 
-auto FrameBuffers::writeMeshInstanceBuffer(FrameResources& frame) -> std::expected<void, Error>
+auto FrameBuffers::writeDrawInstanceBuffer(FrameResources& frame) -> std::expected<void, Error>
 {
     if (_meshInstanceRecords.empty())
     {
         return {};
     }
-    if (_meshInstanceRecords.size() > std::numeric_limits<vk::DeviceSize>::max() / sizeof(MeshInstanceData))
+    if (_meshInstanceRecords.size() > std::numeric_limits<vk::DeviceSize>::max() / sizeof(DrawInstanceData))
     {
         return std::unexpected {makeError(ErrorCode::ResourceExhausted, "Mesh instances exceed Vulkan buffer limits")};
     }
-    const auto requiredCapacity = _meshInstanceRecords.size() * sizeof(MeshInstanceData);
+    const auto requiredCapacity = _meshInstanceRecords.size() * sizeof(DrawInstanceData);
     if (auto allocated = ensureBufferCapacity(frame.meshInstanceBuffer,
                                               frame.meshInstanceBufferCapacity,
                                               requiredCapacity,
@@ -556,7 +557,7 @@ auto FrameBuffers::update(std::size_t index, const RenderView& view, const Shado
             return writeMaterialRecords(frame, view);
         })
         .and_then([&] {
-            return writeMeshInstanceRecords(frame, view);
+            return writeDrawInstanceRecords(frame, view);
         })
         .and_then([&] {
             return writeLightRecords(frame, view, plan);

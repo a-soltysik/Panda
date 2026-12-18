@@ -93,43 +93,43 @@ TEST(RenderViewValidation, RejectsNonFiniteCameraAndZeroDirection)
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 
     view = RenderView {};
-    view.lights.emplace_back(panda::DirectionalLight {.direction = {}, .shadow = {}});
+    view.lights.emplace_back(panda::DirectionalLight {.direction = {}, .settings = {.shadow = {}}});
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 }
 
 TEST(RenderViewValidation, RejectsInvalidDirectionalLight)
 {
     auto view = RenderView {};
-    view.lights.emplace_back(
-        panda::DirectionalLight {.direction = glm::vec3 {std::numeric_limits<float>::max()}, .shadow = {}});
+    view.lights.emplace_back(panda::DirectionalLight {.direction = glm::vec3 {std::numeric_limits<float>::max()},
+                                                      .settings = {.shadow = {}}});
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 
     view = RenderView {};
     view.lights.clear();
     view.lights.emplace_back(panda::DirectionalLight {
         .direction = {std::numeric_limits<float>::infinity(), 0.0F, 0.0F},
-        .shadow = {}
+        .settings = {.shadow = {}}
     });
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 
     view = RenderView {};
     view.lights.clear();
     view.lights.emplace_back(panda::DirectionalLight {
-        .color = {std::numeric_limits<float>::quiet_NaN(), 1.0F, 1.0F},
-        .shadow = {}
+        .settings = {.color = {std::numeric_limits<float>::quiet_NaN(), 1.0F, 1.0F}, .shadow = {}}
     });
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 
     view = RenderView {};
     view.lights.clear();
-    view.lights.emplace_back(panda::DirectionalLight {.intensity = -1.0F, .shadow = {}});
+    view.lights.emplace_back(panda::DirectionalLight {
+        .settings = {.intensity = -1.0F, .shadow = {}}
+    });
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 
     view = RenderView {};
     view.lights.clear();
     view.lights.emplace_back(panda::DirectionalLight {
-        .color = {1.0F, -1.0F, 1.0F},
-        .shadow = {}
+        .settings = {.color = {1.0F, -1.0F, 1.0F}, .shadow = {}}
     });
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 
@@ -137,9 +137,7 @@ TEST(RenderViewValidation, RejectsInvalidDirectionalLight)
     view.lights.clear();
     view.lights.emplace_back(panda::DirectionalLight {
         .direction = {},
-        .color = {1.0F, 1.0F, 1.0F},
-        .intensity = 1.0F,
-        .shadow = {}
+        .settings = {.color = {1.0F, 1.0F, 1.0F}, .intensity = 1.0F, .shadow = {}}
     });
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 }
@@ -149,44 +147,43 @@ TEST(RenderViewValidation, ValidatesPointAndSpotLights)
     auto view = RenderView {};
     view.lights.emplace_back(panda::PointLight {
         .position = {1.0F, 2.0F, 3.0F},
-        .range = 8.0F,
-        .shadow = {}
+        .settings = {.rangeMeters = 8.0F, .shadow = {}}
     });
     EXPECT_TRUE(validateRenderViewData(view));
 
-    std::get<panda::PointLight>(view.lights.back()).range = 0.0F;
+    std::get<panda::PointLight>(view.lights.back()).settings.rangeMeters = 0.0F;
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
-    std::get<panda::PointLight>(view.lights.back()).range = 8.0F;
+    std::get<panda::PointLight>(view.lights.back()).settings.rangeMeters = 8.0F;
     std::get<panda::PointLight>(view.lights.back()).position.x = std::numeric_limits<float>::infinity();
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 
     view.lights.clear();
     view.lights.emplace_back(panda::SpotLight {
         .position = {0.0F, 2.0F, 0.0F},
-        .range = 10.0F,
-        .shadow = {}
+        .settings = {.rangeMeters = 10.0F, .shadow = {}}
     });
     EXPECT_TRUE(validateRenderViewData(view));
-    std::get<panda::SpotLight>(view.lights.back()).innerConeAngleRadians =
-        std::get<panda::SpotLight>(view.lights.back()).outerConeAngleRadians;
+    std::get<panda::SpotLight>(view.lights.back()).settings.innerConeAngleRadians =
+        std::get<panda::SpotLight>(view.lights.back()).settings.outerConeAngleRadians;
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 }
 
 TEST(RenderViewValidation, RejectsInvalidShadowSettingsAtTheRenderBoundary)
 {
     auto view = RenderView {};
-    view.lights.emplace_back(panda::DirectionalLight {.shadow = panda::ShadowSettings {.resolution = 768U}});
-    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
-
-    view.lights.clear();
-    view.lights.emplace_back(panda::DirectionalLight {
-        .shadow = panda::ShadowSettings {.resolution = {}, .depthBias = -0.1F}
-    });
+    view.lights.emplace_back(
+        panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {.resolution = 768U}}});
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 
     view.lights.clear();
     view.lights.emplace_back(
-        panda::DirectionalLight {.shadow = panda::ShadowSettings {}, .shadowCoverageMeters = 0.0F});
+        panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {.resolution = {}, .depthBias = -0.1F}}});
+    EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
+
+    view.lights.clear();
+    view.lights.emplace_back(panda::DirectionalLight {
+        .settings = {.shadow = panda::ShadowSettings {}, .shadowCoverageMeters = 0.0F}
+    });
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 }
 
@@ -219,7 +216,7 @@ TEST(RenderViewValidation, RejectsSingularModel)
 {
     auto view = RenderView {};
     view.meshes.push_back(
-        {.mesh = {}, .instances = {panda::MeshInstance {.modelMatrix = glm::mat4 {0.0F}}}, .shaderResources = {}});
+        {.mesh = {}, .instances = {panda::DrawInstance {.modelMatrix = glm::mat4 {0.0F}}}, .shaderResources = {}});
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 }
 
@@ -271,14 +268,14 @@ TEST(RenderViewValidation, RejectsNonAffineAndNonInvertibleModels)
     auto model = glm::mat4 {1.0F};
     model[0][3] = 1.0F;
     view.meshes.push_back(
-        {.mesh = {}, .instances = {panda::MeshInstance {.modelMatrix = model}}, .shaderResources = {}});
+        {.mesh = {}, .instances = {panda::DrawInstance {.modelMatrix = model}}, .shaderResources = {}});
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 
     view.meshes.clear();
     model = glm::mat4 {1.0F};
     model[0][0] = 1.0e-40F;
     view.meshes.push_back(
-        {.mesh = {}, .instances = {panda::MeshInstance {.modelMatrix = model}}, .shaderResources = {}});
+        {.mesh = {}, .instances = {panda::DrawInstance {.modelMatrix = model}}, .shaderResources = {}});
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 }
 
@@ -289,10 +286,10 @@ TEST(RenderViewValidation, AllowsEmptyInstancesAndRequiresOneWindingPerDraw)
     view.meshes.front().instances.clear();
     EXPECT_TRUE(validateRenderViewData(view));
 
-    view.meshes.front().instances = {panda::MeshInstance {}};
+    view.meshes.front().instances = {panda::DrawInstance {}};
     EXPECT_TRUE(validateRenderViewData(view));
 
-    view.meshes.front().instances = {panda::MeshInstance {}, panda::MeshInstance {}};
+    view.meshes.front().instances = {panda::DrawInstance {}, panda::DrawInstance {}};
     view.meshes.front().instances.back().modelMatrix[0][0] = -1.0F;
     EXPECT_EQ(validateRenderViewData(view).error().code, ErrorCode::InvalidArgument);
 

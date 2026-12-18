@@ -102,19 +102,17 @@ TEST(ShadowView, AcceptsLargeOrthographicCamera)
 TEST(ShadowView, SpotViewCoversItsOuterCone)
 {
     static constexpr auto light = panda::SpotLight {
-        .position = {2.0F, 3.0F, 4.0F},
-        .direction = {0.0F, 0.0F, -1.0F},
-        .range = 8.0F,
-        .outerConeAngleRadians = glm::radians(35.0F),
-        .shadow = {}
+        .position = {2.0F,                3.0F,                                         4.0F        },
+        .direction = {0.0F,                0.0F,                                         -1.0F       },
+        .settings = {.rangeMeters = 8.0F, .outerConeAngleRadians = glm::radians(35.0F), .shadow = {}}
     };
 
     const auto view = panda::core::vulkan::renderer::createSpotShadowView(light);
 
     ASSERT_TRUE(view);
-    static constexpr auto distance = light.range * 0.5F;
+    static constexpr auto distance = light.settings.rangeMeters * 0.5F;
     const auto coneEdge =
-        light.position + glm::vec3 {distance * std::tan(light.outerConeAngleRadians), 0.0F, -distance};
+        light.position + glm::vec3 {distance * std::tan(light.settings.outerConeAngleRadians), 0.0F, -distance};
     const auto projected = *view * glm::vec4 {coneEdge, 1.0F};
     ASSERT_NE(projected.w, 0.0F);
     EXPECT_NEAR(projected.x / projected.w, 1.0F, 1.0e-5F);
@@ -127,8 +125,7 @@ TEST(ShadowView, PointViewsFaceAllSixCubeDirections)
 {
     static constexpr auto light = panda::PointLight {
         .position = {2.0F, 3.0F, 4.0F},
-        .range = 8.0F,
-        .shadow = {}
+        .settings = {.rangeMeters = 8.0F, .shadow = {}}
     };
     static constexpr auto directions = std::array {
         glm::vec3 {1.0F,  0.0F,  0.0F },
@@ -144,7 +141,7 @@ TEST(ShadowView, PointViewsFaceAllSixCubeDirections)
     ASSERT_TRUE(views);
     for (auto index = std::size_t {}; index < views->size(); ++index)
     {
-        const auto point = light.position + directions.at(index) * (light.range * 0.5F);
+        const auto point = light.position + directions.at(index) * (light.settings.rangeMeters * 0.5F);
         const auto projected = views->at(index) * glm::vec4 {point, 1.0F};
         ASSERT_NE(projected.w, 0.0F);
         EXPECT_NEAR(projected.x / projected.w, 0.0F, 1.0e-5F);
@@ -156,17 +153,21 @@ TEST(ShadowView, PointViewsFaceAllSixCubeDirections)
 
 TEST(ShadowView, RejectsInvalidLocalShadowViews)
 {
-    auto spot = panda::SpotLight {.range = 8.0F, .shadow = {}};
+    auto spot = panda::SpotLight {
+        .settings = {.rangeMeters = 8.0F, .shadow = {}}
+    };
     spot.direction = {};
     EXPECT_FALSE(panda::core::vulkan::renderer::createSpotShadowView(spot));
     spot.direction = {0.0F, 0.0F, -1.0F};
-    spot.range = 0.0F;
+    spot.settings.rangeMeters = 0.0F;
     EXPECT_FALSE(panda::core::vulkan::renderer::createSpotShadowView(spot));
 
-    auto point = panda::PointLight {.range = 8.0F, .shadow = {}};
+    auto point = panda::PointLight {
+        .settings = {.rangeMeters = 8.0F, .shadow = {}}
+    };
     point.position.x = std::numeric_limits<float>::infinity();
     EXPECT_FALSE(panda::core::vulkan::renderer::createPointShadowViews(point));
     point.position = {};
-    point.range = 0.0F;
+    point.settings.rangeMeters = 0.0F;
     EXPECT_FALSE(panda::core::vulkan::renderer::createPointShadowViews(point));
 }

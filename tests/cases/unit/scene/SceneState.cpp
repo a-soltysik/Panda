@@ -12,10 +12,10 @@
 #include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/math/Transform.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/Scene.hpp>
-#include <panda/scene/SceneSnapshot.hpp>
 #include <variant>
 
 namespace
@@ -55,7 +55,7 @@ TEST(SceneState, RejectsStaleAndCrossSceneHandlesAfterSlotReuse)
     ASSERT_FALSE(staleResult);
     EXPECT_EQ(staleResult.error().code, panda::ErrorCode::InvalidArgument);
     EXPECT_FALSE(firstScene.setLocalTransform(stale, {}));
-    EXPECT_FALSE(firstScene.getWorldTransform(stale));
+    EXPECT_FALSE(firstScene.getWorldMatrix(stale));
     EXPECT_FALSE(firstScene.getParent(stale));
     const auto staleId = firstScene.getObjectId(stale);
     ASSERT_FALSE(staleId);
@@ -77,13 +77,13 @@ TEST(SceneState, GeneratesStableObjectIdsAndRejectsReuse)
 {
     auto scene = panda::scene::detail::SceneState {};
     EXPECT_FALSE(scene.createEntity(
-        {.name = {}, .transform = {.position = {std::numeric_limits<float>::quiet_NaN(), 0.0F, 0.0F}}}));
+        {.name = {}, .localTransform = {.position = {std::numeric_limits<float>::quiet_NaN(), 0.0F, 0.0F}}}));
     const auto explicitId = panda::scene::ObjectId {0x0123456789abcdefULL};
     EXPECT_FALSE(scene.getObjectId(panda::scene::Entity {}));
     EXPECT_FALSE(scene.findEntity(panda::scene::ObjectId {0}));
     EXPECT_FALSE(scene.createEntity(
         explicitId,
-        {.name = {}, .transform = {.position = {std::numeric_limits<float>::quiet_NaN(), 0.0F, 0.0F}}}));
+        {.name = {}, .localTransform = {.position = {std::numeric_limits<float>::quiet_NaN(), 0.0F, 0.0F}}}));
 
     const auto object = scene.createEntity(explicitId, {.name = "explicit"});
     ASSERT_TRUE(object);
@@ -157,7 +157,7 @@ TEST(SceneState, EditsNamesAndWorldTransformOnRootAndRejectsEmptyHandles)
     const auto expected = panda::createModelMatrix(requested);
     ASSERT_TRUE(expected);
     ASSERT_TRUE(scene.setWorldTransform(root, requested));
-    const auto world = scene.getWorldTransform(root);
+    const auto world = scene.getWorldMatrix(root);
     ASSERT_TRUE(world);
     expectMatrixNear(*world, *expected);
 
@@ -167,7 +167,7 @@ TEST(SceneState, EditsNamesAndWorldTransformOnRootAndRejectsEmptyHandles)
                                     .position = {std::numeric_limits<float>::quiet_NaN(), 0.0F, 0.0F}
     });
     EXPECT_FALSE(invalid);
-    const auto unchanged = scene.getWorldTransform(root);
+    const auto unchanged = scene.getWorldMatrix(root);
     ASSERT_TRUE(unchanged);
     expectMatrixNear(*unchanged, *expected);
 }
@@ -182,10 +182,10 @@ TEST(SceneState, RejectsForeignParentsInvalidModesAndOverflowingWorldTransforms)
     EXPECT_FALSE(scene.destroySubtree(panda::scene::Entity {}));
 
     const auto hugeScale = glm::vec3 {1.0e20F, 1.0e20F, 1.0e20F};
-    const auto parent = createObject(scene, {.name = {}, .transform = {.scale = hugeScale}});
-    const auto overflowingChild = createObject(scene, {.name = {}, .transform = {.scale = hugeScale}});
+    const auto parent = createObject(scene, {.name = {}, .localTransform = {.scale = hugeScale}});
+    const auto overflowingChild = createObject(scene, {.name = {}, .localTransform = {.scale = hugeScale}});
     ASSERT_TRUE(scene.setParent(overflowingChild, parent, panda::scene::ReparentMode::KeepLocal));
-    EXPECT_FALSE(scene.getWorldTransform(overflowingChild));
+    EXPECT_FALSE(scene.getWorldMatrix(overflowingChild));
     EXPECT_FALSE(scene.setParent(overflowingChild, std::nullopt, panda::scene::ReparentMode::KeepWorld));
 
     const auto overflowingGrandchild = createObject(scene);
@@ -207,10 +207,10 @@ TEST(SceneState, RejectsForeignParentsInvalidModesAndOverflowingWorldTransforms)
     ASSERT_TRUE(scene.destroyEntity(movedChild));
 
     const auto tinyScale = glm::vec3 {1.0e-6F};
-    auto singularParent = createObject(scene, {.name = {}, .transform = {.scale = tinyScale}});
+    auto singularParent = createObject(scene, {.name = {}, .localTransform = {.scale = tinyScale}});
     for (auto depth = 0; depth < 6; ++depth)
     {
-        const auto childAtDepth = createObject(scene, {.name = {}, .transform = {.scale = tinyScale}});
+        const auto childAtDepth = createObject(scene, {.name = {}, .localTransform = {.scale = tinyScale}});
         ASSERT_TRUE(scene.setParent(childAtDepth, singularParent, panda::scene::ReparentMode::KeepLocal));
         singularParent = childAtDepth;
     }
@@ -230,18 +230,18 @@ TEST(SceneState, RejectsForeignParentsInvalidModesAndOverflowingWorldTransforms)
 TEST(SceneState, CachesWorldTransformsAndAllowsShearInWorldMatrices)
 {
     auto scene = panda::scene::detail::SceneState {};
-    const auto parent = createObject(scene, {.name = {}, .transform = {.position = {3.0F, 2.0F, 1.0F}}});
+    const auto parent = createObject(scene, {.name = {}, .localTransform = {.position = {3.0F, 2.0F, 1.0F}}});
     const auto child = createObject(
         scene,
         {.name = {},
-         .transform = {.rotation = glm::angleAxis(glm::quarter_pi<float>(), glm::vec3 {0.0F, 0.0F, 1.0F})}});
+         .localTransform = {.rotation = glm::angleAxis(glm::quarter_pi<float>(), glm::vec3 {0.0F, 0.0F, 1.0F})}});
     ASSERT_TRUE(scene.setLocalTransform(parent,
                                         {
                                             .position = {5.0F, 0.0F, 0.0F},
                                             .scale = {2.0F, 1.0F, 1.0F}
     }));
     ASSERT_TRUE(scene.setParent(child, parent, panda::scene::ReparentMode::KeepLocal));
-    const auto world = scene.getWorldTransform(child);
+    const auto world = scene.getWorldMatrix(child);
     ASSERT_TRUE(world);
     const auto firstBasis = glm::vec3 {(*world)[0]};
     const auto secondBasis = glm::vec3 {(*world)[1]};
@@ -251,7 +251,7 @@ TEST(SceneState, CachesWorldTransformsAndAllowsShearInWorldMatrices)
                                         {
                                             .position = {7.0F, 0.0F, 0.0F}
     }));
-    const auto updated = scene.getWorldTransform(child);
+    const auto updated = scene.getWorldMatrix(child);
     ASSERT_TRUE(updated);
     EXPECT_NEAR((*updated)[3].x, 7.0F, 1.0e-6F);
 }
@@ -262,16 +262,16 @@ TEST(SceneState, RejectsKeepWorldReparentThatWouldRequireShearWithoutChangingPar
     const auto child = createObject(
         scene,
         {.name = {},
-         .transform = {.rotation = glm::angleAxis(glm::quarter_pi<float>(), glm::vec3 {0.0F, 0.0F, 1.0F})}});
-    const auto parent = createObject(scene, {.name = {}, .transform = {.scale = {2.0F, 1.0F, 1.0F}}});
-    const auto originalWorld = scene.getWorldTransform(child);
+         .localTransform = {.rotation = glm::angleAxis(glm::quarter_pi<float>(), glm::vec3 {0.0F, 0.0F, 1.0F})}});
+    const auto parent = createObject(scene, {.name = {}, .localTransform = {.scale = {2.0F, 1.0F, 1.0F}}});
+    const auto originalWorld = scene.getWorldMatrix(child);
     ASSERT_TRUE(originalWorld);
 
     const auto result = scene.setParent(child, parent, panda::scene::ReparentMode::KeepWorld);
 
     EXPECT_FALSE(result);
     EXPECT_FALSE(scene.getParent(child).value());
-    const auto worldAfterFailure = scene.getWorldTransform(child);
+    const auto worldAfterFailure = scene.getWorldMatrix(child);
     ASSERT_TRUE(worldAfterFailure);
     EXPECT_EQ(*worldAfterFailure, *originalWorld);
 }
@@ -293,7 +293,7 @@ TEST(SceneState, RejectsCyclesAndSingleObjectDeletionWithChildren)
 TEST(SceneState, RejectsInvalidTransformWithoutReplacingPreviousValue)
 {
     auto scene = panda::scene::detail::SceneState {};
-    const auto entity = createObject(scene, {.name = {}, .transform = {.position = {1.0F, 2.0F, 3.0F}}});
+    const auto entity = createObject(scene, {.name = {}, .localTransform = {.position = {1.0F, 2.0F, 3.0F}}});
     const auto before = scene.getLocalTransform(entity);
     ASSERT_TRUE(before);
 
@@ -313,11 +313,12 @@ TEST(SceneState, SetsWorldTransformRelativeToTranslatedRotatedParent)
 {
     auto scene = panda::scene::detail::SceneState {};
     const auto parentRotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3 {0.0F, 1.0F, 0.0F});
-    const auto parent = createObject(
-        scene,
-        {
-            .name = {},
-            .transform = {.position = {3.0F, -2.0F, 1.0F}, .rotation = parentRotation, .scale = glm::vec3 {2.0F}}
+    const auto parent = createObject(scene,
+                                     {
+                                         .name = {},
+                                         .localTransform = {.position = {3.0F, -2.0F, 1.0F},
+                                                  .rotation = parentRotation,
+                                                  .scale = glm::vec3 {2.0F}}
     });
     const auto child = createObject(scene);
     ASSERT_TRUE(scene.setParent(child, parent, panda::scene::ReparentMode::KeepLocal));
@@ -332,7 +333,7 @@ TEST(SceneState, SetsWorldTransformRelativeToTranslatedRotatedParent)
 
     ASSERT_TRUE(scene.setWorldTransform(child, requested));
 
-    const auto world = scene.getWorldTransform(child);
+    const auto world = scene.getWorldMatrix(child);
     ASSERT_TRUE(world);
     expectMatrixNear(*world, *expected);
 }
@@ -340,11 +341,11 @@ TEST(SceneState, SetsWorldTransformRelativeToTranslatedRotatedParent)
 TEST(SceneState, RejectsWorldTransformThatWouldRequireLocalShearWithoutChangingTransform)
 {
     auto scene = panda::scene::detail::SceneState {};
-    const auto parent = createObject(scene, {.name = {}, .transform = {.scale = {2.0F, 1.0F, 1.0F}}});
-    const auto child = createObject(scene, {.name = {}, .transform = {.position = {0.5F, 1.0F, -2.0F}}});
+    const auto parent = createObject(scene, {.name = {}, .localTransform = {.scale = {2.0F, 1.0F, 1.0F}}});
+    const auto child = createObject(scene, {.name = {}, .localTransform = {.position = {0.5F, 1.0F, -2.0F}}});
     ASSERT_TRUE(scene.setParent(child, parent, panda::scene::ReparentMode::KeepLocal));
     const auto localBefore = scene.getLocalTransform(child);
-    const auto worldBefore = scene.getWorldTransform(child);
+    const auto worldBefore = scene.getWorldMatrix(child);
     ASSERT_TRUE(localBefore);
     ASSERT_TRUE(worldBefore);
     const auto requestedRotation = glm::angleAxis(glm::quarter_pi<float>(), glm::vec3 {0.0F, 0.0F, 1.0F});
@@ -358,7 +359,7 @@ TEST(SceneState, RejectsWorldTransformThatWouldRequireLocalShearWithoutChangingT
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
     const auto localAfter = scene.getLocalTransform(child);
-    const auto worldAfter = scene.getWorldTransform(child);
+    const auto worldAfter = scene.getWorldMatrix(child);
     ASSERT_TRUE(localAfter);
     ASSERT_TRUE(worldAfter);
     EXPECT_EQ(localAfter->position, localBefore->position);
@@ -372,7 +373,7 @@ namespace
 auto selectCamera(panda::scene::detail::SceneState& scene) -> panda::scene::Entity
 {
     const auto camera = createObject(scene);
-    EXPECT_TRUE(scene.setCamera(camera, panda::scene::PerspectiveCamera {}));
+    EXPECT_TRUE(scene.setCamera(camera, panda::PerspectiveLens {}));
     EXPECT_TRUE(scene.setActiveCamera(camera));
     return camera;
 }
@@ -384,9 +385,13 @@ TEST(SceneState, RequiresActiveCameraAndClearsSelectionOnDeletion)
     EXPECT_FALSE(scene.createRenderView(1.0F));
     const auto camera = selectCamera(scene);
     ASSERT_TRUE(scene.createRenderView(1.0F));
+    ASSERT_TRUE(scene.setActiveCamera(std::nullopt));
+    EXPECT_FALSE(scene.getSnapshot().activeCameraId);
+    EXPECT_FALSE(scene.createRenderView(1.0F));
+    ASSERT_TRUE(scene.setActiveCamera(camera));
     ASSERT_TRUE(scene.destroyEntity(camera));
     const auto replacement = createObject(scene);
-    ASSERT_TRUE(scene.setCamera(replacement, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(replacement, panda::PerspectiveLens {}));
     EXPECT_FALSE(scene.createRenderView(1.0F));
 }
 
@@ -402,18 +407,36 @@ TEST(SceneState, SnapshotIncludesCameraLensAndActiveCameraIdentity)
     EXPECT_FALSE(withoutCamera.objects.front().camera);
     EXPECT_FALSE(withoutCamera.activeCameraId);
 
-    ASSERT_TRUE(scene.setCamera(camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene.setActiveCamera(camera));
     const auto perspective = scene.getSnapshot();
     ASSERT_TRUE(perspective.objects.front().camera);
-    EXPECT_TRUE(std::holds_alternative<panda::scene::PerspectiveCamera>(*perspective.objects.front().camera));
+    EXPECT_TRUE(std::holds_alternative<panda::PerspectiveLens>(*perspective.objects.front().camera));
     ASSERT_TRUE(perspective.activeCameraId);
     EXPECT_EQ(*perspective.activeCameraId, *objectId);
 
-    ASSERT_TRUE(scene.setOrthographicCamera(camera, panda::scene::OrthographicCamera {}));
+    ASSERT_TRUE(scene.setCamera(camera, panda::OrthographicLens {}));
     const auto orthographic = scene.getSnapshot();
     ASSERT_TRUE(orthographic.objects.front().camera);
-    EXPECT_TRUE(std::holds_alternative<panda::scene::OrthographicCamera>(*orthographic.objects.front().camera));
+    EXPECT_TRUE(std::holds_alternative<panda::OrthographicLens>(*orthographic.objects.front().camera));
+}
+
+TEST(SceneState, ReturnsSnapshotForOneLiveObject)
+{
+    auto scene = panda::scene::detail::SceneState {};
+    const auto entity =
+        createObject(scene, {.name = "Single object", .localTransform = {.position = {1.0F, 2.0F, 3.0F}}});
+    const auto snapshot = scene.getObjectSnapshot(entity);
+    ASSERT_TRUE(snapshot);
+    EXPECT_EQ(snapshot->name, "Single object");
+    EXPECT_EQ(snapshot->localTransform.position, (glm::vec3 {1.0F, 2.0F, 3.0F}));
+    EXPECT_FALSE(snapshot->parentId);
+    EXPECT_FALSE(snapshot->mesh);
+    EXPECT_FALSE(snapshot->camera);
+    EXPECT_FALSE(snapshot->light);
+
+    ASSERT_TRUE(scene.destroyEntity(entity));
+    EXPECT_FALSE(scene.getObjectSnapshot(entity));
 }
 
 TEST(SceneState, TransformsParentedLightAndKeepsReturnedSnapshotIndependent)
@@ -422,10 +445,11 @@ TEST(SceneState, TransformsParentedLightAndKeepsReturnedSnapshotIndependent)
     selectCamera(scene);
     const auto parent = createObject(
         scene,
-        {.name = {}, .transform = {.rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3 {0.0F, 1.0F, 0.0F})}});
+        {.name = {},
+         .localTransform = {.rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3 {0.0F, 1.0F, 0.0F})}});
     const auto light = createObject(scene);
     ASSERT_TRUE(scene.setLight(light,
-                               panda::scene::DirectionalLight {
+                               panda::DirectionalLightSettings {
                                    .color = {0.5F, 0.6F, 0.7F},
                                    .intensity = 2.0F,
                                    .shadow = {}
@@ -438,12 +462,12 @@ TEST(SceneState, TransformsParentedLightAndKeepsReturnedSnapshotIndependent)
     const auto& firstLight = std::get<panda::DirectionalLight>(first->lights.front());
     EXPECT_NEAR(firstLight.direction.x, -1.0F, 1.0e-5F);
     EXPECT_NEAR(firstLight.direction.z, 0.0F, 1.0e-5F);
-    EXPECT_EQ(firstLight.intensity, 2.0F);
+    EXPECT_EQ(firstLight.settings.intensity, 2.0F);
     ASSERT_TRUE(scene.setVisible(light, false));
     const auto second = scene.createRenderView(1.0F);
     ASSERT_TRUE(second);
     EXPECT_TRUE(second->lights.empty());
-    EXPECT_EQ(std::get<panda::DirectionalLight>(first->lights.front()).intensity, 2.0F);
+    EXPECT_EQ(std::get<panda::DirectionalLight>(first->lights.front()).settings.intensity, 2.0F);
 }
 
 TEST(SceneState, CollectsVisibleLightsAndRejectsInvalidEdits)
@@ -452,30 +476,30 @@ TEST(SceneState, CollectsVisibleLightsAndRejectsInvalidEdits)
     selectCamera(scene);
     const auto first = createObject(scene);
     const auto second = createObject(scene);
-    ASSERT_TRUE(scene.setLight(first, panda::scene::DirectionalLight {.intensity = 2.0F, .shadow = {}}));
-    EXPECT_FALSE(scene.setLight(first, panda::scene::DirectionalLight {.intensity = -1.0F, .shadow = {}}));
+    ASSERT_TRUE(scene.setLight(first, panda::DirectionalLightSettings {.intensity = 2.0F, .shadow = {}}));
+    EXPECT_FALSE(scene.setLight(first, panda::DirectionalLightSettings {.intensity = -1.0F, .shadow = {}}));
     EXPECT_FALSE(scene.setLight(first,
-                                panda::scene::DirectionalLight {
+                                panda::DirectionalLightSettings {
                                     .color = {-1.0F, 0.0F, 0.0F},
                                     .shadow = {}
     }));
     EXPECT_FALSE(scene.setLight(
         first,
-        panda::scene::DirectionalLight {.intensity = std::numeric_limits<float>::quiet_NaN(), .shadow = {}}));
+        panda::DirectionalLightSettings {.intensity = std::numeric_limits<float>::quiet_NaN(), .shadow = {}}));
     EXPECT_FALSE(
-        scene.setLight(first, panda::scene::DirectionalLight {.shadow = panda::ShadowSettings {.resolution = 768U}}));
+        scene.setLight(first, panda::DirectionalLightSettings {.shadow = panda::ShadowSettings {.resolution = 768U}}));
     EXPECT_FALSE(scene.setLight(
         first,
-        panda::scene::DirectionalLight {.shadow = panda::ShadowSettings {}, .shadowCoverageMeters = 0.0F}));
+        panda::DirectionalLightSettings {.shadow = panda::ShadowSettings {}, .shadowCoverageMeters = 0.0F}));
     auto view = scene.createRenderView(1.0F);
     ASSERT_TRUE(view);
     ASSERT_EQ(view->lights.size(), 1U);
-    EXPECT_EQ(std::get<panda::DirectionalLight>(view->lights.front()).intensity, 2.0F);
-    ASSERT_TRUE(scene.setLight(second, panda::scene::DirectionalLight {}));
+    EXPECT_EQ(std::get<panda::DirectionalLight>(view->lights.front()).settings.intensity, 2.0F);
+    ASSERT_TRUE(scene.setLight(second, panda::DirectionalLightSettings {}));
     view = scene.createRenderView(1.0F);
     ASSERT_TRUE(view);
     ASSERT_EQ(view->lights.size(), 2U);
-    EXPECT_EQ(std::get<panda::DirectionalLight>(view->lights.back()).intensity, 3.0F);
+    EXPECT_EQ(std::get<panda::DirectionalLight>(view->lights.back()).settings.intensity, 3.0F);
     ASSERT_TRUE(scene.setLight(second, std::nullopt));
     view = scene.createRenderView(1.0F);
     ASSERT_TRUE(view);
@@ -484,86 +508,94 @@ TEST(SceneState, CollectsVisibleLightsAndRejectsInvalidEdits)
 
 TEST(SceneState, ValidatesPointLightParameters)
 {
+    EXPECT_FLOAT_EQ(panda::PointLightSettings {}.rangeMeters, 10.0F);
+    EXPECT_FLOAT_EQ(panda::PointLight {}.settings.rangeMeters, 10.0F);
+
     auto scene = panda::scene::detail::SceneState {};
     const auto point = createObject(scene);
-    ASSERT_TRUE(scene.setLight(point, panda::scene::PointLight {.range = 8.0F, .shadow = {}}));
-    EXPECT_FALSE(scene.setLight(point, panda::scene::PointLight {.range = 0.0F, .shadow = {}}));
-    EXPECT_FALSE(
-        scene.setLight(point,
-                       panda::scene::PointLight {.range = std::numeric_limits<float>::infinity(), .shadow = {}}));
+    ASSERT_TRUE(scene.setLight(point, panda::PointLightSettings {.rangeMeters = 8.0F, .shadow = {}}));
+    EXPECT_FALSE(scene.setLight(point, panda::PointLightSettings {.rangeMeters = 0.0F, .shadow = {}}));
     EXPECT_FALSE(scene.setLight(
         point,
-        panda::scene::PointLight {.intensity = std::numeric_limits<float>::infinity(), .range = 8.0F, .shadow = {}}));
+        panda::PointLightSettings {.rangeMeters = std::numeric_limits<float>::infinity(), .shadow = {}}));
     EXPECT_FALSE(scene.setLight(point,
-                                panda::scene::PointLight {
+                                panda::PointLightSettings {.intensity = std::numeric_limits<float>::infinity(),
+                                                           .rangeMeters = 8.0F,
+                                                           .shadow = {}}));
+    EXPECT_FALSE(scene.setLight(point,
+                                panda::PointLightSettings {
                                     .color = {std::numeric_limits<float>::quiet_NaN(), 1.0F, 1.0F},
-                                    .range = 8.0F,
+                                    .rangeMeters = 8.0F,
                                     .shadow = {}
     }));
     EXPECT_FALSE(scene.setLight(point,
-                                panda::scene::PointLight {
+                                panda::PointLightSettings {
                                     .color = {1.0F, -1.0F, 1.0F},
-                                    .range = 8.0F,
+                                    .rangeMeters = 8.0F,
                                     .shadow = {}
     }));
     EXPECT_FALSE(scene.setLight(point,
-                                panda::scene::PointLight {
-                                    .range = 8.0F,
+                                panda::PointLightSettings {
+                                    .rangeMeters = 8.0F,
                                     .shadow = panda::ShadowSettings {.resolution = {}, .normalOffset = -1.0F}
     }));
 }
 
 TEST(SceneState, ValidatesSpotLightParameters)
 {
+    EXPECT_FLOAT_EQ(panda::SpotLightSettings {}.rangeMeters, 10.0F);
+    EXPECT_FLOAT_EQ(panda::SpotLight {}.settings.rangeMeters, 10.0F);
+
     auto scene = panda::scene::detail::SceneState {};
     const auto spot = createObject(scene);
     ASSERT_TRUE(scene.setLight(spot,
-                               panda::scene::SpotLight {.range = 8.0F,
-                                                        .innerConeAngleRadians = 0.2F,
-                                                        .outerConeAngleRadians = 0.4F,
-                                                        .shadow = {}}));
-    EXPECT_FALSE(scene.setLight(spot, panda::scene::SpotLight {.range = 0.0F, .shadow = {}}));
-    EXPECT_FALSE(
-        scene.setLight(spot, panda::scene::SpotLight {.range = std::numeric_limits<float>::quiet_NaN(), .shadow = {}}));
+                               panda::SpotLightSettings {.rangeMeters = 8.0F,
+                                                         .innerConeAngleRadians = 0.2F,
+                                                         .outerConeAngleRadians = 0.4F,
+                                                         .shadow = {}}));
+    EXPECT_FALSE(scene.setLight(spot, panda::SpotLightSettings {.rangeMeters = 0.0F, .shadow = {}}));
+    EXPECT_FALSE(scene.setLight(
+        spot,
+        panda::SpotLightSettings {.rangeMeters = std::numeric_limits<float>::quiet_NaN(), .shadow = {}}));
     EXPECT_FALSE(scene.setLight(spot,
-                                panda::scene::SpotLight {
+                                panda::SpotLightSettings {
                                     .color = {-1.0F, 1.0F, 1.0F},
-                                    .range = 8.0F,
+                                    .rangeMeters = 8.0F,
                                     .innerConeAngleRadians = 0.2F,
                                     .outerConeAngleRadians = 0.4F,
                                     .shadow = {}
     }));
     EXPECT_FALSE(scene.setLight(spot,
-                                panda::scene::SpotLight {.range = 8.0F,
-                                                         .innerConeAngleRadians = -0.1F,
-                                                         .outerConeAngleRadians = 0.4F,
-                                                         .shadow = {}}));
+                                panda::SpotLightSettings {.rangeMeters = 8.0F,
+                                                          .innerConeAngleRadians = -0.1F,
+                                                          .outerConeAngleRadians = 0.4F,
+                                                          .shadow = {}}));
     EXPECT_FALSE(scene.setLight(spot,
-                                panda::scene::SpotLight {.range = 8.0F,
-                                                         .innerConeAngleRadians = 0.4F,
-                                                         .outerConeAngleRadians = 0.4F,
-                                                         .shadow = {}}));
+                                panda::SpotLightSettings {.rangeMeters = 8.0F,
+                                                          .innerConeAngleRadians = 0.4F,
+                                                          .outerConeAngleRadians = 0.4F,
+                                                          .shadow = {}}));
     EXPECT_FALSE(scene.setLight(spot,
-                                panda::scene::SpotLight {.range = 8.0F,
-                                                         .innerConeAngleRadians = 0.2F,
-                                                         .outerConeAngleRadians = glm::half_pi<float>() + 0.1F,
-                                                         .shadow = {}}));
+                                panda::SpotLightSettings {.rangeMeters = 8.0F,
+                                                          .innerConeAngleRadians = 0.2F,
+                                                          .outerConeAngleRadians = glm::half_pi<float>() + 0.1F,
+                                                          .shadow = {}}));
     EXPECT_FALSE(
         scene.setLight(spot,
-                       panda::scene::SpotLight {.range = 8.0F,
-                                                .innerConeAngleRadians = std::numeric_limits<float>::quiet_NaN(),
-                                                .outerConeAngleRadians = 0.4F,
-                                                .shadow = {}}));
+                       panda::SpotLightSettings {.rangeMeters = 8.0F,
+                                                 .innerConeAngleRadians = std::numeric_limits<float>::quiet_NaN(),
+                                                 .outerConeAngleRadians = 0.4F,
+                                                 .shadow = {}}));
     EXPECT_FALSE(
         scene.setLight(spot,
-                       panda::scene::SpotLight {.range = 8.0F,
-                                                .innerConeAngleRadians = 0.2F,
-                                                .outerConeAngleRadians = std::numeric_limits<float>::infinity(),
-                                                .shadow = {}}));
+                       panda::SpotLightSettings {.rangeMeters = 8.0F,
+                                                 .innerConeAngleRadians = 0.2F,
+                                                 .outerConeAngleRadians = std::numeric_limits<float>::infinity(),
+                                                 .shadow = {}}));
     EXPECT_FALSE(scene.setLight(
         spot,
-        panda::scene::SpotLight {
-            .range = 8.0F,
+        panda::SpotLightSettings {
+            .rangeMeters = 8.0F,
             .shadow = panda::ShadowSettings {.resolution = {}, .depthBias = std::numeric_limits<float>::quiet_NaN()}
     }));
 }
@@ -573,13 +605,13 @@ TEST(SceneState, ValidatesCameraLensAspectAndInheritedPose)
     auto scene = panda::scene::detail::SceneState {};
     const auto camera = selectCamera(scene);
     EXPECT_FALSE(scene.createRenderView(0.0F));
-    EXPECT_FALSE(scene.setCamera(camera, panda::scene::PerspectiveCamera {.nearPlane = -1.0F}));
+    EXPECT_FALSE(scene.setCamera(camera, panda::PerspectiveLens {.nearPlane = -1.0F}));
     EXPECT_FALSE(scene.setCamera(
         camera,
-        panda::scene::PerspectiveCamera {.verticalFieldOfViewRadians = std::numeric_limits<float>::quiet_NaN()}));
-    EXPECT_FALSE(scene.setCamera(camera, panda::scene::PerspectiveCamera {.nearPlane = 2.0F, .farPlane = 2.0F}));
+        panda::PerspectiveLens {.verticalFieldOfViewRadians = std::numeric_limits<float>::quiet_NaN()}));
+    EXPECT_FALSE(scene.setCamera(camera, panda::PerspectiveLens {.nearPlane = 2.0F, .farPlane = 2.0F}));
     EXPECT_TRUE(scene.createRenderView(1.0F));
-    const auto parent = createObject(scene, {.name = {}, .transform = {.scale = {2.0F, 1.0F, 1.0F}}});
+    const auto parent = createObject(scene, {.name = {}, .localTransform = {.scale = {2.0F, 1.0F, 1.0F}}});
     ASSERT_TRUE(scene.setParent(camera, parent, panda::scene::ReparentMode::KeepLocal));
     EXPECT_FALSE(scene.createRenderView(1.0F));
     ASSERT_TRUE(scene.setLocalTransform(parent,
@@ -599,9 +631,8 @@ TEST(SceneState, BuildsOrthographicCameraAndSwitchesLensWithoutLosingSelection)
     auto scene = panda::scene::detail::SceneState {};
     const auto camera = createObject(scene);
     const auto inactiveCamera = createObject(scene);
-    ASSERT_TRUE(scene.setOrthographicCamera(
-        camera,
-        panda::scene::OrthographicCamera {.height = 4.0F, .nearPlane = 0.1F, .farPlane = 100.0F}));
+    ASSERT_TRUE(
+        scene.setCamera(camera, panda::OrthographicLens {.height = 4.0F, .nearPlane = 0.1F, .farPlane = 100.0F}));
     ASSERT_TRUE(scene.setActiveCamera(camera));
 
     const auto orthographic = scene.createRenderView(2.0F);
@@ -614,22 +645,16 @@ TEST(SceneState, BuildsOrthographicCameraAndSwitchesLensWithoutLosingSelection)
     EXPECT_NEAR(farClip.z / farClip.w, 1.0F, 1.0e-6F);
 
     ASSERT_TRUE(scene.setCamera(inactiveCamera, std::nullopt));
-    ASSERT_TRUE(scene.setOrthographicCamera(inactiveCamera, std::nullopt));
+    ASSERT_TRUE(scene.setCamera(inactiveCamera, std::nullopt));
     EXPECT_TRUE(scene.createRenderView(2.0F));
 
-    EXPECT_FALSE(scene.setOrthographicCamera(
-        camera,
-        panda::scene::OrthographicCamera {.height = std::numeric_limits<float>::quiet_NaN()}));
-    ASSERT_TRUE(scene.setCamera(camera, panda::scene::PerspectiveCamera {}));
-    ASSERT_TRUE(scene.setOrthographicCamera(camera, panda::scene::OrthographicCamera {.height = 4.0F}));
-    ASSERT_TRUE(scene.setCamera(camera, std::nullopt));
+    EXPECT_FALSE(scene.setCamera(camera, panda::OrthographicLens {.height = std::numeric_limits<float>::quiet_NaN()}));
+    ASSERT_TRUE(scene.setCamera(camera, panda::PerspectiveLens {}));
+    ASSERT_TRUE(scene.setCamera(camera, panda::OrthographicLens {.height = 4.0F}));
     EXPECT_TRUE(scene.createRenderView(2.0F));
-    ASSERT_TRUE(scene.setOrthographicCamera(camera, std::nullopt));
-    EXPECT_FALSE(scene.createRenderView(2.0F));
-
-    ASSERT_TRUE(scene.setCamera(camera, panda::scene::PerspectiveCamera {}));
-    ASSERT_TRUE(scene.setActiveCamera(camera));
+    EXPECT_TRUE(scene.getSnapshot().activeCameraId);
     ASSERT_TRUE(scene.setCamera(camera, std::nullopt));
+    EXPECT_FALSE(scene.getSnapshot().activeCameraId);
     EXPECT_FALSE(scene.createRenderView(2.0F));
 }
 
@@ -640,10 +665,10 @@ TEST(SceneState, RejectsUnrepresentableCameraProjectionAndViewMatrices)
     const auto tinyAspect = std::numeric_limits<float>::denorm_min();
     EXPECT_FALSE(scene.createRenderView(tinyAspect));
 
-    ASSERT_TRUE(scene.setOrthographicCamera(camera, panda::scene::OrthographicCamera {}));
+    ASSERT_TRUE(scene.setCamera(camera, panda::OrthographicLens {}));
     EXPECT_FALSE(scene.createRenderView(tinyAspect));
 
-    ASSERT_TRUE(scene.setCamera(camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(camera, panda::PerspectiveLens {}));
     const auto largestPosition = std::numeric_limits<float>::max();
     ASSERT_TRUE(scene.setLocalTransform(camera,
                                         {
@@ -658,9 +683,9 @@ TEST(SceneState, RejectsDirectionalLightWithNonUniformWorldPose)
 {
     auto scene = panda::scene::detail::SceneState {};
     selectCamera(scene);
-    const auto parent = createObject(scene, {.name = {}, .transform = {.scale = {2.0F, 1.0F, 1.0F}}});
+    const auto parent = createObject(scene, {.name = {}, .localTransform = {.scale = {2.0F, 1.0F, 1.0F}}});
     const auto light = createObject(scene);
-    ASSERT_TRUE(scene.setLight(light, panda::scene::DirectionalLight {}));
+    ASSERT_TRUE(scene.setLight(light, panda::DirectionalLightSettings {}));
     ASSERT_TRUE(scene.setParent(light, parent, panda::scene::ReparentMode::KeepLocal));
 
     const auto view = scene.createRenderView(1.0F);
@@ -675,11 +700,11 @@ TEST(SceneState, RejectsForeignComponentHandlesAndEmptyMeshes)
     auto other = panda::scene::detail::SceneState {};
     const auto foreign = createObject(other);
     const auto local = createObject(scene);
-    EXPECT_FALSE(scene.setCamera(foreign, panda::scene::PerspectiveCamera {}));
-    EXPECT_FALSE(scene.setOrthographicCamera(foreign, panda::scene::OrthographicCamera {}));
-    EXPECT_FALSE(scene.setLight(foreign, panda::scene::DirectionalLight {}));
+    EXPECT_FALSE(scene.setCamera(foreign, panda::PerspectiveLens {}));
+    EXPECT_FALSE(scene.setCamera(foreign, panda::OrthographicLens {}));
+    EXPECT_FALSE(scene.setLight(foreign, panda::DirectionalLightSettings {}));
     EXPECT_FALSE(scene.setVisible(foreign, false));
-    EXPECT_FALSE(scene.setMesh(local, panda::scene::MeshInstance {}));
+    EXPECT_FALSE(scene.setMesh(local, panda::scene::MeshComponent {}));
     EXPECT_FALSE(scene.setActiveCamera(local));
 }
 
@@ -714,7 +739,7 @@ TEST(SceneState, IgnoresSmallPositiveUniformWorldScaleForCameraLens)
     const auto camera = selectCamera(scene);
     const auto original = scene.createRenderView(1.0F);
     ASSERT_TRUE(original);
-    const auto parent = createObject(scene, {.name = {}, .transform = {.scale = {1.0e-6F, 1.0e-6F, 1.0e-6F}}});
+    const auto parent = createObject(scene, {.name = {}, .localTransform = {.scale = {1.0e-6F, 1.0e-6F, 1.0e-6F}}});
     ASSERT_TRUE(scene.setLocalTransform(camera,
                                         {
                                             .scale = {1.0e-6F, 1.0e-6F, 1.0e-6F}
@@ -732,21 +757,22 @@ TEST(SceneState, KeepsWorldTransformUnderReflectedUniformParent)
         scene,
         {
             .name = {},
-            .transform = {.position = {1.0F, 2.0F, 3.0F},
+            .localTransform = {.position = {1.0F, 2.0F, 3.0F},
                      .rotation = glm::angleAxis(glm::quarter_pi<float>(), glm::vec3 {0.0F, 1.0F, 0.0F})}
     });
-    const auto parent = createObject(scene,
-                                     {
-                                         .name = {},
-                                         .transform = {.position = {4.0F, 0.0F, 0.0F}, .scale = {-2.0F, 2.0F, 2.0F}}
+    const auto parent =
+        createObject(scene,
+                     {
+                         .name = {},
+                         .localTransform = {.position = {4.0F, 0.0F, 0.0F}, .scale = {-2.0F, 2.0F, 2.0F}}
     });
-    const auto original = scene.getWorldTransform(child);
+    const auto original = scene.getWorldMatrix(child);
     ASSERT_TRUE(original);
     ASSERT_TRUE(scene.setParent(child, parent, panda::scene::ReparentMode::KeepWorld));
     const auto local = scene.getLocalTransform(child);
     ASSERT_TRUE(local);
     EXPECT_LT(local->scale.x, 0.0F);
-    const auto updated = scene.getWorldTransform(child);
+    const auto updated = scene.getWorldMatrix(child);
     ASSERT_TRUE(updated);
     expectMatrixNear(*updated, *original);
 }
@@ -797,20 +823,20 @@ TEST(SceneState, ValidatesSettingsAndManagesRegisteredMaterials)
 
     auto material = panda::Material {};
     material.baseColor = {0.1F, 0.2F, 0.3F, 0.4F};
-    const auto materialId = scene.registerMaterial(material);
+    const auto materialId = scene.createMaterial(material);
     ASSERT_TRUE(materialId);
     EXPECT_EQ(materialId->getValue(), 1U);
-    EXPECT_FALSE(scene.getRegisteredMaterial(panda::scene::MaterialId {99}));
-    const auto registered = scene.getRegisteredMaterial(*materialId);
+    EXPECT_FALSE(scene.getMaterial(panda::scene::MaterialId {99}));
+    const auto registered = scene.getMaterial(*materialId);
     ASSERT_TRUE(registered);
     EXPECT_EQ(registered->baseColor, material.baseColor);
 
     material.roughness = 0.25F;
-    ASSERT_TRUE(scene.setRegisteredMaterial(*materialId, material));
-    EXPECT_FLOAT_EQ(scene.getRegisteredMaterial(*materialId)->roughness, 0.25F);
-    EXPECT_FALSE(scene.setRegisteredMaterial(panda::scene::MaterialId {99}, material));
+    ASSERT_TRUE(scene.setMaterial(*materialId, material));
+    EXPECT_FLOAT_EQ(scene.getMaterial(*materialId)->roughness, 0.25F);
+    EXPECT_FALSE(scene.setMaterial(panda::scene::MaterialId {99}, material));
 
     const auto object = createObject(scene);
-    EXPECT_FALSE(scene.setSceneMaterial(panda::scene::Entity {}, *materialId));
-    EXPECT_FALSE(scene.setSceneMaterial(object, *materialId));
+    EXPECT_FALSE(scene.setEntityMaterial(panda::scene::Entity {}, *materialId));
+    EXPECT_FALSE(scene.setEntityMaterial(object, *materialId));
 }

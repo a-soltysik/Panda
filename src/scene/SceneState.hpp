@@ -6,7 +6,6 @@
 #include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/scene/Scene.hpp>
-#include <panda/scene/SceneSnapshot.hpp>
 #include <string>
 #include <utility>
 #include <vector>
@@ -32,11 +31,11 @@ public:
     [[nodiscard]] auto getDocumentId() const -> DocumentId;
     [[nodiscard]] auto getSettings() const -> SceneSettings;
     [[nodiscard]] auto setSettings(const SceneSettings& settings) -> Result<void>;
-    [[nodiscard]] auto registerMaterial(Material material) -> Result<MaterialId>;
-    [[nodiscard]] auto getRegisteredMaterial(MaterialId materialId) const -> Result<Material>;
-    [[nodiscard]] auto setRegisteredMaterial(MaterialId materialId, Material material) -> Result<void>;
-    [[nodiscard]] auto setSceneMaterial(const Entity& entity, MaterialId materialId) -> Result<void>;
-    [[nodiscard]] auto cloneMaterialForEntity(const Entity& entity) -> Result<MaterialId>;
+    [[nodiscard]] auto createMaterial(Material material) -> Result<MaterialId>;
+    [[nodiscard]] auto getMaterial(MaterialId materialId) const -> Result<Material>;
+    [[nodiscard]] auto setMaterial(MaterialId materialId, Material material) -> Result<void>;
+    [[nodiscard]] auto setEntityMaterial(const Entity& entity, MaterialId materialId) -> Result<void>;
+    [[nodiscard]] auto cloneAndAssignMaterial(const Entity& entity) -> Result<MaterialId>;
     [[nodiscard]] auto isAlive(const Entity& entity) const noexcept -> bool;
     [[nodiscard]] auto getObjectId(const Entity& entity) const -> Result<ObjectId>;
     [[nodiscard]] auto findEntity(ObjectId objectId) const -> std::optional<Entity>;
@@ -44,22 +43,21 @@ public:
     [[nodiscard]] auto getName(const Entity& entity) const -> Result<std::string>;
     [[nodiscard]] auto setName(const Entity& entity, std::string name) -> Result<void>;
     [[nodiscard]] auto setLocalTransform(const Entity& entity, const Transform& transform) -> Result<void>;
-    [[nodiscard]] auto getWorldTransform(const Entity& entity) -> Result<glm::mat4>;
+    [[nodiscard]] auto getWorldMatrix(const Entity& entity) -> Result<glm::mat4>;
     [[nodiscard]] auto setWorldTransform(const Entity& entity, const Transform& transform) -> Result<void>;
     [[nodiscard]] auto getParent(const Entity& entity) const -> Result<std::optional<Entity>>;
     [[nodiscard]] auto setParent(const Entity& entity, const std::optional<Entity>& parent, ReparentMode mode)
         -> Result<void>;
     [[nodiscard]] auto destroyEntity(const Entity& entity) -> Result<void>;
     [[nodiscard]] auto destroySubtree(const Entity& entity) -> Result<void>;
-    [[nodiscard]] auto setMesh(const Entity& entity, std::optional<MeshInstance> mesh) -> Result<void>;
-    [[nodiscard]] auto setCamera(const Entity& entity, std::optional<PerspectiveCamera> camera) -> Result<void>;
-    [[nodiscard]] auto setOrthographicCamera(const Entity& entity, std::optional<OrthographicCamera> camera)
-        -> Result<void>;
+    [[nodiscard]] auto setMesh(const Entity& entity, std::optional<MeshComponent> mesh) -> Result<void>;
+    [[nodiscard]] auto setCamera(const Entity& entity, std::optional<CameraLens> camera) -> Result<void>;
     [[nodiscard]] auto setLight(const Entity& entity, std::optional<Light> light) -> Result<void>;
-    void setEnvironment(std::optional<EnvironmentLighting> environment);
-    void setSkybox(std::optional<Texture> skybox);
+    [[nodiscard]] auto setEnvironment(std::optional<EnvironmentLighting> environment) -> Result<void>;
+    [[nodiscard]] auto setSkybox(std::optional<Texture> skybox) -> Result<void>;
     [[nodiscard]] auto setVisible(const Entity& entity, bool visible) -> Result<void>;
-    [[nodiscard]] auto setActiveCamera(const Entity& entity) -> Result<void>;
+    [[nodiscard]] auto setActiveCamera(std::optional<Entity> entity) -> Result<void>;
+    [[nodiscard]] auto getObjectSnapshot(const Entity& entity) const -> Result<SceneSnapshot::Object>;
     [[nodiscard]] auto getSnapshot() const -> SceneSnapshot;
     [[nodiscard]] auto createRenderView(float aspectRatio) -> Result<RenderView>;
 
@@ -79,9 +77,8 @@ private:
         bool alive {false};
         bool dirty {true};
         bool visible {true};
-        std::optional<MeshInstance> mesh;
-        std::optional<PerspectiveCamera> camera;
-        std::optional<OrthographicCamera> orthographicCamera;
+        std::optional<MeshComponent> mesh;
+        std::optional<CameraLens> camera;
         std::optional<Light> light;
     };
 
@@ -119,7 +116,7 @@ private:
     DocumentId _documentId {0};
     SceneSettings _settings;
     std::map<std::uint64_t, Material> _materials {
-        {0, Material {}}
+        {0, createStudioMaterial()}
     };
     MaterialId _nextMaterialId {1};
     std::optional<std::size_t> _activeCamera;

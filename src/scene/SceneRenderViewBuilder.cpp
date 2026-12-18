@@ -12,8 +12,10 @@
 #include <glm/gtc/matrix_access.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/matrix.hpp>
+#include <panda/Overloaded.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/math/Projection.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/scene/Scene.hpp>
@@ -24,7 +26,6 @@
 
 #include "Hash.hpp"
 #include "Math.hpp"
-#include "Overloaded.hpp"
 #include "SceneState.hpp"
 #include "SceneTransformMath.hpp"
 
@@ -35,34 +36,19 @@ using ::panda::detail::isFinite;
 
 namespace
 {
-auto toRenderLight(const DirectionalLight& light, glm::vec3 direction) -> panda::Light
+auto toRenderLight(const DirectionalLightSettings& light, glm::vec3 direction) -> panda::Light
 {
-    return panda::DirectionalLight {.direction = direction,
-                                    .color = light.color,
-                                    .intensity = light.intensity,
-                                    .shadow = light.shadow,
-                                    .shadowCoverageMeters = light.shadowCoverageMeters};
+    return panda::DirectionalLight {.direction = direction, .settings = light};
 }
 
-auto toRenderLight(const PointLight& light, glm::vec3 position) -> panda::Light
+auto toRenderLight(const PointLightSettings& light, glm::vec3 position) -> panda::Light
 {
-    return panda::PointLight {.position = position,
-                              .color = light.color,
-                              .intensity = light.intensity,
-                              .range = light.range,
-                              .shadow = light.shadow};
+    return panda::PointLight {.position = position, .settings = light};
 }
 
-auto toRenderLight(const SpotLight& light, glm::vec3 position, glm::vec3 direction) -> panda::Light
+auto toRenderLight(const SpotLightSettings& light, glm::vec3 position, glm::vec3 direction) -> panda::Light
 {
-    return panda::SpotLight {.position = position,
-                             .direction = direction,
-                             .color = light.color,
-                             .intensity = light.intensity,
-                             .range = light.range,
-                             .innerConeAngleRadians = light.innerConeAngleRadians,
-                             .outerConeAngleRadians = light.outerConeAngleRadians,
-                             .shadow = light.shadow};
+    return panda::SpotLight {.position = position, .direction = direction, .settings = light};
 }
 
 struct MeshBatchKey
@@ -152,7 +138,7 @@ auto SceneRenderViewBuilder::makeCameraFromProjection(CameraProjectionInput inpu
     return RenderCamera {.viewProjection = viewProjection, .position = position};
 }
 
-auto SceneRenderViewBuilder::makeCamera(const glm::mat4& world, const PerspectiveCamera& lens, float aspectRatio)
+auto SceneRenderViewBuilder::makeCamera(const glm::mat4& world, const PerspectiveLens& lens, float aspectRatio)
     -> Result<RenderCamera>
 {
     auto projection =
@@ -164,7 +150,7 @@ auto SceneRenderViewBuilder::makeCamera(const glm::mat4& world, const Perspectiv
     return makeCameraFromProjection({.world = world, .projection = *projection});
 }
 
-auto SceneRenderViewBuilder::makeCamera(const glm::mat4& world, const OrthographicCamera& lens, float aspectRatio)
+auto SceneRenderViewBuilder::makeCamera(const glm::mat4& world, const OrthographicLens& lens, float aspectRatio)
     -> Result<RenderCamera>
 {
     auto projection = createOrthographicProjection(lens.height, aspectRatio, lens.nearPlane, lens.farPlane);
@@ -183,7 +169,7 @@ auto SceneRenderViewBuilder::activeRenderCamera(float aspectRatio) -> Result<Ren
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene has no active camera")};
     }
     const auto& slot = _scene.slotAt(*cameraIndex);
-    if (!slot.camera && !slot.orthographicCamera)
+    if (!slot.camera)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Active object has no camera lens")};
     }
@@ -192,11 +178,13 @@ auto SceneRenderViewBuilder::activeRenderCamera(float aspectRatio) -> Result<Ren
     {
         return std::unexpected {updated.error()};
     }
-    if (slot.camera)
-    {
-        return makeCamera(slot.worldMatrix, *slot.camera, aspectRatio);
-    }
-    return makeCamera(slot.worldMatrix, *slot.orthographicCamera, aspectRatio);
+    return std::visit(::panda::detail::Overloaded {[&](const PerspectiveLens& lens) {
+                                                       return makeCamera(slot.worldMatrix, lens, aspectRatio);
+                                                   },
+                                                   [&](const OrthographicLens& lens) {
+                                                       return makeCamera(slot.worldMatrix, lens, aspectRatio);
+                                                   }},
+                      *slot.camera);
 }
 
 auto SceneRenderViewBuilder::appendRenderObject(std::size_t index, RenderView& view) -> Result<void>
@@ -217,7 +205,7 @@ auto SceneRenderViewBuilder::appendRenderObject(std::size_t index, RenderView& v
         view.meshes.push_back(
             {.mesh = slot.mesh->mesh,
              .material = material,
-             .instances = {panda::MeshInstance {.modelMatrix = slot.worldMatrix, .tint = slot.mesh->tint}},
+             .instances = {panda::DrawInstance {.modelMatrix = slot.worldMatrix, .tint = slot.mesh->tint}},
              .shaderResources = {}});
     }
     return appendLight(index, view);
@@ -238,13 +226,13 @@ auto SceneRenderViewBuilder::appendLight(std::size_t index, RenderView& view) ->
     }
     const auto position = glm::vec3 {glm::column(slot.worldMatrix, 3)};
     const auto direction = *rotation * glm::vec3 {0.0F, 0.0F, -1.0F};
-    view.lights.push_back(std::visit(::panda::detail::Overloaded {[&](const DirectionalLight& light) {
+    view.lights.push_back(std::visit(::panda::detail::Overloaded {[&](const DirectionalLightSettings& light) {
                                                                       return toRenderLight(light, direction);
                                                                   },
-                                                                  [&](const PointLight& light) {
+                                                                  [&](const PointLightSettings& light) {
                                                                       return toRenderLight(light, position);
                                                                   },
-                                                                  [&](const SpotLight& light) {
+                                                                  [&](const SpotLightSettings& light) {
                                                                       return toRenderLight(light, position, direction);
                                                                   }},
                                      *slot.light));

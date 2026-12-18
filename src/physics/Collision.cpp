@@ -6,10 +6,9 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 #include <optional>
+#include <panda/Overloaded.hpp>
 #include <panda/physics/PhysicsWorld.hpp>
 #include <variant>
-
-#include "Overloaded.hpp"
 
 namespace panda::physics::detail
 {

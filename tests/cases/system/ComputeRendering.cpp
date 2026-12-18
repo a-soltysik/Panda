@@ -36,14 +36,14 @@ namespace
 {
 auto createCamera() -> panda::Result<panda::RenderCamera>
 {
-    return panda::createPerspectiveCamera({
+    return panda::createRenderCamera({
         .position = {0.0F, 0.0F, 3.0F},
         .target = {},
         .up = {0.0F, 1.0F, 0.0F},
-        .verticalFieldOfViewRadians = glm::radians(60.0F),
         .aspectRatio = 1.0F,
-        .nearPlane = 0.1F,
-        .farPlane = 20.0F
+        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(60.0F),
+                     .nearPlane = 0.1F,
+                     .farPlane = 20.0F}
     });
 }
 

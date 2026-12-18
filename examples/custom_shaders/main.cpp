@@ -70,14 +70,14 @@ auto createResources(float elapsedSeconds) -> panda::ShaderResources
 
 auto createCamera(glm::uvec2 extent) -> panda::RenderCamera
 {
-    return panda::expect(panda::createPerspectiveCamera({
+    return panda::expect(panda::createRenderCamera({
                              .position = {2.1F, 1.5F, 4.2F},
                              .target = {},
                              .up = {0.0F, 1.0F, 0.0F},
-                             .verticalFieldOfViewRadians = glm::radians(44.0F),
                              .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
-                             .nearPlane = 0.1F,
-                             .farPlane = 20.0F
+                             .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(44.0F),
+                                          .nearPlane = 0.1F,
+                                          .farPlane = 20.0F}
     }),
                          "Create camera");
 }

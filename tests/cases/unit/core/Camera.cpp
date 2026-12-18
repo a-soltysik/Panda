@@ -9,14 +9,13 @@
 TEST(Camera, CreatesPerspectiveRenderCamera)
 {
     const auto position = glm::vec3 {3.0F, 2.5F, 4.0F};
-    const auto camera = panda::createPerspectiveCamera({
+    const auto camera = panda::createRenderCamera({
         .position = position,
         .target = {},
         .up = {0, 1, 0},
-        .verticalFieldOfViewRadians = 0.87266463F,
         .aspectRatio = 16.0F / 9.0F,
-        .nearPlane = 0.1F,
-        .farPlane = 100.0F
+        .lens =
+            panda::PerspectiveLens {.verticalFieldOfViewRadians = 0.87266463F, .nearPlane = 0.1F, .farPlane = 100.0F}
     });
     ASSERT_TRUE(camera);
     EXPECT_FLOAT_EQ(camera->position.x, position.x);
@@ -26,51 +25,62 @@ TEST(Camera, CreatesPerspectiveRenderCamera)
     EXPECT_TRUE(std::isfinite(camera->viewProjection[3][3]));
 }
 
+TEST(Camera, CreatesOrthographicRenderCamera)
+{
+    const auto camera = panda::createRenderCamera({
+        .position = {0.0F, 0.0F, 3.0F},
+        .target = {},
+        .up = {0.0F, 1.0F, 0.0F},
+        .aspectRatio = 2.0F,
+        .lens = panda::OrthographicLens {.height = 4.0F, .nearPlane = 0.1F, .farPlane = 20.0F}
+    });
+    ASSERT_TRUE(camera);
+    EXPECT_TRUE(std::isfinite(camera->viewProjection[0][0]));
+    EXPECT_TRUE(std::isfinite(camera->viewProjection[3][3]));
+}
+
 TEST(Camera, RejectsDegeneratePoseAndProjection)
 {
     const auto position = glm::vec3 {};
-    auto description = panda::PerspectiveCameraDesc {
+    auto description = panda::CameraDesc {
         .position = position,
         .target = position,
-        .up = {0, 1, 0},
-        .verticalFieldOfViewRadians = 1.0F,
+        .up = {0,                                  1,                 0                 },
         .aspectRatio = 1.0F,
-        .nearPlane = 0.1F,
-        .farPlane = 100.0F
+        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = 1.0F, .nearPlane = 0.1F, .farPlane = 100.0F}
     };
-    const auto degenerateCamera = panda::createPerspectiveCamera(description);
+    auto& lens = std::get<panda::PerspectiveLens>(description.lens);
+    const auto degenerateCamera = panda::createRenderCamera(description);
     ASSERT_FALSE(degenerateCamera);
     EXPECT_EQ(degenerateCamera.error().code, panda::ErrorCode::InvalidArgument);
     description.target = {0, 1, 0};
     description.up = {0, 2, 0};
-    EXPECT_FALSE(panda::createPerspectiveCamera(description));
+    EXPECT_FALSE(panda::createRenderCamera(description));
     description.target = {0, 0, -1};
     description.up = {0, 1, 0};
-    description.verticalFieldOfViewRadians = 0.0F;
-    EXPECT_FALSE(panda::createPerspectiveCamera(description));
+    lens.verticalFieldOfViewRadians = 0.0F;
+    EXPECT_FALSE(panda::createRenderCamera(description));
     description.position = {std::numeric_limits<float>::infinity(), 0, 0};
-    description.verticalFieldOfViewRadians = 1.0F;
-    EXPECT_FALSE(panda::createPerspectiveCamera(description));
+    lens.verticalFieldOfViewRadians = 1.0F;
+    EXPECT_FALSE(panda::createRenderCamera(description));
 
     description.position = {};
     description.target.y = std::numeric_limits<float>::quiet_NaN();
-    EXPECT_FALSE(panda::createPerspectiveCamera(description));
+    EXPECT_FALSE(panda::createRenderCamera(description));
     description.target = {0, 0, -1};
     description.up.z = std::numeric_limits<float>::infinity();
-    EXPECT_FALSE(panda::createPerspectiveCamera(description));
+    EXPECT_FALSE(panda::createRenderCamera(description));
 }
 
 TEST(Camera, RejectsOverflowingViewProjection)
 {
     const auto maximum = std::numeric_limits<float>::max();
-    const auto camera = panda::createPerspectiveCamera({
-        .position = {maximum, 0, 0},
-        .target = {maximum, 1, 0},
-        .up = {0,       0, 1},
-        .verticalFieldOfViewRadians = 1.0F,
+    const auto camera = panda::createRenderCamera({
+        .position = {maximum,                            0,                 0                 },
+        .target = {maximum,                            1,                 0                 },
+        .up = {0,                                  0,                 1                 },
         .aspectRatio = 1.0F,
-        .nearPlane = 0.1F,
-        .farPlane = 100.0F
+        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = 1.0F, .nearPlane = 0.1F, .farPlane = 100.0F}
     });
     ASSERT_FALSE(camera);
     EXPECT_EQ(camera.error().code, panda::ErrorCode::InvalidArgument);

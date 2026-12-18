@@ -46,14 +46,14 @@ auto createSceneMeshes(const panda::Engine& engine) -> SceneMeshes
 auto createView(const SceneMeshes& meshes) -> panda::RenderView
 {
     const auto camera =
-        panda::expect(panda::createPerspectiveCamera({
-                          .position = {3.8F, 3.2F,  6.5F},
-                          .target = {0.0F, 0.65F, 0.0F},
-                          .up = {0.0F, 1.0F,  0.0F},
-                          .verticalFieldOfViewRadians = glm::radians(42.0F),
+        panda::expect(panda::createRenderCamera({
+                          .position = {3.8F,                                              3.2F,  6.5F},
+                          .target = {0.0F,                                              0.65F, 0.0F},
+                          .up = {0.0F,                                              1.0F,  0.0F},
                           .aspectRatio = static_cast<float>(targetExtent.x) / static_cast<float>(targetExtent.y),
-                          .nearPlane = 0.1F,
-                          .farPlane = 30.0F
+                          .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(42.0F),
+                                       .nearPlane = 0.1F,
+                                       .farPlane = 30.0F                                             }
     }),
                       "Create camera");
     const auto floor =
@@ -68,7 +68,8 @@ auto createView(const SceneMeshes& meshes) -> panda::RenderView
     };
     return {
         .camera = camera,
-        .lights = {panda::DirectionalLight {.direction = {-0.45F, -0.85F, -0.42F}, .shadow = panda::ShadowSettings {}}},
+        .lights = {panda::DirectionalLight {.direction = {-0.45F, -0.85F, -0.42F},
+                                            .settings = {.shadow = panda::ShadowSettings {}}}},
         .meshes = {{.mesh = meshes.plane,
                     .instances = {{.modelMatrix = floor, .tint = {0.76F, 0.79F, 0.84F, 1.0F}}},
                     .shaderResources = {}},

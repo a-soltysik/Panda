@@ -137,7 +137,7 @@ auto hasShadowPass(std::span<const Light> lights) -> bool
     return std::ranges::any_of(lights, [](const auto& light) {
         return std::visit(
             [](const auto& value) {
-                return value.shadow.has_value();
+                return value.settings.shadow.has_value();
             },
             light);
     });
@@ -368,20 +368,20 @@ struct InstanceAttributeSource
 constexpr auto instanceAttributeSources = std::array {
     InstanceAttributeSource {.name = "instanceModelMatrix",
                              .format = vk::Format::eR32G32B32A32Sfloat,
-                             .offset = offsetof(MeshInstanceData, modelMatrix),
+                             .offset = offsetof(DrawInstanceData, modelMatrix),
                              .matrixColumns = 4,
                              .shadowInput = true},
     InstanceAttributeSource {.name = "instanceNormalColumns",
                              .format = vk::Format::eR32G32B32A32Sfloat,
-                             .offset = offsetof(MeshInstanceData, normalColumns),
+                             .offset = offsetof(DrawInstanceData, normalColumns),
                              .matrixColumns = 3},
     InstanceAttributeSource {.name = "instanceTint",
                              .format = vk::Format::eR32G32B32A32Sfloat,
-                             .offset = offsetof(MeshInstanceData, tint),
+                             .offset = offsetof(DrawInstanceData, tint),
                              .shadowInput = true},
     InstanceAttributeSource {.name = "instanceMaterialIndex",
                              .format = vk::Format::eR32Uint,
-                             .offset = offsetof(MeshInstanceData, materialIndex),
+                             .offset = offsetof(DrawInstanceData, materialIndex),
                              .shadowInput = true}
 };
 
@@ -598,7 +598,7 @@ auto meshVertexInputBindings(const MeshPipelineCache::MeshPipelineKey& key)
                                            .stride = key.vertexStride,
                                            .inputRate = vk::VertexInputRate::eVertex  },
         vk::VertexInputBindingDescription {.binding = meshInstanceVertexBufferBinding,
-                                           .stride = static_cast<std::uint32_t>(sizeof(MeshInstanceData)),
+                                           .stride = static_cast<std::uint32_t>(sizeof(DrawInstanceData)),
                                            .inputRate = vk::VertexInputRate::eInstance}
     };
 }
@@ -1397,7 +1397,7 @@ auto MeshPipelineCache::createShadowPipelineWithModules(const ShadowPipelineKey&
                                            .stride = key.vertexStride,
                                            .inputRate = vk::VertexInputRate::eVertex  },
         vk::VertexInputBindingDescription {.binding = meshInstanceVertexBufferBinding,
-                                           .stride = static_cast<std::uint32_t>(sizeof(MeshInstanceData)),
+                                           .stride = static_cast<std::uint32_t>(sizeof(DrawInstanceData)),
                                            .inputRate = vk::VertexInputRate::eInstance}
     };
     const auto vertexInput = makeVertexInputState(std::span {bindings}.first(key.instanced ? 2U : 1U), attributes);

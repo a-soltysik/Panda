@@ -14,6 +14,7 @@
 #include <panda/diagnostics/Logger.hpp>
 #include <panda/import/Importer.hpp>
 #include <panda/math/Transform.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/scene/Scene.hpp>
 #include <panda/scene/SceneFile.hpp>
@@ -51,16 +52,16 @@ auto rotationToward(glm::vec3 position, glm::vec3 target) -> glm::quat
 void addCamera(scene::Scene& scene)
 {
     static constexpr auto position = glm::vec3 {0.68F, 1.52F, 0.9F};
-    const auto camera =
-        expect(scene.createEntity({
-                   .name = "Still life camera",
-                   .transform = {.position = position, .rotation = rotationToward(position, {0.25F, 0.95F, 0.0F})}
+    const auto camera = expect(
+        scene.createEntity({
+            .name = "Still life camera",
+            .localTransform = {.position = position, .rotation = rotationToward(position, {0.25F, 0.95F, 0.0F})}
     }),
-               "Create still life camera");
+        "Create still life camera");
     expect(scene.setCamera(camera,
-                           scene::PerspectiveCamera {.verticalFieldOfViewRadians = glm::radians(40.0F),
-                                                     .nearPlane = 0.02F,
-                                                     .farPlane = 100.0F}),
+                           panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(40.0F),
+                                                   .nearPlane = 0.02F,
+                                                   .farPlane = 100.0F}),
            "Set still life camera lens");
     expect(scene.setActiveCamera(camera), "Select still life camera");
 }
@@ -68,17 +69,17 @@ void addCamera(scene::Scene& scene)
 void addStudioKeyLight(scene::Scene& scene)
 {
     static constexpr auto position = glm::vec3 {-0.9F, 2.4F, -1.2F};
-    const auto light =
-        expect(scene.createEntity({
-                   .name = "Warm studio key",
-                   .transform = {.position = position, .rotation = rotationToward(position, {0.0F, 0.85F, 0.0F})}
+    const auto light = expect(
+        scene.createEntity({
+            .name = "Warm studio key",
+            .localTransform = {.position = position, .rotation = rotationToward(position, {0.0F, 0.85F, 0.0F})}
     }),
-               "Create studio key light");
+        "Create studio key light");
     expect(scene.setLight(light,
-                          scene::SpotLight {
+                          panda::SpotLightSettings {
                               .color = {1.0F, 0.9F, 0.78F},
                               .intensity = 24.0F,
-                              .range = 5.0F,
+                              .rangeMeters = 5.0F,
                               .innerConeAngleRadians = glm::radians(23.0F),
                               .outerConeAngleRadians = glm::radians(35.0F),
                               .shadow = ShadowSettings {.resolution = 2048U}
@@ -133,7 +134,7 @@ void applyStudioEnvironment(const Engine& engine, const std::filesystem::path& a
     const auto environment =
         expect(import::Importer::loadEnvironment(engine, assetRoot, "assets/studio/brown_photostudio_02_4k.hdr"),
                "Load the studio environment");
-    scene.setEnvironment(environment.lighting);
-    scene.setSkybox(environment.skybox);
+    expect(scene.setEnvironment(environment.lighting), "Set studio environment lighting");
+    expect(scene.setSkybox(environment.skybox), "Set studio skybox");
 }
 }

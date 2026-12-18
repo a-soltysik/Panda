@@ -27,6 +27,7 @@
 #include <panda/physics/FixedStepAccumulator.hpp>
 #include <panda/physics/PhysicsWorld.hpp>
 #include <panda/physics/SceneBinding.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Mesh.hpp>
@@ -117,9 +118,9 @@ auto createObject(panda::scene::Scene& scene,
                   panda::Transform transform,
                   std::string name) -> panda::scene::Entity
 {
-    const auto entity =
-        panda::expect(scene.createEntity({.name = std::move(name), .transform = transform}), "Create scene object");
-    panda::expect(scene.setMesh(entity, panda::scene::MeshInstance {.mesh = std::move(mesh), .tint = tint}),
+    const auto entity = panda::expect(scene.createEntity({.name = std::move(name), .localTransform = transform}),
+                                      "Create scene object");
+    panda::expect(scene.setMesh(entity, panda::scene::MeshComponent {.mesh = std::move(mesh), .tint = tint}),
                   "Attach scene mesh");
     return entity;
 }
@@ -129,34 +130,33 @@ void setupScene(Demo& demo, const SceneMeshes& meshes)
     static constexpr auto trackTint = glm::vec4 {0.72F, 0.76F, 0.82F, 1.0F};
     const auto cameraPosition = glm::vec3 {2.4F, 2.8F, 7.5F};
     const auto cameraTarget = glm::vec3 {0.0F, 1.0F, 0.0F};
-    const auto camera =
-        panda::expect(demo.scene.createEntity({
-                          .name = "Camera",
-                          .transform = {.position = cameraPosition,
-                                        .rotation = glm::quatLookAtRH(glm::normalize(cameraTarget - cameraPosition),
-                                        {0.0F, 1.0F, 0.0F})}
+    const auto camera = panda::expect(
+        demo.scene.createEntity({
+            .name = "Camera",
+            .localTransform = {.position = cameraPosition,
+                               .rotation = glm::quatLookAtRH(glm::normalize(cameraTarget - cameraPosition),
+                               {0.0F, 1.0F, 0.0F})}
     }),
-                      "Create camera");
+        "Create camera");
     panda::expect(
-        demo.scene.setCamera(camera,
-                             panda::scene::PerspectiveCamera {.verticalFieldOfViewRadians = glm::radians(33.0F)}),
+        demo.scene.setCamera(camera, panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(33.0F)}),
         "Attach camera lens");
     panda::expect(demo.scene.setActiveCamera(camera), "Select camera");
-    const auto light =
-        panda::expect(demo.scene.createEntity(
-                          {.name = "Key light",
-                           .transform = {.rotation = glm::quatLookAtRH(glm::normalize(glm::vec3 {0.45F, -0.8F, -0.5F}),
-                                                                       {0.0F, 1.0F, 0.0F})}}),
-                      "Create directional light");
-    panda::expect(demo.scene.setLight(light, panda::scene::DirectionalLight {}), "Attach directional light");
-    static_cast<void>(createObject(demo.scene,
-                                   meshes.floor,
-                                   trackTint,
-                                   {
-                                       .position = {0.0F, -0.04F, 0.0F},
-                                       .scale = {8.0F, 1.0F,   8.0F}
+    const auto light = panda::expect(
+        demo.scene.createEntity(
+            {.name = "Key light",
+             .localTransform = {.rotation = glm::quatLookAtRH(glm::normalize(glm::vec3 {0.45F, -0.8F, -0.5F}),
+                                                              {0.0F, 1.0F, 0.0F})}}),
+        "Create directional light");
+    panda::expect(demo.scene.setLight(light, panda::DirectionalLightSettings {}), "Attach directional light");
+    std::ignore = createObject(demo.scene,
+                               meshes.floor,
+                               trackTint,
+                               {
+                                   .position = {0.0F, -0.04F, 0.0F},
+                                   .scale = {8.0F, 1.0F,   8.0F}
     },
-                                   "Track"));
+                               "Track");
 }
 
 auto pendulumPose(float time) -> panda::physics::Pose
@@ -196,10 +196,11 @@ void createBall(Demo& demo,
     static constexpr auto ballRestitution = 0.18F;
     static constexpr auto ballFriction = 0.72F;
     const auto entity =
-        panda::expect(demo.scene.createEntity({.name = "Ball", .transform = {.position = position}}), "Create ball");
+        panda::expect(demo.scene.createEntity({.name = "Ball", .localTransform = {.position = position}}),
+                      "Create ball");
     panda::expect(
         demo.scene.setMesh(entity,
-                           panda::scene::MeshInstance {.mesh = meshes.sphere, .tint = tint, .materialId = materialId}),
+                           panda::scene::MeshComponent {.mesh = meshes.sphere, .tint = tint, .materialId = materialId}),
         "Attach glossy sphere mesh");
     const auto body = panda::expect(demo.world.createBody({.shape = panda::physics::SphereShape {.radius = ballRadius},
                                                            .pose = {.position = position},
@@ -223,7 +224,7 @@ void createBalls(Demo& demo, const SceneMeshes& meshes)
     auto ballMaterial = panda::Material {};
     ballMaterial.metallic = 0.15F;
     ballMaterial.roughness = 0.14F;
-    const auto materialId = panda::expect(demo.scene.registerMaterial(ballMaterial), "Register glossy ball material");
+    const auto materialId = panda::expect(demo.scene.createMaterial(ballMaterial), "Register glossy ball material");
     static constexpr auto ballSpacing = (2.0F * ballRadius) + ballClearance;
     static constexpr auto rowHalfWidth = static_cast<float>(ballTints.size() - 1U) * ballSpacing / 2.0F;
     for (auto index = std::size_t {}; index < ballTints.size(); ++index)

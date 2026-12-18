@@ -23,15 +23,16 @@
 #include <map>
 #include <numbers>
 #include <optional>
+#include <panda/Overloaded.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Logger.hpp>
 #include <panda/import/Importer.hpp>
 #include <panda/math/Transform.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/ObjectId.hpp>
 #include <panda/scene/Scene.hpp>
-#include <panda/scene/SceneSnapshot.hpp>
 #include <panda/tools/camera/Navigation.hpp>
 #include <panda/tools/debug/Draw.hpp>
 #include <string>
@@ -92,7 +93,7 @@ struct SpotLightGizmo
 {
     glm::vec3 position;
     glm::vec3 direction;
-    const scene::SpotLight& light;
+    const panda::SpotLightSettings& light;
     glm::vec4 color;
 };
 
@@ -240,7 +241,7 @@ void drawPerspectiveCamera(const Object& object, SceneEdits& edits)
     {
         return;
     }
-    const auto* const source = std::get_if<scene::PerspectiveCamera>(&*object.camera);
+    const auto* const source = std::get_if<panda::PerspectiveLens>(&*object.camera);
     if (source == nullptr)
     {
         return;
@@ -256,7 +257,7 @@ void drawPerspectiveCamera(const Object& object, SceneEdits& edits)
     changed = ImGui::DragFloat("Far plane", &camera.farPlane, 1.0F, 0.01F, 100000.0F) || changed;
     if (changed)
     {
-        edits.camera = std::pair {object.id, CameraLens {camera}};
+        edits.camera = std::pair {object.id, panda::CameraLens {camera}};
     }
 }
 
@@ -266,7 +267,7 @@ void drawOrthographicCamera(const Object& object, SceneEdits& edits)
     {
         return;
     }
-    const auto* const source = std::get_if<scene::OrthographicCamera>(&*object.camera);
+    const auto* const source = std::get_if<panda::OrthographicLens>(&*object.camera);
     if (source == nullptr)
     {
         return;
@@ -277,7 +278,7 @@ void drawOrthographicCamera(const Object& object, SceneEdits& edits)
     changed = ImGui::DragFloat("Far plane", &camera.farPlane, 1.0F, 0.01F, 100000.0F) || changed;
     if (changed)
     {
-        edits.camera = std::pair {object.id, CameraLens {camera}};
+        edits.camera = std::pair {object.id, panda::CameraLens {camera}};
     }
 }
 
@@ -287,11 +288,11 @@ void drawCameraLensEditor(const Object& object, SceneEdits& edits)
     {
         if (ImGui::Button("Add perspective camera"))
         {
-            edits.camera = std::pair {object.id, CameraLens {scene::PerspectiveCamera {}}};
+            edits.camera = std::pair {object.id, panda::CameraLens {panda::PerspectiveLens {}}};
         }
         return;
     }
-    if (std::holds_alternative<scene::PerspectiveCamera>(*object.camera))
+    if (std::holds_alternative<panda::PerspectiveLens>(*object.camera))
     {
         drawPerspectiveCamera(object, edits);
         return;
@@ -326,11 +327,11 @@ auto editLightValues(LightType& value) -> bool
 {
     auto changed = ImGui::ColorEdit3("Color", glm::value_ptr(value.color));
     changed = ImGui::DragFloat("Intensity", &value.intensity, 0.1F, 0.0F, 10000.0F) || changed;
-    if constexpr (!std::is_same_v<LightType, scene::DirectionalLight>)
+    if constexpr (!std::is_same_v<LightType, panda::DirectionalLightSettings>)
     {
-        changed = ImGui::DragFloat("Range", &value.range, 0.05F, 0.001F, 100000.0F) || changed;
+        changed = ImGui::DragFloat("Range", &value.rangeMeters, 0.05F, 0.001F, 100000.0F) || changed;
     }
-    if constexpr (std::is_same_v<LightType, scene::SpotLight>)
+    if constexpr (std::is_same_v<LightType, panda::SpotLightSettings>)
     {
         auto angle = glm::degrees(value.outerConeAngleRadians);
         if (ImGui::DragFloat("Outer cone", &angle, 0.25F, 0.1F, 90.0F, "%.1f deg"))
@@ -640,24 +641,25 @@ void drawLightsPanel(EditorState& state, EditorActions& actions)
     if (ImGui::Button("Add point light"))
     {
         actions.lights.push_back(LightCreation {
-            .light = scene::PointLight {.intensity = 5.0F, .range = 5.0F, .shadow = std::nullopt},
+            .light = panda::PointLightSettings {.intensity = 5.0F, .rangeMeters = 5.0F, .shadow = std::nullopt},
             .position = state.lightPosition
         });
     }
     if (ImGui::Button("Add spot light"))
     {
         actions.lights.push_back(LightCreation {
-            .light = scene::SpotLight {.intensity = 8.0F,
-                                       .range = 8.0F,
-                                       .innerConeAngleRadians = glm::radians(20.0F),
-                                       .outerConeAngleRadians = glm::radians(35.0F),
-                                       .shadow = std::nullopt},
+            .light = panda::SpotLightSettings {.intensity = 8.0F,
+                                               .rangeMeters = 8.0F,
+                                               .innerConeAngleRadians = glm::radians(20.0F),
+                                               .outerConeAngleRadians = glm::radians(35.0F),
+                                               .shadow = std::nullopt},
             .position = state.lightPosition
         });
     }
     if (ImGui::Button("Add directional light"))
     {
-        actions.lights.push_back(LightCreation {.light = scene::DirectionalLight {}, .position = state.lightPosition});
+        actions.lights.push_back(
+            LightCreation {.light = panda::DirectionalLightSettings {}, .position = state.lightPosition});
     }
 }
 
@@ -868,7 +870,8 @@ auto applyTransform(scene::Scene& scene, const std::optional<std::pair<scene::Ob
     return entity ? scene.setLocalTransform(*entity, edit->second) : Result<void> {std::unexpected {entity.error()}};
 }
 
-auto applyCamera(scene::Scene& scene, const std::optional<std::pair<scene::ObjectId, CameraLens>>& edit) -> Result<void>
+auto applyCamera(scene::Scene& scene, const std::optional<std::pair<scene::ObjectId, panda::CameraLens>>& edit)
+    -> Result<void>
 {
     if (!edit)
     {
@@ -879,19 +882,7 @@ auto applyCamera(scene::Scene& scene, const std::optional<std::pair<scene::Objec
     {
         return std::unexpected {entity.error()};
     }
-    return std::visit(
-        [&](const auto& camera) -> Result<void> {
-            using Lens = std::decay_t<decltype(camera)>;
-            if constexpr (std::is_same_v<Lens, scene::PerspectiveCamera>)
-            {
-                return scene.setCamera(*entity, camera);
-            }
-            else
-            {
-                return scene.setOrthographicCamera(*entity, camera);
-            }
-        },
-        edit->second);
+    return scene.setCamera(*entity, edit->second);
 }
 
 auto applyLight(scene::Scene& scene, const std::optional<std::pair<scene::ObjectId, scene::Light>>& edit)
@@ -918,7 +909,7 @@ auto applyVisibility(scene::Scene& scene, const std::optional<std::pair<scene::O
 auto applyMaterial(scene::Scene& scene, const std::optional<std::pair<scene::MaterialId, Material>>& edit)
     -> Result<void>
 {
-    return edit ? scene.setRegisteredMaterial(edit->first, edit->second) : Result<void> {};
+    return edit ? scene.setMaterial(edit->first, edit->second) : Result<void> {};
 }
 
 auto makeMaterialUnique(scene::Scene& scene, const std::optional<scene::ObjectId>& edit) -> Result<void>
@@ -932,7 +923,7 @@ auto makeMaterialUnique(scene::Scene& scene, const std::optional<scene::ObjectId
     {
         return std::unexpected {entity.error()};
     }
-    const auto material = scene.cloneMaterialForEntity(*entity);
+    const auto material = scene.cloneAndAssignMaterial(*entity);
     return material ? Result<void> {} : Result<void> {std::unexpected {material.error()}};
 }
 
@@ -987,24 +978,17 @@ auto applySceneEdits(scene::Scene& scene, const SceneEdits& edits) -> Result<voi
 
 auto createLight(scene::Scene& scene, const LightCreation& creation) -> Result<void>
 {
-    const auto name = std::visit(
-        [](const auto& light) {
-            using LightType = std::decay_t<decltype(light)>;
-            if constexpr (std::is_same_v<LightType, scene::DirectionalLight>)
-            {
-                return std::string {"Directional light"};
-            }
-            else if constexpr (std::is_same_v<LightType, scene::PointLight>)
-            {
-                return std::string {"Point light"};
-            }
-            else
-            {
-                return std::string {"Spot light"};
-            }
-        },
-        creation.light);
-    auto entity = scene.createEntity({.name = name, .transform = {.position = creation.position}});
+    const auto name = std::visit(panda::detail::Overloaded {[](const panda::DirectionalLightSettings&) {
+                                                                return std::string {"Directional light"};
+                                                            },
+                                                            [](const panda::PointLightSettings&) {
+                                                                return std::string {"Point light"};
+                                                            },
+                                                            [](const panda::SpotLightSettings&) {
+                                                                return std::string {"Spot light"};
+                                                            }},
+                                 creation.light);
+    auto entity = scene.createEntity({.name = name, .localTransform = {.position = creation.position}});
     if (!entity)
     {
         return std::unexpected {entity.error()};
@@ -1141,7 +1125,7 @@ void drawSpotLight(const SpotLightGizmo& gizmo, tools::debug::Draw& draw)
     const auto style = tools::debug::LineStyle {.color = gizmo.color};
     const auto right = glm::normalize(glm::cross(gizmo.direction, referenceAxis));
     const auto up = glm::normalize(glm::cross(right, gizmo.direction));
-    const auto gizmoRange = gizmo.light.range * lightGizmoRangeScale;
+    const auto gizmoRange = gizmo.light.rangeMeters * lightGizmoRangeScale;
     const auto base = gizmo.position + gizmo.direction * gizmoRange;
     const auto radius = gizmoRange * std::tan(gizmo.light.outerConeAngleRadians);
     auto previous = base + right * radius;
@@ -1149,7 +1133,7 @@ void drawSpotLight(const SpotLightGizmo& gizmo, tools::debug::Draw& draw)
     {
         const auto angle =
             2.0F * std::numbers::pi_v<float> * static_cast<float>(segment + 1) / static_cast<float>(coneSegments);
-        const auto next = base + radius * (std::cos(angle) * right + std::sin(angle) * up);
+        const auto next = base + radius * std::cos(angle) * right + std::sin(angle) * up;
         draw.line(previous, next, style);
         previous = next;
     }
@@ -1166,24 +1150,22 @@ void addLightVisual(const Object& object, const glm::mat4& world, tools::debug::
     const auto position = glm::vec3 {world[3]};
     const auto direction = glm::normalize(-glm::vec3 {world[2]});
     std::visit(
-        [&](const auto& light) {
-            using LightType = std::decay_t<decltype(light)>;
-            const auto color = glm::vec4 {light.color, 1.0F};
-            if constexpr (std::is_same_v<LightType, scene::DirectionalLight>)
-            {
+        panda::detail::Overloaded {
+            [&](const panda::DirectionalLightSettings& light) {
+                const auto color = glm::vec4 {light.color, 1.0F};
                 drawDirectionalLight(position, direction, color, draw);
-            }
-            else if constexpr (std::is_same_v<LightType, scene::PointLight>)
-            {
+            },
+            [&](const panda::PointLightSettings& light) {
+                const auto color = glm::vec4 {light.color, 1.0F};
                 draw.point(position, color);
-                draw.wireSphere(position, light.range * lightGizmoRangeScale, {.color = color});
-            }
-            else
-            {
+                draw.wireSphere(position, light.rangeMeters * lightGizmoRangeScale, {.color = color});
+            },
+            [&](const panda::SpotLightSettings& light) {
+                const auto color = glm::vec4 {light.color, 1.0F};
                 drawSpotLight(
                     SpotLightGizmo {.position = position, .direction = direction, .light = light, .color = color},
                     draw);
-            }
+            },
         },
         *object.light);
 }
@@ -1202,7 +1184,7 @@ auto appendLightVisuals(scene::Scene& scene, const scene::SceneSnapshot& snapsho
         {
             continue;
         }
-        const auto world = scene.getWorldTransform(*entity);
+        const auto world = scene.getWorldMatrix(*entity);
         if (!world)
         {
             return std::unexpected {world.error()};

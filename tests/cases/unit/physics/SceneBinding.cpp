@@ -11,7 +11,7 @@ namespace
 {
 auto createEntity(panda::scene::Scene& scene, panda::Transform transform = {}) -> panda::scene::Entity
 {
-    auto entity = scene.createEntity({.name = "Physics object", .transform = transform});
+    auto entity = scene.createEntity({.name = "Physics object", .localTransform = transform});
     EXPECT_TRUE(entity);
     return entity ? *entity : panda::scene::Entity {};
 }

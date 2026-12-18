@@ -4,12 +4,12 @@
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/math/Transform.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Texture.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/ObjectId.hpp>
 #include <panda/scene/Scene.hpp>
-#include <panda/scene/SceneSnapshot.hpp>
 #include <string>
 #include <utility>
 
@@ -68,29 +68,29 @@ auto Scene::setSettings(const SceneSettings& settings) -> Result<void>
     return expect(_state, "Cannot use a moved-from Scene").setSettings(settings);
 }
 
-auto Scene::registerMaterial(Material material) -> Result<MaterialId>
+auto Scene::createMaterial(Material material) -> Result<MaterialId>
 {
-    return expect(_state, "Cannot use a moved-from Scene").registerMaterial(std::move(material));
+    return expect(_state, "Cannot use a moved-from Scene").createMaterial(std::move(material));
 }
 
-auto Scene::getRegisteredMaterial(MaterialId materialId) const -> Result<Material>
+auto Scene::getMaterial(MaterialId materialId) const -> Result<Material>
 {
-    return expect(_state, "Cannot use a moved-from Scene").getRegisteredMaterial(materialId);
+    return expect(_state, "Cannot use a moved-from Scene").getMaterial(materialId);
 }
 
-auto Scene::setRegisteredMaterial(MaterialId materialId, Material material) -> Result<void>
+auto Scene::setMaterial(MaterialId materialId, Material material) -> Result<void>
 {
-    return expect(_state, "Cannot use a moved-from Scene").setRegisteredMaterial(materialId, std::move(material));
+    return expect(_state, "Cannot use a moved-from Scene").setMaterial(materialId, std::move(material));
 }
 
-auto Scene::setSceneMaterial(const Entity& entity, MaterialId materialId) -> Result<void>
+auto Scene::setEntityMaterial(const Entity& entity, MaterialId materialId) -> Result<void>
 {
-    return expect(_state, "Cannot use a moved-from Scene").setSceneMaterial(entity, materialId);
+    return expect(_state, "Cannot use a moved-from Scene").setEntityMaterial(entity, materialId);
 }
 
-auto Scene::cloneMaterialForEntity(const Entity& entity) -> Result<MaterialId>
+auto Scene::cloneAndAssignMaterial(const Entity& entity) -> Result<MaterialId>
 {
-    return expect(_state, "Cannot use a moved-from Scene").cloneMaterialForEntity(entity);
+    return expect(_state, "Cannot use a moved-from Scene").cloneAndAssignMaterial(entity);
 }
 
 auto Scene::isAlive(const Entity& entity) const noexcept -> bool
@@ -118,9 +118,9 @@ auto Scene::setLocalTransform(const Entity& entity, const Transform& transform) 
     return expect(_state, "Cannot use a moved-from Scene").setLocalTransform(entity, transform);
 }
 
-auto Scene::getWorldTransform(const Entity& entity) -> Result<glm::mat4>
+auto Scene::getWorldMatrix(const Entity& entity) -> Result<glm::mat4>
 {
-    return expect(_state, "Cannot use a moved-from Scene").getWorldTransform(entity);
+    return expect(_state, "Cannot use a moved-from Scene").getWorldMatrix(entity);
 }
 
 auto Scene::setWorldTransform(const Entity& entity, const Transform& transform) -> Result<void>
@@ -148,19 +148,14 @@ auto Scene::destroySubtree(const Entity& entity) -> Result<void>
     return expect(_state, "Cannot use a moved-from Scene").destroySubtree(entity);
 }
 
-auto Scene::setMesh(const Entity& entity, std::optional<MeshInstance> mesh) -> Result<void>
+auto Scene::setMesh(const Entity& entity, std::optional<MeshComponent> mesh) -> Result<void>
 {
     return expect(_state, "Cannot use a moved-from Scene").setMesh(entity, std::move(mesh));
 }
 
-auto Scene::setCamera(const Entity& entity, std::optional<PerspectiveCamera> camera) -> Result<void>
+auto Scene::setCamera(const Entity& entity, std::optional<CameraLens> camera) -> Result<void>
 {
     return expect(_state, "Cannot use a moved-from Scene").setCamera(entity, camera);
-}
-
-auto Scene::setOrthographicCamera(const Entity& entity, std::optional<OrthographicCamera> camera) -> Result<void>
-{
-    return expect(_state, "Cannot use a moved-from Scene").setOrthographicCamera(entity, camera);
 }
 
 auto Scene::setLight(const Entity& entity, std::optional<Light> light) -> Result<void>
@@ -168,14 +163,14 @@ auto Scene::setLight(const Entity& entity, std::optional<Light> light) -> Result
     return expect(_state, "Cannot use a moved-from Scene").setLight(entity, light);
 }
 
-void Scene::setEnvironment(std::optional<EnvironmentLighting> environment)
+auto Scene::setEnvironment(std::optional<EnvironmentLighting> environment) -> Result<void>
 {
-    expect(_state, "Cannot use a moved-from Scene").setEnvironment(std::move(environment));
+    return expect(_state, "Cannot use a moved-from Scene").setEnvironment(std::move(environment));
 }
 
-void Scene::setSkybox(std::optional<Texture> skybox)
+auto Scene::setSkybox(std::optional<Texture> skybox) -> Result<void>
 {
-    expect(_state, "Cannot use a moved-from Scene").setSkybox(std::move(skybox));
+    return expect(_state, "Cannot use a moved-from Scene").setSkybox(std::move(skybox));
 }
 
 auto Scene::setVisible(const Entity& entity, bool visible) -> Result<void>
@@ -183,9 +178,14 @@ auto Scene::setVisible(const Entity& entity, bool visible) -> Result<void>
     return expect(_state, "Cannot use a moved-from Scene").setVisible(entity, visible);
 }
 
-auto Scene::setActiveCamera(const Entity& entity) -> Result<void>
+auto Scene::setActiveCamera(std::optional<Entity> entity) -> Result<void>
 {
-    return expect(_state, "Cannot use a moved-from Scene").setActiveCamera(entity);
+    return expect(_state, "Cannot use a moved-from Scene").setActiveCamera(std::move(entity));
+}
+
+auto Scene::getObjectSnapshot(const Entity& entity) const -> Result<SceneSnapshot::Object>
+{
+    return expect(_state, "Cannot use a moved-from Scene").getObjectSnapshot(entity);
 }
 
 auto Scene::getSnapshot() const -> SceneSnapshot

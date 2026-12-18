@@ -178,14 +178,14 @@ auto createParticleProgram(const panda::Engine& engine) -> std::expected<panda::
 
 auto createParticleCamera(glm::uvec2 extent) -> std::expected<panda::RenderCamera, Failure>
 {
-    const auto camera = panda::createPerspectiveCamera({
-        .position = {0.0F, 0.0F, cameraDistance},
-        .target = {0.0F, 0.0F, 0.0F          },
-        .up = {0.0F, 1.0F, 0.0F          },
-        .verticalFieldOfViewRadians = glm::radians(cameraFieldOfViewDegrees),
+    const auto camera = panda::createRenderCamera({
+        .position = {0.0F,                                                                 0.0F, cameraDistance},
+        .target = {0.0F,                                                                 0.0F, 0.0F          },
+        .up = {0.0F,                                                                 1.0F, 0.0F          },
         .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
-        .nearPlane = cameraNearPlane,
-        .farPlane = cameraFarPlane
+        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(cameraFieldOfViewDegrees),
+                     .nearPlane = cameraNearPlane,
+                     .farPlane = cameraFarPlane                                                                }
     });
     if (!camera)
     {
