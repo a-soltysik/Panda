@@ -137,6 +137,7 @@ public:
     /// @param sourceFile Relative model path beneath assetRoot; absolute paths are rejected.
     /// @param options Controls strict warnings and CPU mesh retention.
     /// @return The complete imported asset, or an error. No partial asset is returned.
+    /// Blocks on the calling thread until its mesh and texture uploads are complete.
     [[nodiscard]] static auto loadModel(const Engine& engine,
                                         const std::filesystem::path& assetRoot,
                                         const std::filesystem::path& sourceFile,

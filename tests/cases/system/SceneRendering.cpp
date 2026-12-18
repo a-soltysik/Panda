@@ -12,8 +12,8 @@
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/FrameResult.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/resources/OffscreenTarget.hpp>
 #include <panda/resources/PixelFormat.hpp>
@@ -88,7 +88,7 @@ struct SceneRoundTripFixture
     panda::Texture baseColorTexture;
     panda::EnvironmentLighting environment;
     panda::Texture skybox;
-    panda::ShaderProgram program;
+    panda::GraphicsProgram program;
     panda::Material material;
     panda::scene::MaterialId materialId {0};
     panda::scene::detail::SceneExport saved;
@@ -96,7 +96,7 @@ struct SceneRoundTripFixture
 
 void createSceneRoundTripResources(const panda::Engine& engine, SceneRoundTripFixture& fixture)
 {
-    auto mesh = engine.getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    auto mesh = engine.getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
     fixture.mesh = std::move(*mesh);
 
@@ -121,9 +121,9 @@ void createSceneRoundTripResources(const panda::Engine& engine, SceneRoundTripFi
     const auto fragment =
         panda::expect(test::application_shader::findShader("fixtures/shaders/application_resources.frag"),
                       "Find test fragment shader");
-    auto program = engine.getResourceManager().createShaderProgram({
-        .vertex = {.words = vertex.words,   .stage = panda::ShaderStage::Vertex,   .label = vertex.key  },
-        .fragment = {.words = fragment.words, .stage = panda::ShaderStage::Fragment, .label = fragment.key},
+    auto program = engine.getResourceManager().createGraphicsProgram({
+        .vertex = {.words = vertex.words,   .label = vertex.key  },
+        .fragment = {.words = fragment.words, .label = fragment.key},
         .vertexInput = panda::ShaderVertexInput::StandardMesh,
         .shadow = panda::ShaderShadowMode::None
     });
@@ -433,7 +433,7 @@ TEST_F(SceneRenderingSystem, BuildsHeadlessSnapshotAndRetainsDeletedObjectMesh)
     auto scene = panda::scene::Scene {};
 
     selectCamera(scene);
-    auto mesh = activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    auto mesh = activeEngine().getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
     const auto object = scene.createEntity({.name = {}, .transform = {.position = {2.0F, 0.0F, 0.0F}}});
     ASSERT_TRUE(object);
@@ -463,7 +463,7 @@ TEST_F(SceneRenderingSystem, RestoresSharedMeshAndKeepsItsDocumentId)
 {
     auto scene = panda::scene::Scene {};
     const auto mesh =
-        activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+        activeEngine().getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
     EXPECT_NE(mesh->getId(), 0U);
     EXPECT_EQ(panda::Mesh {*mesh}.getId(), mesh->getId());
@@ -488,7 +488,7 @@ TEST_F(SceneRenderingSystem, RestoresSharedMeshAndKeepsItsDocumentId)
     }
 
     const auto reloadedMesh =
-        activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+        activeEngine().getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(reloadedMesh);
     ASSERT_NE(*mesh, *reloadedMesh);
     EXPECT_NE(mesh->getId(), reloadedMesh->getId());
@@ -599,9 +599,9 @@ TEST_F(SceneRenderingSystem, RejectsNewAssetsAfterImportedAssetIdsAreExhausted)
     const auto fragment =
         panda::expect(test::application_shader::findShader("fixtures/shaders/application_resources.frag"),
                       "Find test fragment shader");
-    const auto program = engine.getResourceManager().createShaderProgram({
-        .vertex = {.words = vertex.words,   .stage = panda::ShaderStage::Vertex,   .label = vertex.key  },
-        .fragment = {.words = fragment.words, .stage = panda::ShaderStage::Fragment, .label = fragment.key},
+    const auto program = engine.getResourceManager().createGraphicsProgram({
+        .vertex = {.words = vertex.words,   .label = vertex.key  },
+        .fragment = {.words = fragment.words, .label = fragment.key},
         .vertexInput = panda::ShaderVertexInput::StandardMesh,
         .shadow = panda::ShaderShadowMode::None
     });
@@ -635,7 +635,7 @@ TEST_F(SceneRenderingSystem, RejectsNewAssetsAfterImportedAssetIdsAreExhausted)
 TEST_F(SceneRenderingSystem, RejectsUnknownMaterialAndPreservesMeshAssignmentInSnapshot)
 {
     auto scene = panda::scene::Scene {};
-    auto mesh = activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    auto mesh = activeEngine().getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
     const auto parent = scene.createEntity();
     const auto object = scene.createEntity();
@@ -670,7 +670,7 @@ TEST_F(SceneRenderingSystem, RestoresOriginalDefaultMaterialFromLegacyDocument)
 {
     auto document = panda::scene::detail::SceneDocument {};
     document.materials.emplace_back().roughness = 0.25F;
-    auto mesh = activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    auto mesh = activeEngine().getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
     const auto assetId = panda::scene::detail::AssetId {1};
     auto& object = document.objects.emplace_back();
@@ -696,7 +696,7 @@ TEST_F(SceneRenderingSystem, BatchesCompatibleOpaqueObjectsAndKeepsBlendOrdering
     auto scene = panda::scene::Scene {};
     selectCamera(scene);
     const auto mesh =
-        activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+        activeEngine().getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
 
     const auto first = scene.createEntity({.name = {}, .transform = {.position = {-1.0F, 0.0F, 0.0F}}});
@@ -793,7 +793,7 @@ TEST_F(SceneRenderingSystem, StartsEmptyAndRendersExplicitlyCreatedCameraAndLigh
 
 TEST_F(SceneRenderingSystem, ClonesAndAssignsMaterialsAtomically)
 {
-    auto mesh = activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    auto mesh = activeEngine().getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
     auto scene = panda::scene::Scene {};
     auto material = panda::Material {};
@@ -943,7 +943,7 @@ TEST(ScenePublicApi, ExercisesObjectIdentityAndOrthographicCameraApi)
 
     const auto child = scene.createEntity({.name = "Mesh and light"});
     ASSERT_TRUE(child);
-    auto mesh = created->getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    auto mesh = created->getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
     ASSERT_TRUE(scene.setParent(*child, *camera));
     ASSERT_TRUE(scene.setMesh(*child, panda::scene::MeshInstance {.mesh = *mesh}));
@@ -960,7 +960,7 @@ TEST_F(SceneRenderingSystem, RejectsMeshesFromAnotherEngineBeforeSubmission)
 {
     auto other = panda::Engine::create();
     ASSERT_TRUE(other);
-    auto mesh = other->getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    auto mesh = other->getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
     auto scene = panda::scene::Scene {};
 
@@ -997,7 +997,7 @@ TEST_F(SceneRenderingSystem, RejectsTexturesFromAnotherEngineBeforeSubmission)
     selectCamera(scene);
     const auto object = scene.createEntity();
     ASSERT_TRUE(object);
-    auto mesh = activeEngine().getResourceManager().createMeshFromGeometry(panda::test::makeTestTriangleGeometry());
+    auto mesh = activeEngine().getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
     ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh}));
     auto view = scene.createRenderView(1.0F);

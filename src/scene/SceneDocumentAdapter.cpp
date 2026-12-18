@@ -14,9 +14,9 @@
 #include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/resources/Texture.hpp>
@@ -303,7 +303,7 @@ auto restoreMaterialAssets(const SceneMaterialDocument& source,
         material.*field.resource = std::move(*texture);
     }
     auto program =
-        optionalResource<ShaderProgram>(source.shaderProgramAssetId, lookup, std::string {path} + ".shaderProgram");
+        optionalResource<GraphicsProgram>(source.shaderProgramAssetId, lookup, std::string {path} + ".shaderProgram");
     if (!program)
     {
         return std::unexpected {program.error()};

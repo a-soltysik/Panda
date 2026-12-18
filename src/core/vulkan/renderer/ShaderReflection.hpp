@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <panda/base/Error.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <span>
 #include <string>
 #include <string_view>
@@ -11,7 +11,12 @@
 
 namespace panda::core::vulkan::renderer
 {
-using panda::ShaderStage;
+enum class ShaderStage : std::uint8_t
+{
+    Vertex,
+    Fragment,
+    Compute
+};
 
 enum class ShaderDescriptorKind : std::uint8_t
 {

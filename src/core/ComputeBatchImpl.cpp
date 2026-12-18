@@ -54,19 +54,21 @@ auto validateComputeBuffer(const ComputeBufferBinding& binding,
                            const core::vulkan::resources::MemoryPool& pool,
                            const vk::PhysicalDeviceLimits& limits) -> Result<std::shared_ptr<BufferResource>>
 {
-    if (!binding.buffer.isValid())
+    const auto& range = binding.range;
+    if (!range.buffer.isValid())
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Compute binding needs a valid buffer")};
     }
-    const auto& buffer = BufferResource::getResource(binding.buffer);
+    const auto& buffer = BufferResource::getResource(range.buffer);
     if (!buffer->belongsTo(pool) || buffer->isExternallyOwned() ||
         !(buffer->getUsage() & vk::BufferUsageFlagBits::eStorageBuffer))
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Compute binding needs an available same-Engine storage buffer")};
     }
-    if (binding.offset > buffer->getSize() || binding.size == 0 || binding.size > buffer->getSize() - binding.offset ||
-        binding.size > limits.maxStorageBufferRange || binding.offset % limits.minStorageBufferOffsetAlignment != 0)
+    if (range.offsetBytes > buffer->getSize() || range.sizeBytes == 0 ||
+        range.sizeBytes > buffer->getSize() - range.offsetBytes || range.sizeBytes > limits.maxStorageBufferRange ||
+        range.offsetBytes % limits.minStorageBufferOffsetAlignment != 0)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Compute storage buffer range is invalid")};
     }

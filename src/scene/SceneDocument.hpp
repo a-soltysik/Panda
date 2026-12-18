@@ -4,7 +4,7 @@
 
 namespace panda::scene::detail
 {
-using SceneResource = std::variant<Mesh, Texture, ShaderProgram>;
+using SceneResource = std::variant<Mesh, Texture, GraphicsProgram>;
 
 struct AssetIdTag;
 using AssetId = StrongAlias<std::uint64_t, AssetIdTag>;

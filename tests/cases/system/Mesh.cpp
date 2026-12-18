@@ -138,7 +138,7 @@ TEST_F(MeshSystem, UploadsNonIndexedMeshWithoutIndexBytes)
 TEST_F(MeshSystem, UploadsIndexedGeometry)
 {
     const auto geometry = panda::test::makeTestTriangleGeometry();
-    auto mesh = activeEngine().getResourceManager().createMeshFromGeometry(geometry);
+    auto mesh = activeEngine().getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh) << mesh.error().message;
     EXPECT_EQ(mesh->getIndexType(), panda::MeshIndexType::UInt16);
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
@@ -155,7 +155,7 @@ TEST_F(MeshSystem, UploadsApplicationOwnedNonIndexedGeometry)
 {
     auto geometry = panda::Geometry {};
     geometry.vertices.resize(3);
-    auto mesh = activeEngine().getResourceManager().createMeshFromGeometry(geometry);
+    auto mesh = activeEngine().getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh) << mesh.error().message;
     EXPECT_FALSE(mesh->getIndexType());
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
@@ -192,7 +192,7 @@ TEST_F(MeshSystem, RejectsGeometryWithOutOfRangeIndex)
     auto geometry = panda::Geometry {};
     geometry.vertices.resize(3);
     geometry.indices = std::vector<std::uint32_t> {0, 1, 3};
-    auto mesh = activeEngine().getResourceManager().createMeshFromGeometry(geometry);
+    auto mesh = activeEngine().getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh) << mesh.error().message;
     EXPECT_EQ(mesh->getIndexType(), panda::MeshIndexType::UInt32);
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();

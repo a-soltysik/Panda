@@ -130,8 +130,9 @@ auto ComputeCommand::recordBindings() -> Result<void>
     {
         const auto& descriptor = _program->descriptors.at(index);
         const auto binding = std::ranges::find(_resources.getBindings(), descriptor.name, &ComputeBufferBinding::name);
-        buffers.push_back(
-            {.buffer = _buffers.at(index)->getNative(), .offset = binding->offset, .range = binding->size});
+        buffers.push_back({.buffer = _buffers.at(index)->getNative(),
+                           .offset = binding->range.offsetBytes,
+                           .range = binding->range.sizeBytes});
         writes.push_back({.dstSet = *_descriptorSets.front(),
                           .dstBinding = descriptor.binding,
                           .descriptorCount = 1,

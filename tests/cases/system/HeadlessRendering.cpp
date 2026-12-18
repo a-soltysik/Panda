@@ -143,7 +143,7 @@ TEST_F(HeadlessRendererSystem, RendersUnlitMeshWithZeroLightBudget)
     auto target = rendering::createTestTarget(context);
     ASSERT_TRUE(target.has_value()) << target.error().message;
     const auto geometry = panda::test::makeTestTriangleGeometry();
-    auto mesh = context.getResourceManager().createMeshFromGeometry(geometry);
+    auto mesh = context.getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh.has_value()) << mesh.error().message;
     auto batch = context.getSubmissionManager().createUploadBatch();
     ASSERT_TRUE(batch.write(*mesh, geometry));

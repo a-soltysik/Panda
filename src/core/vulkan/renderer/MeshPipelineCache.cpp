@@ -21,8 +21,8 @@
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/diagnostics/Logger.hpp>
 #include <panda/geometry/VertexLayout.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <ranges>
 #include <span>
@@ -34,8 +34,8 @@
 #include "BuiltinShaders.hpp"
 #include "VulkanError.hpp"
 #include "renderer/ApplicationShaderBindings.hpp"
+#include "renderer/GraphicsProgramState.hpp"
 #include "renderer/ShaderData.hpp"
-#include "renderer/ShaderProgramState.hpp"
 #include "renderer/ShaderReflection.hpp"
 #include "resources/MeshResource.hpp"
 

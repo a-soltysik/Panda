@@ -10,7 +10,6 @@
 #include <memory>
 #include <panda/base/Error.hpp>
 #include <panda/compute/ComputeProgram.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <span>
 #include <string>
 #include <string_view>
@@ -156,13 +155,10 @@ auto createProgramState(const vk::raii::Device& device,
 
 auto ComputeProgram::create(const vk::raii::Device& device,
                             std::uint32_t maxPushConstantsSize,
-                            const ShaderCode& compute) -> Result<ComputeProgram>
+                            const ComputeProgramDesc& description) -> Result<ComputeProgram>
 {
-    if (compute.stage != ShaderStage::Compute)
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Compute program needs a compute shader stage")};
-    }
-    auto reflection = core::vulkan::renderer::reflectShader(compute.words, ShaderStage::Compute, compute.label);
+    const auto& compute = description.compute;
+    auto reflection = renderer::reflectShader(compute.words, renderer::ShaderStage::Compute, compute.label);
     if (!reflection)
     {
         return std::unexpected {reflection.error()};

@@ -8,7 +8,6 @@
 #include <panda/compute/ComputeProgram.hpp>
 #include <panda/compute/ComputeResources.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <span>
 #include <tuple>
@@ -54,16 +53,17 @@ void VulkanBackend::update(float deltaSeconds)
 auto createVulkanBackend(const panda::Engine& engine) -> std::unique_ptr<ComputeBackend>
 {
     const auto shader = panda::expect(demo::compute::findShader("vulkan/advance.comp"), "Find compute shader");
-    auto program =
-        panda::expect(engine.getResourceManager().createComputeProgram(
-                          {.words = shader.words, .stage = panda::ShaderStage::Compute, .label = shader.key}),
-                      "Create compute program");
+    auto program = panda::expect(engine.getResourceManager().createComputeProgram({
+                                     .compute = {.words = shader.words, .label = shader.key}
+    }),
+                                 "Create compute program");
     auto buffer = panda::expect(engine.getResourceManager().createBuffer(
                                     {.size = sizeof(ParticleData) * particleCount,
                                      .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
                                 "Create compute storage buffer");
-    auto resources = panda::ComputeResources {std::vector {
-        panda::ComputeBufferBinding {.name = "particleBuffer", .buffer = buffer, .size = buffer.getSize()}}};
+    auto resources = panda::ComputeResources {
+        std::vector {panda::ComputeBufferBinding {.name = "particleBuffer",
+                                                  .range = {.buffer = buffer, .sizeBytes = buffer.getSize()}}}};
     return std::make_unique<VulkanBackend>(engine.getComputeManager(),
                                            std::move(program),
                                            std::move(buffer),

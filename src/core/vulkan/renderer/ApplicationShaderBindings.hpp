@@ -5,8 +5,9 @@
 #include <map>
 #include <memory>
 #include <panda/base/Error.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
+#include <panda/resources/BufferRange.hpp>
 #include <span>
 #include <vector>
 
@@ -42,10 +43,10 @@ public:
                               std::size_t frameCount);
 
     [[nodiscard]] auto prepare(std::size_t frameIndex, const RenderView& view) -> Result<void>;
-    [[nodiscard]] auto getPipelineLayout(const std::shared_ptr<const ShaderProgram::State>& program) const
+    [[nodiscard]] auto getPipelineLayout(const std::shared_ptr<const GraphicsProgram::State>& program) const
         -> vk::PipelineLayout;
     void bind(vk::CommandBuffer command, DrawBindingIndex index) const;
-    void bindForShadow(vk::CommandBuffer command, DrawBindingIndex index, const ShaderProgram& program) const;
+    void bindForShadow(vk::CommandBuffer command, DrawBindingIndex index, const GraphicsProgram& program) const;
 
 private:
     struct SetLayout
@@ -81,7 +82,7 @@ private:
         std::vector<BoundSet> sets;
     };
 
-    [[nodiscard]] auto createLayout(const ShaderProgram::State& program) const -> Result<ProgramLayout>;
+    [[nodiscard]] auto createLayout(const GraphicsProgram::State& program) const -> Result<ProgramLayout>;
     [[nodiscard]] auto validateSetLayouts(std::span<const SetLayout> sets) const -> Result<void>;
     [[nodiscard]] static auto createSetLayouts(
         std::uint32_t firstSet,
@@ -90,7 +91,7 @@ private:
         -> Result<std::vector<SetLayout>>;
     [[nodiscard]] auto createNativeSetLayouts(ProgramLayout& layout) const
         -> Result<std::vector<vk::DescriptorSetLayout>>;
-    [[nodiscard]] auto getOrCreateLayout(const std::shared_ptr<const ShaderProgram::State>& program)
+    [[nodiscard]] auto getOrCreateLayout(const std::shared_ptr<const GraphicsProgram::State>& program)
         -> Result<const ProgramLayout*>;
     [[nodiscard]] auto prepareMeshDraws(std::size_t frameIndex,
                                         std::span<const MeshDraw> draws,
@@ -103,10 +104,10 @@ private:
     [[nodiscard]] auto prepareProceduralDraw(std::size_t frameIndex, const ProceduralDraw& draw)
         -> Result<DrawBindings>;
     [[nodiscard]] auto prepareProgram(std::size_t frameIndex,
-                                      const std::shared_ptr<const ShaderProgram::State>& program,
+                                      const std::shared_ptr<const GraphicsProgram::State>& program,
                                       std::span<const ShaderResourceBinding> resources) -> Result<DrawBindings>;
     [[nodiscard]] auto bindResources(std::size_t frameIndex,
-                                     const ShaderProgram::State& program,
+                                     const GraphicsProgram::State& program,
                                      std::span<const ShaderResourceBinding> resources,
                                      const ProgramLayout& layout) const -> Result<DrawBindings>;
     [[nodiscard]] auto bindSets(std::size_t frameIndex,
@@ -130,7 +131,7 @@ private:
                                       const ShaderResourceBinding& resource) const -> Result<BoundResource>;
     [[nodiscard]] auto createUniform(const ShaderProgramDescriptor& binding, const ShaderUniformBlock& value) const
         -> Result<BoundResource>;
-    [[nodiscard]] auto resolveStorage(const ShaderProgramDescriptor& binding, const ShaderBufferRange& value) const
+    [[nodiscard]] auto resolveStorage(const ShaderProgramDescriptor& binding, const BufferRange& range) const
         -> Result<BoundResource>;
     [[nodiscard]] auto resolveTexture(std::size_t frameIndex,
                                       const ShaderProgramDescriptor& binding,

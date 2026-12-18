@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <panda/rendering/ShaderProgram.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <string>
 #include <variant>
 #include <vector>
@@ -35,7 +35,7 @@ using ShadowVariant = std::variant<ShaderShadowMode, ProgramVariant>;
 
 namespace panda
 {
-struct ShaderProgram::State
+struct GraphicsProgram::State
 {
     std::uint64_t revision {};
     const vk::raii::Device* device {};
@@ -44,7 +44,7 @@ struct ShaderProgram::State
     core::vulkan::renderer::ShadowVariant shadow;
 };
 
-struct ShaderProgram::Identity
+struct GraphicsProgram::Identity
 {
     std::shared_ptr<const State> current;
 };

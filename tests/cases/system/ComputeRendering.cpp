@@ -16,10 +16,11 @@
 #include <panda/compute/ComputeResources.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/Camera.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/resources/Buffer.hpp>
+#include <panda/resources/BufferRange.hpp>
 #include <panda/resources/OffscreenTarget.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
@@ -50,25 +51,25 @@ auto createComputeProgram(const panda::Engine& engine) -> panda::ComputeProgram
 {
     const auto shader =
         panda::expect(test::compute_shader::findShader("fixtures/shaders/compute_write.comp"), "Find compute shader");
-    return panda::expect(engine.getResourceManager().createComputeProgram(
-                             {.words = shader.words, .stage = panda::ShaderStage::Compute, .label = shader.key}),
+    return panda::expect(engine.getResourceManager().createComputeProgram({
+                             .compute = {.words = shader.words, .label = shader.key}
+    }),
                          "Create compute program");
 }
 
-auto createRenderProgram(const panda::Engine& engine) -> panda::ShaderProgram
+auto createRenderProgram(const panda::Engine& engine) -> panda::GraphicsProgram
 {
     const auto vertex =
         panda::expect(test::compute_shader::findShader("fixtures/shaders/compute_read.vert"), "Find vertex shader");
     const auto fragment =
         panda::expect(test::compute_shader::findShader("fixtures/shaders/compute_read.frag"), "Find fragment shader");
-    return panda::expect(
-        engine.getResourceManager().createShaderProgram({
-            .vertex = {.words = vertex.words,   .stage = panda::ShaderStage::Vertex,   .label = vertex.key  },
-            .fragment = {.words = fragment.words, .stage = panda::ShaderStage::Fragment, .label = fragment.key},
-            .vertexInput = panda::ShaderVertexInput::Procedural,
-            .shadow = panda::ShaderShadowMode::None
+    return panda::expect(engine.getResourceManager().createGraphicsProgram({
+                             .vertex = {.words = vertex.words,   .label = vertex.key  },
+                             .fragment = {.words = fragment.words, .label = fragment.key},
+                             .vertexInput = panda::ShaderVertexInput::Procedural,
+                             .shadow = panda::ShaderShadowMode::None
     }),
-        "Create render program");
+                         "Create render program");
 }
 
 auto createBuffer(const panda::Engine& engine) -> panda::Buffer
@@ -83,7 +84,8 @@ auto createComputeResources(const panda::Buffer& buffer, std::string name, std::
     -> panda::ComputeResources
 {
     return panda::ComputeResources {std::vector {
-        panda::ComputeBufferBinding {.name = std::move(name), .buffer = buffer, .offset = offset, .size = size}}};
+        panda::ComputeBufferBinding {.name = std::move(name),
+                                     .range = {.buffer = buffer, .offsetBytes = offset, .sizeBytes = size}}}};
 }
 
 void uploadInitialColor(const panda::Engine& engine, const panda::Buffer& buffer)
@@ -195,10 +197,19 @@ void verifyForeignBuffer(const panda::Engine& engine, const panda::ComputeProgra
 
 void verifyUnsupportedComputeDescriptor(const panda::Engine& engine)
 {
+    const auto vertexShader = panda::expect(test::compute_shader::findShader("fixtures/shaders/compute_read.vert"),
+                                            "Find vertex shader for compute stage validation");
+    const auto wrongStage = engine.getResourceManager().createComputeProgram({
+        .compute = {.words = vertexShader.words, .label = vertexShader.key}
+    });
+    ASSERT_FALSE(wrongStage);
+    EXPECT_EQ(wrongStage.error().code, panda::ErrorCode::InvalidArgument);
+
     const auto shader = panda::expect(test::compute_shader::findShader("fixtures/shaders/compute_invalid_sampler.comp"),
                                       "Find unsupported compute shader");
-    const auto program = engine.getResourceManager().createComputeProgram(
-        {.words = shader.words, .stage = panda::ShaderStage::Compute, .label = shader.key});
+    const auto program = engine.getResourceManager().createComputeProgram({
+        .compute = {.words = shader.words, .label = shader.key}
+    });
     ASSERT_FALSE(program);
     EXPECT_EQ(program.error().code, panda::ErrorCode::Unsupported);
 }
@@ -237,7 +248,7 @@ auto createView(const panda::Engine& engine, const panda::Buffer& buffer) -> pan
     const auto program = createRenderProgram(engine);
     const auto resources = panda::ShaderResources {std::vector {panda::ShaderResourceBinding {
         .name = "computeResult",
-        .resource = panda::ShaderBufferRange {.buffer = buffer, .size = buffer.getSize()}}}};
+        .resource = panda::BufferRange {.buffer = buffer, .sizeBytes = buffer.getSize()}}}};
     return {.camera = camera,
             .lights = {},
             .meshes = {},

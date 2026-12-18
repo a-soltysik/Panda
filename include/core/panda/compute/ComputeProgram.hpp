@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <panda/base/Error.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
+#include <panda/shaders/ShaderCode.hpp>
 
 namespace vk::raii
 {
@@ -23,6 +23,12 @@ namespace detail
 struct ComputeProgramState;
 class ComputeCommand;
 }
+
+/// @brief Description of one compute-stage SPIR-V module.
+struct ComputeProgramDesc
+{
+    ShaderCode compute;  ///< Compute entry point and diagnostic label.
+};
 
 /// @brief Copyable immutable compute pipeline owner. Engine outlives every copy.
 class ComputeProgram final
@@ -44,7 +50,7 @@ private:
 
     [[nodiscard]] static auto create(const vk::raii::Device& device,
                                      std::uint32_t maxPushConstantsSize,
-                                     const ShaderCode& compute) -> Result<ComputeProgram>;
+                                     const ComputeProgramDesc& description) -> Result<ComputeProgram>;
     [[nodiscard]] auto snapshot() const noexcept -> std::shared_ptr<const detail::ComputeProgramState>;
 
     explicit ComputeProgram(std::shared_ptr<const detail::ComputeProgramState> state);

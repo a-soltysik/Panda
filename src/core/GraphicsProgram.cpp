@@ -7,7 +7,8 @@
 #include <memory>
 #include <optional>
 #include <panda/base/Error.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
+#include <panda/shaders/ShaderCode.hpp>
 #include <span>
 #include <string>
 #include <string_view>
@@ -17,7 +18,7 @@
 
 #include "ResourceId.hpp"
 #include "vulkan/renderer/FrameDescriptors.hpp"
-#include "vulkan/renderer/ShaderProgramState.hpp"
+#include "vulkan/renderer/GraphicsProgramState.hpp"
 #include "vulkan/renderer/ShaderReflection.hpp"
 
 namespace panda
@@ -30,6 +31,7 @@ using renderer::OwnedShaderCode;
 using renderer::ProgramVariant;
 using renderer::ShaderProgramDescriptor;
 using renderer::ShaderProgramPushConstantBlock;
+using renderer::ShaderStage;
 using renderer::ShadowVariant;
 
 auto sameStageLayout(const ShaderProgramDescriptor::StageLayout& first,
@@ -89,12 +91,6 @@ auto copyShaderCode(ShaderCode code) -> OwnedShaderCode
 auto reflectStage(const ShaderCode& code, ShaderStage expectedStage, std::string_view variant)
     -> Result<renderer::ShaderReflection>
 {
-    if (code.stage != expectedStage)
-    {
-        return std::unexpected {
-            makeError(ErrorCode::InvalidArgument,
-                      std::format("{} shader '{}' is in the wrong stage slot", variant, code.label))};
-    }
     return renderer::reflectShader(code.words, expectedStage, std::format("{}: {}", variant, code.label));
 }
 
@@ -130,7 +126,7 @@ auto loadVariant(const ShaderCode& vertex,
     });
 }
 
-auto loadShadowVariant(const ProgramDesc& description) -> Result<ShadowVariant>
+auto loadShadowVariant(const GraphicsProgramDesc& description) -> Result<ShadowVariant>
 {
     if (const auto* shadow = std::get_if<ShaderShadowStages>(&description.shadow); shadow != nullptr)
     {
@@ -159,7 +155,8 @@ auto renderer::sameShaderProgramInterface(const ProgramVariant& firstCamera,
            sameShadowInterface(firstShadow, secondShadow);
 }
 
-auto ShaderProgram::create(const vk::raii::Device& device, const ProgramDesc& description) -> Result<ShaderProgram>
+auto GraphicsProgram::create(const vk::raii::Device& device, const GraphicsProgramDesc& description)
+    -> Result<GraphicsProgram>
 {
     if (description.vertexInput != ShaderVertexInput::StandardMesh &&
         description.vertexInput != ShaderVertexInput::Procedural)
@@ -183,31 +180,31 @@ auto ShaderProgram::create(const vk::raii::Device& device, const ProgramDesc& de
     {
         return std::unexpected {std::move(valid.error())};
     }
-    return ShaderProgram {std::make_shared<State>(State {.revision = nextProgramRevision(),
-                                                         .device = &device,
-                                                         .vertexInput = description.vertexInput,
-                                                         .camera = std::move(*camera),
-                                                         .shadow = std::move(*shadow)})};
+    return GraphicsProgram {std::make_shared<State>(State {.revision = nextProgramRevision(),
+                                                           .device = &device,
+                                                           .vertexInput = description.vertexInput,
+                                                           .camera = std::move(*camera),
+                                                           .shadow = std::move(*shadow)})};
 }
 
-ShaderProgram::ShaderProgram(std::shared_ptr<const State> state)
+GraphicsProgram::GraphicsProgram(std::shared_ptr<const State> state)
     : _identity {std::make_shared<Identity>()},
       _id {detail::allocateResourceId()}
 {
     _identity->current = std::move(state);
 }
 
-auto ShaderProgram::snapshot() const -> std::shared_ptr<const State>
+auto GraphicsProgram::snapshot() const -> std::shared_ptr<const State>
 {
     return _identity ? _identity->current : nullptr;
 }
 
-auto ShaderProgram::isValid() const noexcept -> bool
+auto GraphicsProgram::isValid() const noexcept -> bool
 {
     return snapshot() != nullptr;
 }
 
-auto ShaderProgram::getId() const noexcept -> std::uint64_t
+auto GraphicsProgram::getId() const noexcept -> std::uint64_t
 {
     return isValid() ? _id : 0;
 }

@@ -386,12 +386,12 @@ auto createUploadedCubeGroundAndCompactTriangle(const panda::Engine& context) ->
 {
     const auto cubeGeometry = panda::test::makeTestTriangleGeometry();
     const auto groundGeometry = panda::test::makeTestTriangleGeometry();
-    auto cube = context.getResourceManager().createMeshFromGeometry(cubeGeometry);
+    auto cube = context.getResourceManager().createMeshForGeometry(cubeGeometry);
     if (!cube)
     {
         return std::unexpected {cube.error()};
     }
-    auto ground = context.getResourceManager().createMeshFromGeometry(groundGeometry);
+    auto ground = context.getResourceManager().createMeshForGeometry(groundGeometry);
     if (!ground)
     {
         return std::unexpected {ground.error()};
