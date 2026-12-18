@@ -304,7 +304,7 @@ cross-language values that reflection cannot recover, such as light-type tags.
 
 Keep three concepts, not a class hierarchy:
 
-- `ShaderProgram`: an owning, context-bound, shared program identity whose
+- `GraphicsProgram`: an owning, context-bound, shared program identity whose
   current revision is immutable (vertex/fragment SPIR-V and an explicit shadow
   selection). Reload replaces that identity's current revision; submitted frames
   retain the old one.
@@ -362,7 +362,7 @@ every object. Different resource snapshots form separate batches; instance data
 is the route to per-instance variation in one batch. Uniform edits publish data,
 not new shader code.
 
-`ProgramDesc` explicitly chooses a standard-mesh or procedural vertex input
+`GraphicsProgramDesc` explicitly chooses a standard-mesh or procedural vertex input
 contract. Camera passes require vertex and fragment entry points named `main`.
 Shadow selection is one of None, StandardMesh, or Explicit (vertex, optional
 fragment). StandardMesh is an application assertion that undeformed mesh
@@ -385,13 +385,20 @@ machine paths or ambiguous basenames. Reject duplicate namespaces/keys within a
 consuming target. The generated namespace contains no global registration with
 Panda and no runtime filesystem search.
 
-`ShaderCode` is a view of aligned SPIR-V words with a stage and diagnostic
-label; embedded storage lasts for the process. The program factory takes/copies
-what it needs before returning, so callers may also supply temporary
-application-loaded SPIR-V. Runtime release loading checks the binary header,
-reflected interface and enabled capabilities but is not a sandbox for malicious
-shader binaries. The supported production route is validated build output, not
-arbitrary downloaded code.
+`ShaderCode` is a view of aligned SPIR-V words and a diagnostic label; embedded
+storage lasts for the process. `GraphicsProgramDesc` and `ComputeProgramDesc`
+determine the expected stage from each code field, and SPIR-V reflection rejects
+a module whose entry point has a different stage. A factory copies what it needs
+before returning, so callers may also supply temporary application-loaded SPIR-V.
+Runtime loading checks the binary header, reflected interface and enabled
+capabilities but is not a sandbox for malicious shader binaries. The supported
+production route is validated build output, not arbitrary downloaded code.
+
+Graphics and compute bindings share `BufferRange` with `buffer`, `offsetBytes`
+and `sizeBytes`. `ShaderResources` and `ComputeResources` keep separate binding
+types and validation rules because their shader resource kinds and access
+contracts differ. Binding snapshots own their contents and are validated when a
+draw or compute batch uses them.
 
 SPIR-V creation at build time does not remove device-specific pipeline
 compilation. Before recording a frame, the renderer prepares the pipeline
@@ -401,7 +408,7 @@ from rendering before frame submission. There is no separate public warmup API.
 Cache persistence and exact pipeline keys are specified in the first-version
 renderer contract below.
 
-`ResourceManager::reloadShaderProgram` accepts already compiled SPIR-V, reflects
+`ResourceManager::reloadGraphicsProgram` accepts already compiled SPIR-V, reflects
 and validates a complete camera/shadow candidate, and compares its interface
 with the current revision. It publishes the new immutable revision atomically
 only when the vertex contract and reflected interfaces match. Copies of the

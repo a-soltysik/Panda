@@ -2,7 +2,6 @@
 
 #include <array>
 #include <panda/base/Error.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <span>
 #include <string>
 #include <vector>

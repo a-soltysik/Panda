@@ -99,10 +99,10 @@ auto createSceneMeshes(const panda::Engine& engine) -> SceneMeshes
     }
     auto meshes = SceneMeshes {
         .sphere =
-            panda::expect(engine.getResourceManager().createMeshFromGeometry(sphereGeometry), "Create sphere mesh"),
-        .floor = panda::expect(engine.getResourceManager().createMeshFromGeometry(floorGeometry), "Create floor mesh"),
-        .pendulum = panda::expect(engine.getResourceManager().createMeshFromGeometry(pendulumGeometry),
-                                  "Create pendulum mesh")};
+            panda::expect(engine.getResourceManager().createMeshForGeometry(sphereGeometry), "Create sphere mesh"),
+        .floor = panda::expect(engine.getResourceManager().createMeshForGeometry(floorGeometry), "Create floor mesh"),
+        .pendulum =
+            panda::expect(engine.getResourceManager().createMeshForGeometry(pendulumGeometry), "Create pendulum mesh")};
     auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(meshes.sphere, sphereGeometry), "Upload sphere mesh");
     panda::expect(upload.write(meshes.floor, floorGeometry), "Upload floor mesh");

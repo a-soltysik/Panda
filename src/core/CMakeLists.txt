@@ -20,7 +20,7 @@ panda_add_component(panda_core
         EnvironmentMapProjection.cpp
         OffscreenTarget.cpp
         ResourceManager.cpp
-        ShaderProgram.cpp
+        GraphicsProgram.cpp
         ShaderResources.cpp
         OffscreenRenderer.cpp
         RenderFrame.cpp
@@ -86,6 +86,7 @@ panda_add_component(panda_core
         PUBLIC_HEADERS
         panda/Stopwatch.hpp
         panda/resources/Buffer.hpp
+        panda/resources/BufferRange.hpp
         panda/compute/ComputeProgram.hpp
         panda/compute/ComputeResources.hpp
         panda/compute/ComputeManager.hpp
@@ -128,8 +129,9 @@ panda_add_component(panda_core
         panda/rendering/RenderView.hpp
         panda/rendering/RenderFrame.hpp
         panda/rendering/SampleCount.hpp
-        panda/rendering/ShaderProgram.hpp
+        panda/rendering/GraphicsProgram.hpp
         panda/rendering/ShaderResources.hpp
+        panda/shaders/ShaderCode.hpp
         PRIVATE_HEADERS
         EnvironmentMap.hpp
         ResourceId.hpp
@@ -182,7 +184,7 @@ panda_add_component(panda_core
         vulkan/renderer/MaterialTextureSlots.hpp
         vulkan/renderer/MeshPipelineCache.hpp
         vulkan/renderer/ShaderReflection.hpp
-        vulkan/renderer/ShaderProgramState.hpp
+        vulkan/renderer/GraphicsProgramState.hpp
         vulkan/renderer/RenderAttachments.hpp
         vulkan/renderer/ShadowAtlas.hpp
         vulkan/renderer/ShaderData.hpp

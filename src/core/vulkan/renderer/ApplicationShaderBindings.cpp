@@ -16,10 +16,11 @@
 #include <memory>
 #include <numeric>
 #include <panda/base/Error.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/resources/Buffer.hpp>
+#include <panda/resources/BufferRange.hpp>
 #include <panda/resources/Texture.hpp>
 #include <ranges>
 #include <span>
@@ -32,7 +33,7 @@
 #include "renderer/DescriptorSets.hpp"
 #include "renderer/FrameBindings.hpp"
 #include "renderer/FrameDescriptors.hpp"
-#include "renderer/ShaderProgramState.hpp"
+#include "renderer/GraphicsProgramState.hpp"
 #include "renderer/ShaderReflection.hpp"
 #include "resources/BufferResource.hpp"
 #include "resources/TextureResource.hpp"
@@ -263,7 +264,7 @@ ApplicationShaderBindings::ApplicationShaderBindings(const vk::raii::Device& dev
 {
 }
 
-auto ApplicationShaderBindings::createLayout(const ShaderProgram::State& program) const -> Result<ProgramLayout>
+auto ApplicationShaderBindings::createLayout(const GraphicsProgram::State& program) const -> Result<ProgramLayout>
 {
     const auto& frame = _frameBindings.getFrameDescriptors();
     const auto firstSet = frame.getApplicationSetIndex();
@@ -336,7 +337,7 @@ auto ApplicationShaderBindings::createNativeSetLayouts(ProgramLayout& layout) co
     return native;
 }
 
-auto ApplicationShaderBindings::getOrCreateLayout(const std::shared_ptr<const ShaderProgram::State>& program)
+auto ApplicationShaderBindings::getOrCreateLayout(const std::shared_ptr<const GraphicsProgram::State>& program)
     -> Result<const ProgramLayout*>
 {
     if (const auto found = _layouts.find(program->revision); found != _layouts.end())
@@ -430,7 +431,7 @@ auto ApplicationShaderBindings::prepareProceduralDraw(std::size_t frameIndex, co
 }
 
 auto ApplicationShaderBindings::prepareProgram(std::size_t frameIndex,
-                                               const std::shared_ptr<const ShaderProgram::State>& program,
+                                               const std::shared_ptr<const GraphicsProgram::State>& program,
                                                std::span<const ShaderResourceBinding> resources) -> Result<DrawBindings>
 {
     const auto hasApplicationBindings =
@@ -455,7 +456,7 @@ auto ApplicationShaderBindings::prepareProgram(std::size_t frameIndex,
 }
 
 auto ApplicationShaderBindings::bindResources(std::size_t frameIndex,
-                                              const ShaderProgram::State& program,
+                                              const GraphicsProgram::State& program,
                                               std::span<const ShaderResourceBinding> resources,
                                               const ProgramLayout& layout) const -> Result<DrawBindings>
 {
@@ -566,7 +567,7 @@ auto ApplicationShaderBindings::createResource(std::size_t frameIndex,
     {
         return createUniform(binding, *uniform);
     }
-    if (const auto* storage = std::get_if<ShaderBufferRange>(&resource.resource);
+    if (const auto* storage = std::get_if<BufferRange>(&resource.resource);
         storage != nullptr && binding.kind == ShaderDescriptorKind::StorageBuffer)
     {
         return resolveStorage(binding, *storage);
@@ -606,26 +607,27 @@ auto ApplicationShaderBindings::createUniform(const ShaderProgramDescriptor& bin
         });
 }
 
-auto ApplicationShaderBindings::resolveStorage(const ShaderProgramDescriptor& binding,
-                                               const ShaderBufferRange& value) const -> Result<BoundResource>
+auto ApplicationShaderBindings::resolveStorage(const ShaderProgramDescriptor& binding, const BufferRange& range) const
+    -> Result<BoundResource>
 {
-    const auto& buffer = BufferResource::getResource(value.buffer);
+    const auto& buffer = BufferResource::getResource(range.buffer);
     if (!buffer || !buffer->belongsTo(_pool) || !(buffer->getUsage() & vk::BufferUsageFlagBits::eStorageBuffer) ||
         buffer->isExternallyOwned())
     {
         return std::unexpected {bindingError(binding.names.front(), "requires available same-Engine storage buffer")};
     }
     const auto& limits = _frameBindings.getFrameDescriptors().getLimits();
-    if (value.offset > buffer->getSize() || value.size == 0 || value.size > buffer->getSize() - value.offset ||
-        value.size < blockSize(binding) || value.size > limits.maxStorageBufferRange ||
-        value.offset % limits.minStorageBufferOffsetAlignment != 0)
+    if (range.offsetBytes > buffer->getSize() || range.sizeBytes == 0 ||
+        range.sizeBytes > buffer->getSize() - range.offsetBytes || range.sizeBytes < blockSize(binding) ||
+        range.sizeBytes > limits.maxStorageBufferRange ||
+        range.offsetBytes % limits.minStorageBufferOffsetAlignment != 0)
     {
         return std::unexpected {bindingError(binding.names.front(), "storage buffer range or alignment is invalid")};
     }
     return BoundResource {
         .owner = buffer,
         .texture = {},
-        .bufferInfo = {.buffer = buffer->getNative(), .offset = value.offset, .range = value.size}
+        .bufferInfo = {.buffer = buffer->getNative(), .offset = range.offsetBytes, .range = range.sizeBytes}
     };
 }
 
@@ -662,7 +664,7 @@ auto ApplicationShaderBindings::resolveTexture(std::size_t frameIndex,
     });
 }
 
-auto ApplicationShaderBindings::getPipelineLayout(const std::shared_ptr<const ShaderProgram::State>& program) const
+auto ApplicationShaderBindings::getPipelineLayout(const std::shared_ptr<const GraphicsProgram::State>& program) const
     -> vk::PipelineLayout
 {
     const auto found = _layouts.find(program->revision);
@@ -690,7 +692,7 @@ void ApplicationShaderBindings::bind(vk::CommandBuffer command, DrawBindingIndex
 
 void ApplicationShaderBindings::bindForShadow(vk::CommandBuffer command,
                                               DrawBindingIndex index,
-                                              const ShaderProgram& program) const
+                                              const GraphicsProgram& program) const
 {
     const auto state = program.snapshot();
     if (state && std::holds_alternative<ProgramVariant>(state->shadow))

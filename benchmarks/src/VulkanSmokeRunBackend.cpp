@@ -258,7 +258,7 @@ auto uploadGeometry(const panda::Engine& context, const panda::Mesh& mesh, const
 auto createUploadedMesh(const panda::Engine& context, const panda::Geometry& geometry)
     -> std::expected<panda::Mesh, Failure>
 {
-    auto mesh = context.getResourceManager().createMeshFromGeometry(geometry);
+    auto mesh = context.getResourceManager().createMeshForGeometry(geometry);
     if (!mesh)
     {
         return std::unexpected {failFromPanda(mesh.error())};

@@ -3,9 +3,8 @@
 /// @file
 /// Application-owned storage-buffer ranges for one compute submission.
 
-#include <cstdint>
 #include <memory>
-#include <panda/resources/Buffer.hpp>
+#include <panda/resources/BufferRange.hpp>
 #include <span>
 #include <string>
 #include <vector>
@@ -17,15 +16,11 @@ struct ComputeBufferBinding
 {
     /// GLSL storage-buffer instance name preserved in SPIR-V reflection.
     std::string name;
-    /// Buffer range. Usage, ownership, offset alignment and bounds are validated when submitted.
-    Buffer buffer;
-    /// Byte offset respecting the device storage-buffer alignment.
-    std::uint64_t offset {};
-    /// Nonzero byte range visible to the compute shader.
-    std::uint64_t size {};
+    /// Storage usage, Engine ownership, offset alignment and bounds are validated when a batch is created.
+    BufferRange range;
 };
 
-/// @brief Immutable owning snapshot of storage buffers bound to a compute program.
+/// @brief Immutable owning snapshot of storage buffers validated when used to create a compute batch.
 class ComputeResources final
 {
 public:

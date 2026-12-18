@@ -411,7 +411,7 @@ TEST_F(SceneFileIOSystem, SaveFailurePreservesAnExistingFile)
     const auto path = folder.getPath() / "scene.json";
     auto scene = panda::scene::Scene {};
     ASSERT_TRUE(panda::scene::saveScene(scene, path));
-    const auto mesh = engine().getResourceManager().createMeshFromGeometry(panda::createCubeGeometry());
+    const auto mesh = engine().getResourceManager().createMeshForGeometry(panda::createCubeGeometry());
     ASSERT_TRUE(mesh);
     const auto id = panda::scene::ObjectId {88};
     const auto entity = scene.createEntity(id, {.name = "Runtime mesh"});

@@ -10,8 +10,8 @@
 #include <glm/vec4.hpp>
 #include <numbers>
 #include <optional>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/SampleCount.hpp>  // IWYU pragma: export
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/resources/Texture.hpp>
@@ -94,7 +94,7 @@ struct Material
     float occlusionStrength {1.0F};
     /// Valid programs replace the camera stages for this mesh. Draws require a same-Engine standard-mesh program.
     /// This path supports renderer bindings. Choose StandardMesh when rendering opaque draws into a shadow map.
-    ShaderProgram shaderProgram;
+    GraphicsProgram shaderProgram;
     /// Default named application bindings for the custom camera program.
     ShaderResources shaderResources;
     /// @brief Compares the built-in material state used to group mesh instances.
@@ -231,7 +231,7 @@ struct MeshDraw
 struct ProceduralDraw
 {
     /// Program created with `ShaderVertexInput::Procedural`; explicit shadow stages are required when it casts shadows.
-    ShaderProgram shaderProgram;
+    GraphicsProgram shaderProgram;
     /// Application resources used by its camera and shadow shaders and retained through submission.
     ShaderResources shaderResources;
     /// Object-to-world transform supplied through Panda's standard draw constants.

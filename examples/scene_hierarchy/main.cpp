@@ -34,7 +34,7 @@ struct Articulation
 auto uploadCube(const panda::Engine& engine) -> panda::Mesh
 {
     const auto geometry = panda::createCubeGeometry();
-    const auto cube = panda::expect(engine.getResourceManager().createMeshFromGeometry(geometry), "Create cube mesh");
+    const auto cube = panda::expect(engine.getResourceManager().createMeshForGeometry(geometry), "Create cube mesh");
     auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(cube, geometry), "Upload cube geometry");
     std::ignore = panda::expect(upload.submit(), "Submit cube upload");

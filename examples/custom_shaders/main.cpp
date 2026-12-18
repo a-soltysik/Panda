@@ -15,8 +15,8 @@
 #include <panda/geometry/Cube.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/FrameResult.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/submission/UploadBatch.hpp>
@@ -39,25 +39,24 @@ static_assert(sizeof(GyroidParameters) == 16);
 auto createCube(const panda::Engine& engine) -> panda::Mesh
 {
     const auto geometry = panda::createCubeGeometry();
-    const auto cube = panda::expect(engine.getResourceManager().createMeshFromGeometry(geometry), "Create cube mesh");
+    const auto cube = panda::expect(engine.getResourceManager().createMeshForGeometry(geometry), "Create cube mesh");
     auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(cube, geometry), "Upload cube geometry");
     std::ignore = panda::expect(upload.submit(), "Submit cube upload");
     return cube;
 }
 
-auto createGyroidProgram(const panda::Engine& engine) -> panda::ShaderProgram
+auto createGyroidProgram(const panda::Engine& engine) -> panda::GraphicsProgram
 {
     const auto vertex = panda::expect(demo::shader::findShader("gyroid.vert"), "Find gyroid vertex shader");
     const auto fragment = panda::expect(demo::shader::findShader("gyroid.frag"), "Find gyroid fragment shader");
-    return panda::expect(
-        engine.getResourceManager().createShaderProgram({
-            .vertex = {.words = vertex.words,   .stage = panda::ShaderStage::Vertex,   .label = vertex.key  },
-            .fragment = {.words = fragment.words, .stage = panda::ShaderStage::Fragment, .label = fragment.key},
-            .vertexInput = panda::ShaderVertexInput::StandardMesh,
-            .shadow = panda::ShaderShadowMode::None
+    return panda::expect(engine.getResourceManager().createGraphicsProgram({
+                             .vertex = {.words = vertex.words,   .label = vertex.key  },
+                             .fragment = {.words = fragment.words, .label = fragment.key},
+                             .vertexInput = panda::ShaderVertexInput::StandardMesh,
+                             .shadow = panda::ShaderShadowMode::None
     }),
-        "Create gyroid shader program");
+                         "Create gyroid shader program");
 }
 
 auto createResources(float elapsedSeconds) -> panda::ShaderResources
@@ -83,7 +82,7 @@ auto createCamera(glm::uvec2 extent) -> panda::RenderCamera
                          "Create camera");
 }
 
-auto createView(const panda::Mesh& cube, const panda::ShaderProgram& program, glm::uvec2 extent) -> panda::RenderView
+auto createView(const panda::Mesh& cube, const panda::GraphicsProgram& program, glm::uvec2 extent) -> panda::RenderView
 {
     auto material = panda::Material {};
     material.shaderProgram = program;
@@ -107,7 +106,7 @@ auto continueAfterPresentation(const panda::FrameResult& frame) -> panda::Result
 void run(const panda::tools::Window& window,
          const panda::Engine& engine,
          const panda::Mesh& cube,
-         const panda::ShaderProgram& program,
+         const panda::GraphicsProgram& program,
          glm::uvec2 initialExtent)
 {
     auto elapsedSeconds = 0.0F;

@@ -14,8 +14,8 @@
 #include <memory>
 #include <optional>
 #include <panda/base/Error.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <span>
 #include <tuple>
 #include <vector>
@@ -57,7 +57,7 @@ public:
         bool hasEnvironment {false};
         bool procedural {false};
         std::uint64_t customProgramRevision {};
-        std::shared_ptr<const ShaderProgram::State> customProgram;
+        std::shared_ptr<const GraphicsProgram::State> customProgram;
 
         [[nodiscard]] auto order() const
         {
@@ -111,7 +111,7 @@ public:
         std::uint32_t normalOffset {0};
         std::uint32_t tangentOffset {0};
         std::uint64_t customProgramRevision {};
-        std::shared_ptr<const ShaderProgram::State> customProgram;
+        std::shared_ptr<const GraphicsProgram::State> customProgram;
 
         [[nodiscard]] auto order() const
         {

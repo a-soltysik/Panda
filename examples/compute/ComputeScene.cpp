@@ -8,10 +8,11 @@
 #include <panda/Engine.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/Camera.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/resources/Buffer.hpp>
+#include <panda/resources/BufferRange.hpp>
 #include <panda/submission/UploadBatch.hpp>
 #include <ranges>
 #include <span>
@@ -22,18 +23,17 @@
 
 namespace demo::compute
 {
-auto createParticleProgram(const panda::Engine& engine) -> panda::ShaderProgram
+auto createParticleProgram(const panda::Engine& engine) -> panda::GraphicsProgram
 {
     const auto vertex = panda::expect(demo::compute::findShader("particles.vert"), "Find particle vertex shader");
     const auto fragment = panda::expect(demo::compute::findShader("particles.frag"), "Find particle fragment shader");
-    return panda::expect(
-        engine.getResourceManager().createShaderProgram({
-            .vertex = {.words = vertex.words,   .stage = panda::ShaderStage::Vertex,   .label = vertex.key  },
-            .fragment = {.words = fragment.words, .stage = panda::ShaderStage::Fragment, .label = fragment.key},
-            .vertexInput = panda::ShaderVertexInput::Procedural,
-            .shadow = panda::ShaderShadowMode::None
+    return panda::expect(engine.getResourceManager().createGraphicsProgram({
+                             .vertex = {.words = vertex.words,   .label = vertex.key  },
+                             .fragment = {.words = fragment.words, .label = fragment.key},
+                             .vertexInput = panda::ShaderVertexInput::Procedural,
+                             .shadow = panda::ShaderShadowMode::None
     }),
-        "Create particle program");
+                         "Create particle program");
 }
 
 namespace
@@ -68,7 +68,7 @@ auto createResources(const panda::Buffer& buffer, glm::uvec2 extent) -> panda::S
     return panda::ShaderResources {
         std::vector {panda::ShaderResourceBinding {
                          .name = "particleBuffer",
-                         .resource = panda::ShaderBufferRange {.buffer = buffer, .size = buffer.getSize()}},
+                         .resource = panda::BufferRange {.buffer = buffer, .sizeBytes = buffer.getSize()}},
                      panda::ShaderResourceBinding {
                          .name = "drawParameters",
                          .resource = panda::ShaderUniformBlock {.bytes = std::vector(std::from_range, bytes)}}}
@@ -84,7 +84,7 @@ void uploadInitialParticles(const panda::Engine& engine, const panda::Buffer& bu
     std::ignore = panda::expect(upload.submit(), "Submit particle upload");
 }
 
-auto createView(const panda::ShaderProgram& program, const panda::Buffer& buffer, glm::uvec2 extent)
+auto createView(const panda::GraphicsProgram& program, const panda::Buffer& buffer, glm::uvec2 extent)
     -> panda::RenderView
 {
     return {.camera = createCamera(extent),

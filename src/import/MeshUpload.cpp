@@ -40,7 +40,7 @@ auto uploadGeometry(const SubmissionManager& submissions, const Mesh& mesh, cons
 auto uploadModelMesh(const Engine& engine, const Geometry& geometry, ::panda::detail::SceneAssetOrigin origin)
     -> Result<Mesh>
 {
-    return engine.getResourceManager().createMeshFromGeometry(geometry).and_then([&](Mesh&& mesh) {
+    return engine.getResourceManager().createMeshForGeometry(geometry).and_then([&](Mesh&& mesh) {
         return uploadGeometry(engine.getSubmissionManager(), mesh, geometry).transform([&] {
             ::panda::detail::SceneAssetAccess::setOrigin(mesh, std::move(origin));
             return std::move(mesh);

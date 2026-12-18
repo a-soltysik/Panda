@@ -19,8 +19,8 @@
 #include <panda/base/StrongAlias.hpp>
 #include <panda/import/Importer.hpp>
 #include <panda/math/Transform.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/scene/ObjectId.hpp>
 #include <panda/scene/Scene.hpp>
 #include <set>
@@ -437,7 +437,7 @@ auto getOrigin(const detail::SceneResource& resource) -> const ::panda::detail::
 {
     return std::visit(
         []<typename Handle>(const Handle& handle) -> const ::panda::detail::SceneAssetOrigin* {
-            if constexpr (!std::is_same_v<Handle, ShaderProgram>)
+            if constexpr (!std::is_same_v<Handle, GraphicsProgram>)
             {
                 return ::panda::detail::SceneAssetAccess::getOrigin(handle);
             }

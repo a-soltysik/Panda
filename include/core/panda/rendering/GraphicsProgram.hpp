@@ -7,8 +7,7 @@
 #include <memory>
 #include <optional>
 #include <panda/base/Error.hpp>
-#include <span>
-#include <string_view>
+#include <panda/shaders/ShaderCode.hpp>
 #include <variant>
 
 namespace vk::raii
@@ -25,22 +24,6 @@ namespace core::vulkan::renderer
 class ApplicationShaderBindings;
 class MeshPipelineCache;
 }
-
-/// @brief Shader stages used by graphics and compute program factories.
-enum class ShaderStage : std::uint8_t
-{
-    Vertex,    ///< Rasterization vertex stage.
-    Fragment,  ///< Rasterization fragment stage.
-    Compute    ///< Vulkan compute stage.
-};
-
-/// @brief Borrowed validated SPIR-V and its diagnostic identity.
-struct ShaderCode
-{
-    std::span<const std::uint32_t> words;  ///< Aligned SPIR-V words valid through the factory call.
-    ShaderStage stage;                     ///< Stage that must match the reflected main entry point.
-    std::string_view label;                ///< Application name or embedded resource key for diagnostics.
-};
 
 /// @brief Vertex input contract for the camera and any explicit shadow stages.
 enum class ShaderVertexInput : std::uint8_t
@@ -64,7 +47,7 @@ struct ShaderShadowStages
 };
 
 /// @brief Stages and draw contracts for one graphics program.
-struct ProgramDesc
+struct GraphicsProgramDesc
 {
     ShaderCode vertex;    ///< Camera vertex stage.
     ShaderCode fragment;  ///< Camera fragment stage.
@@ -74,11 +57,11 @@ struct ProgramDesc
 };
 
 /// @brief Copyable owner of a program identity. Engine outlives every copy.
-class ShaderProgram final
+class GraphicsProgram final
 {
 public:
     /// @brief Creates an empty handle.
-    ShaderProgram() = default;
+    GraphicsProgram() = default;
 
     /// @brief Reports whether the handle owns a program.
     [[nodiscard]] auto isValid() const noexcept -> bool;
@@ -93,11 +76,11 @@ private:
     struct State;
     struct Identity;
 
-    [[nodiscard]] static auto create(const vk::raii::Device& device, const ProgramDesc& description)
-        -> Result<ShaderProgram>;
+    [[nodiscard]] static auto create(const vk::raii::Device& device, const GraphicsProgramDesc& description)
+        -> Result<GraphicsProgram>;
     [[nodiscard]] auto snapshot() const -> std::shared_ptr<const State>;
 
-    explicit ShaderProgram(std::shared_ptr<const State> state);
+    explicit GraphicsProgram(std::shared_ptr<const State> state);
 
     std::shared_ptr<Identity> _identity;
     std::uint64_t _id {0};

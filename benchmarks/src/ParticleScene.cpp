@@ -11,10 +11,11 @@
 #include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/rendering/Camera.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/resources/Buffer.hpp>
+#include <panda/resources/BufferRange.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
 #include <span>
@@ -149,12 +150,12 @@ auto createParticleResources(const panda::Engine& engine, std::uint32_t count, g
                 .resource = panda::ShaderUniformBlock {.bytes = {parameterBytes.begin(), parameterBytes.end()}}},
                      panda::ShaderResourceBinding {
                 .name = "particleInstances",
-                .resource = panda::ShaderBufferRange {.buffer = std::move(*particleBuffer),
-                                                      .size = count * sizeof(ParticleInstance)}}}
+                .resource = panda::BufferRange {.buffer = std::move(*particleBuffer),
+                                                .sizeBytes = count * sizeof(ParticleInstance)}}}
     };
 }
 
-auto createParticleProgram(const panda::Engine& engine) -> std::expected<panda::ShaderProgram, Failure>
+auto createParticleProgram(const panda::Engine& engine) -> std::expected<panda::GraphicsProgram, Failure>
 {
     const auto vertex = demo::particle_shader::findShader("particle.vert");
     const auto fragment = demo::particle_shader::findShader("particle.frag");
@@ -162,9 +163,9 @@ auto createParticleProgram(const panda::Engine& engine) -> std::expected<panda::
     {
         return std::unexpected {Failure {.message = "Could not load the GPU particle shaders"}};
     }
-    auto program = engine.getResourceManager().createShaderProgram({
-        .vertex = {.words = vertex->words,   .stage = panda::ShaderStage::Vertex,   .label = vertex->key  },
-        .fragment = {.words = fragment->words, .stage = panda::ShaderStage::Fragment, .label = fragment->key},
+    auto program = engine.getResourceManager().createGraphicsProgram({
+        .vertex = {.words = vertex->words,   .label = vertex->key  },
+        .fragment = {.words = fragment->words, .label = fragment->key},
         .vertexInput = panda::ShaderVertexInput::Procedural,
         .shadow = panda::ShaderShadowMode::None
     });

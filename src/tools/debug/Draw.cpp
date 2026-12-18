@@ -229,7 +229,7 @@ auto isValidCommand(const Command& command, bool needsSize, bool needsLineThickn
 
 auto uploadGeometry(const RenderManagers& managers, Geometry& geometry) -> Result<Mesh>
 {
-    auto mesh = managers.resources.createMeshFromGeometry(geometry);
+    auto mesh = managers.resources.createMeshForGeometry(geometry);
     if (!mesh)
     {
         return std::unexpected {mesh.error()};

@@ -2,7 +2,7 @@
 
 ## Goal and boundary
 
-An application creates a context-bound `ShaderProgram` from compiled SPIR-V and
+An application creates a context-bound `GraphicsProgram` from compiled SPIR-V and
 may later replace its shared revision. Creation publishes a new program identity;
 reload publishes a compatible revision of an existing identity. The rendering
 contract owns the reflected interface and ABI rules. Renderer-specific pipelines
@@ -17,13 +17,13 @@ are prepared later, before recording a frame.
 ## Create the initial program
 
 1. **Describe the program.** Pass camera stages, vertex input contract and
-   shadow selection through `ProgramDesc`.
+   shadow selection through `GraphicsProgramDesc`.
 2. **Build and validate a private program.** `ResourceManager` delegates to
-   `ShaderProgram` to copy the code, reflect the variants and validate them
+   `GraphicsProgram` to copy the code, reflect the variants and validate them
    against Panda's renderer interface. The
    [shader integration contract](../design/contracts/rendering.md#shader-integration)
    owns the shared layout rules.
-3. **Publish the owner.** Return the fully validated `ShaderProgram`. Copies
+3. **Publish the owner.** Return the fully validated `GraphicsProgram`. Copies
    share its Engine-bound program identity; the application may release its
    input storage.
 
@@ -31,14 +31,14 @@ are prepared later, before recording a frame.
 sequenceDiagram
     participant A as Application
     participant M as ResourceManager
-    participant P as ShaderProgram
+    participant P as GraphicsProgram
     participant R as Shader reflection
-    A->>M: Step 1 - createShaderProgram(description)
+    A->>M: Step 1 - createGraphicsProgram(description)
     M->>P: Step 2 - create candidate program
     P->>R: Step 2 - Reflect camera and shadow variants
     R-->>P: Reflected layouts
     P-->>M: Validated program state
-    M-->>A: Step 3 - Publish ShaderProgram
+    M-->>A: Step 3 - Publish GraphicsProgram
 ```
 
 ### Creation variants and errors
@@ -52,8 +52,8 @@ sequenceDiagram
 ## Reload the shared revision
 
 1. **Describe the candidate.** Supply the new camera and shadow stages and
-   vertex input contract to `ResourceManager::reloadShaderProgram()`.
-2. **Build a private candidate.** `ShaderProgram` performs the same reflection
+   vertex input contract to `ResourceManager::reloadGraphicsProgram()`.
+2. **Build a private candidate.** `GraphicsProgram` performs the same reflection
    and renderer-interface validation as initial creation. The current revision
    remains published while the candidate is prepared.
 3. **Check compatibility.** `ResourceManager` compares the candidate's vertex
@@ -69,10 +69,10 @@ sequenceDiagram
 sequenceDiagram
     participant A as Application
     participant M as ResourceManager
-    participant P as ShaderProgram
+    participant P as GraphicsProgram
     participant R as Shader reflection
     participant C as Pipeline cache
-    A->>M: Step 1 - reloadShaderProgram(program, description)
+    A->>M: Step 1 - reloadGraphicsProgram(program, description)
     M->>P: Step 2 - Build private candidate
     P->>R: Step 2 - Reflect and validate candidate
     R-->>P: Candidate layouts

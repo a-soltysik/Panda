@@ -50,7 +50,7 @@ callback on its session stream.
    ownership acquire without waiting on the CPU, consumes the token after queue
    acceptance and returns a `CompletionPoint`.
 5. **Render from the same buffer.** The application binds the shared `Buffer` as a
-   read-only `ShaderBufferRange` on one `ProceduralDraw`. The particle vertex shader
+   read-only `BufferRange` on one `ProceduralDraw`. The particle vertex shader
    reads the same state. The renderer retains the binding through
    GPU completion. An image readback is only needed when the application requests
    an output image.

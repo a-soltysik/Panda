@@ -41,7 +41,7 @@ auto createSceneResources(const panda::Engine& engine) -> SceneResources
     };
     const auto geometry = panda::createCubeGeometry();
     auto resources = SceneResources {
-        .cube = panda::expect(engine.getResourceManager().createMeshFromGeometry(geometry), "Create cube mesh"),
+        .cube = panda::expect(engine.getResourceManager().createMeshForGeometry(geometry), "Create cube mesh"),
         .texture =
             panda::expect(engine.getResourceManager().createTexture(
                               {.extent = {2, 2},

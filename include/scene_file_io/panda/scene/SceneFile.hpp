@@ -30,8 +30,8 @@ namespace panda::scene
 /// @param path Scene file. Asset paths resolve beneath its directory.
 /// @return A newly reconstructed Scene with preserved identities and edits, or an
 /// error identifying the invalid document or the resource that could not be restored.
-/// This call can block while reading files and uploading resources. Serialize it
-/// with other operations on the Engine. The caller may replace its current scene
-/// after a successful return.
+/// This call can block while reading files and uploading resources; success returns
+/// only after those resources are ready. Serialize it with other Engine operations.
+/// The caller may replace its current scene after a successful return.
 [[nodiscard]] auto loadScene(const Engine& engine, const std::filesystem::path& path) -> Result<Scene>;
 }

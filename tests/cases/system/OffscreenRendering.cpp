@@ -24,11 +24,12 @@
 #include <panda/geometry/VertexLayout.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/FrameResult.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
 #include <panda/resources/Buffer.hpp>
+#include <panda/resources/BufferRange.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/resources/OffscreenTarget.hpp>
 #include <panda/resources/PixelFormat.hpp>
@@ -53,7 +54,7 @@ namespace
 {
 auto createUploadedMesh(const panda::Engine& context, const panda::Geometry& geometry) -> panda::Result<panda::Mesh>
 {
-    auto mesh = context.getResourceManager().createMeshFromGeometry(geometry);
+    auto mesh = context.getResourceManager().createMeshForGeometry(geometry);
     if (!mesh)
     {
         return std::unexpected {mesh.error()};
@@ -143,7 +144,7 @@ auto createTexturedQuad(const panda::Engine& context, glm::vec2 uvMin = {0.0F, 0
                      {.position = {-0.8F, 0.8F, 0.0F}, .normal = {0.0F, 0.0F, 1.0F}, .uv = {uvMin.x, uvMax.y}}},
         .indices = std::vector<std::uint16_t> {0, 1, 2, 0, 2, 3}
     };
-    auto mesh = context.getResourceManager().createMeshFromGeometry(geometry);
+    auto mesh = context.getResourceManager().createMeshForGeometry(geometry);
     if (!mesh)
     {
         return std::unexpected {mesh.error()};
@@ -418,7 +419,7 @@ protected:
 
 namespace
 {
-auto resourceProgram(const panda::Engine& engine) -> panda::Result<panda::ShaderProgram>
+auto resourceProgram(const panda::Engine& engine) -> panda::Result<panda::GraphicsProgram>
 {
     const auto vertex =
         panda::expect(test::application_shader::findShader("fixtures/shaders/application_resources.vert"),
@@ -426,31 +427,31 @@ auto resourceProgram(const panda::Engine& engine) -> panda::Result<panda::Shader
     const auto fragment =
         panda::expect(test::application_shader::findShader("fixtures/shaders/application_resources.frag"),
                       "Find test fragment shader");
-    return engine.getResourceManager().createShaderProgram({
-        .vertex = {.words = vertex.words,   .stage = panda::ShaderStage::Vertex,   .label = vertex.key  },
-        .fragment = {.words = fragment.words, .stage = panda::ShaderStage::Fragment, .label = fragment.key},
+    return engine.getResourceManager().createGraphicsProgram({
+        .vertex = {.words = vertex.words,   .label = vertex.key  },
+        .fragment = {.words = fragment.words, .label = fragment.key},
         .vertexInput = panda::ShaderVertexInput::StandardMesh,
         .shadow = panda::ShaderShadowMode::None
     });
 }
 
-auto applicationTextureDescription(std::string_view fragmentKey) -> panda::ProgramDesc
+auto applicationTextureDescription(std::string_view fragmentKey) -> panda::GraphicsProgramDesc
 {
     const auto vertex = panda::expect(test::application_shader::findShader("fixtures/shaders/application_texture.vert"),
                                       "Find application texture vertex shader");
     const auto fragment =
         panda::expect(test::application_shader::findShader(fragmentKey), "Find application texture fragment shader");
     return {
-        .vertex = {.words = vertex.words,   .stage = panda::ShaderStage::Vertex,   .label = vertex.key  },
-        .fragment = {.words = fragment.words, .stage = panda::ShaderStage::Fragment, .label = fragment.key},
+        .vertex = {.words = vertex.words,   .label = vertex.key  },
+        .fragment = {.words = fragment.words, .label = fragment.key},
         .vertexInput = panda::ShaderVertexInput::StandardMesh,
         .shadow = panda::ShaderShadowMode::None
     };
 }
 
-auto applicationTextureProgram(const panda::Engine& engine) -> panda::Result<panda::ShaderProgram>
+auto applicationTextureProgram(const panda::Engine& engine) -> panda::Result<panda::GraphicsProgram>
 {
-    return engine.getResourceManager().createShaderProgram(
+    return engine.getResourceManager().createGraphicsProgram(
         applicationTextureDescription("fixtures/shaders/application_texture.frag"));
 }
 
@@ -484,7 +485,7 @@ auto applicationTextureResources(const panda::Texture& texture) -> panda::Shader
         std::vector {panda::ShaderResourceBinding {.name = "applicationImage", .resource = texture}}};
 }
 
-auto explicitShadowResourceProgram(const panda::Engine& engine) -> panda::Result<panda::ShaderProgram>
+auto explicitShadowResourceProgram(const panda::Engine& engine) -> panda::Result<panda::GraphicsProgram>
 {
     const auto vertex =
         panda::expect(test::application_shader::findShader("fixtures/shaders/application_resources.vert"),
@@ -494,13 +495,12 @@ auto explicitShadowResourceProgram(const panda::Engine& engine) -> panda::Result
                       "Find test fragment shader");
     const auto shadow = panda::expect(test::application_shader::findShader("fixtures/shaders/application_shadow.vert"),
                                       "Find explicit shadow shader");
-    return engine.getResourceManager().createShaderProgram({
-        .vertex = {.words = vertex.words, .stage = panda::ShaderStage::Vertex, .label = vertex.key},
-        .fragment = {.words = fragment.words, .stage = panda::ShaderStage::Fragment, .label = fragment.key},
+    return engine.getResourceManager().createGraphicsProgram({
+        .vertex = {.words = vertex.words,                                  .label = vertex.key  },
+        .fragment = {.words = fragment.words,                                .label = fragment.key},
         .vertexInput = panda::ShaderVertexInput::StandardMesh,
-        .shadow = panda::ShaderShadowStages {
-                   .vertex = {.words = shadow.words, .stage = panda::ShaderStage::Vertex, .label = shadow.key},
-                   .fragment = std::nullopt}
+        .shadow = panda::ShaderShadowStages {.vertex = {.words = shadow.words, .label = shadow.key},
+                   .fragment = std::nullopt                                                     }
     });
 }
 
@@ -522,20 +522,19 @@ auto resourceBindings(const panda::Engine& engine) -> panda::ShaderResources
     const auto values = std::array {0.9F, 0.0F, 0.0F, 0.0F};
     const auto bytes = std::as_bytes(std::span {values});
     return panda::ShaderResources {
-        std::vector {
+        std::vector {panda::ShaderResourceBinding {.name = "secondValues",
+                                                   .resource = panda::BufferRange {.buffer = storageValue(engine, 0.2F),
+                                                                                   .sizeBytes = sizeof(values)}},
                      panda::ShaderResourceBinding {
-                .name = "secondValues",
-                .resource = panda::ShaderBufferRange {.buffer = storageValue(engine, 0.2F), .size = sizeof(values)}},
-                     panda::ShaderResourceBinding {
-                .name = "params",
-                .resource = panda::ShaderUniformBlock {.bytes = {bytes.begin(), bytes.end()}}},
-                     panda::ShaderResourceBinding {
-                .name = "firstValues",
-                .resource = panda::ShaderBufferRange {.buffer = storageValue(engine, 0.5F), .size = sizeof(values)}}}
+                         .name = "params",
+                         .resource = panda::ShaderUniformBlock {.bytes = {bytes.begin(), bytes.end()}}},
+                     panda::ShaderResourceBinding {.name = "firstValues",
+                                                   .resource = panda::BufferRange {.buffer = storageValue(engine, 0.5F),
+                                                                                   .sizeBytes = sizeof(values)}}}
     };
 }
 
-auto proceduralProgram(const panda::Engine& engine) -> panda::Result<panda::ShaderProgram>
+auto proceduralProgram(const panda::Engine& engine) -> panda::Result<panda::GraphicsProgram>
 {
     const auto vertex =
         panda::expect(test::application_shader::findShader("fixtures/shaders/procedural_resources.vert"),
@@ -546,13 +545,12 @@ auto proceduralProgram(const panda::Engine& engine) -> panda::Result<panda::Shad
     const auto shadow =
         panda::expect(test::application_shader::findShader("fixtures/shaders/procedural_resources_shadow.vert"),
                       "Find procedural shadow shader");
-    return engine.getResourceManager().createShaderProgram({
-        .vertex = {.words = vertex.words, .stage = panda::ShaderStage::Vertex, .label = vertex.key},
-        .fragment = {.words = fragment.words, .stage = panda::ShaderStage::Fragment, .label = fragment.key},
+    return engine.getResourceManager().createGraphicsProgram({
+        .vertex = {.words = vertex.words,                                  .label = vertex.key  },
+        .fragment = {.words = fragment.words,                                .label = fragment.key},
         .vertexInput = panda::ShaderVertexInput::Procedural,
-        .shadow = panda::ShaderShadowStages {
-                   .vertex = {.words = shadow.words, .stage = panda::ShaderStage::Vertex, .label = shadow.key},
-                   .fragment = std::nullopt}
+        .shadow = panda::ShaderShadowStages {.vertex = {.words = shadow.words, .label = shadow.key},
+                   .fragment = std::nullopt                                                     }
     });
 }
 
@@ -579,7 +577,7 @@ auto proceduralColorResources(const panda::Engine& engine) -> panda::Result<pand
     }
     return panda::ShaderResources {std::vector {panda::ShaderResourceBinding {
         .name = "instanceColors",
-        .resource = panda::ShaderBufferRange {.buffer = std::move(*buffer), .size = sizeof(colors)}}}};
+        .resource = panda::BufferRange {.buffer = std::move(*buffer), .sizeBytes = sizeof(colors)}}}};
 }
 
 auto renderApplicationTexture(const panda::Engine& engine,
@@ -757,7 +755,7 @@ TEST_F(OffscreenRenderBackendSystem, BindsAndRetainsNamedSampledTextures)
     EXPECT_GT(blue->at(2), blue->at(0));
 }
 
-TEST_F(OffscreenRenderBackendSystem, ReloadsShaderProgramCopiesAndKeepsLastRevisionOnAbiMismatch)
+TEST_F(OffscreenRenderBackendSystem, ReloadsGraphicsProgramCopiesAndKeepsLastRevisionOnAbiMismatch)
 {
     auto& engine = activeEngine();
     auto program = applicationTextureProgram(engine);
@@ -779,7 +777,7 @@ TEST_F(OffscreenRenderBackendSystem, ReloadsShaderProgramCopiesAndKeepsLastRevis
                                    .skybox = {},
                                    .proceduralDraws = {}};
 
-    const auto reload = engine.getResourceManager().reloadShaderProgram(
+    const auto reload = engine.getResourceManager().reloadGraphicsProgram(
         *program,
         applicationTextureDescription("fixtures/shaders/application_texture_reloaded.frag"));
     ASSERT_TRUE(reload) << reload.error().message;
@@ -790,7 +788,7 @@ TEST_F(OffscreenRenderBackendSystem, ReloadsShaderProgramCopiesAndKeepsLastRevis
     ASSERT_TRUE(reloaded) << reloaded.error().message;
     EXPECT_GT(reloaded->at(2), reloaded->at(0));
 
-    const auto incompatible = engine.getResourceManager().reloadShaderProgram(
+    const auto incompatible = engine.getResourceManager().reloadGraphicsProgram(
         *program,
         applicationTextureDescription("fixtures/shaders/application_texture_incompatible.frag"));
     ASSERT_FALSE(incompatible);
@@ -1410,7 +1408,7 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     ASSERT_TRUE(skybox) << skybox.error().message;
     const auto geometry = panda::createSphereGeometry({.longitudeSegments = 32, .latitudeRings = 16});
     ASSERT_TRUE(geometry) << geometry.error().message;
-    const auto sphere = activeEngine().getResourceManager().createMeshFromGeometry(*geometry);
+    const auto sphere = activeEngine().getResourceManager().createMeshForGeometry(*geometry);
     ASSERT_TRUE(sphere) << sphere.error().message;
     auto upload = activeEngine().getSubmissionManager().createUploadBatch();
     ASSERT_TRUE(upload.write(*sphere, *geometry));

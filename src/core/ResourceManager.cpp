@@ -11,7 +11,7 @@
 #include <panda/compute/ComputeProgram.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/geometry/VertexLayout.hpp>
-#include <panda/rendering/ShaderProgram.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/resources/OffscreenTarget.hpp>
@@ -23,7 +23,7 @@
 #include <variant>
 #include <vector>
 
-#include "vulkan/renderer/ShaderProgramState.hpp"
+#include "vulkan/renderer/GraphicsProgramState.hpp"
 #include "vulkan/resources/BufferResource.hpp"
 #include "vulkan/resources/MeshResource.hpp"
 #include "vulkan/resources/OffscreenTargetResource.hpp"
@@ -88,7 +88,7 @@ auto ResourceManager::createMesh(const MeshDesc& description) const -> Result<Me
         });
 }
 
-auto ResourceManager::createMeshFromGeometry(const Geometry& geometry) const -> Result<Mesh>
+auto ResourceManager::createMeshForGeometry(const Geometry& geometry) const -> Result<Mesh>
 {
     if (geometry.indices.valueless_by_exception() ||
         geometry.vertices.size() > std::numeric_limits<std::uint32_t>::max())
@@ -116,27 +116,27 @@ auto ResourceManager::createMeshFromGeometry(const Geometry& geometry) const -> 
                        .attributes = std::ranges::to<std::vector<VertexAttribute>>(standardMeshVertexAttributes)});
 }
 
-auto ResourceManager::createShaderProgram(const ProgramDesc& description) const -> Result<ShaderProgram>
+auto ResourceManager::createGraphicsProgram(const GraphicsProgramDesc& description) const -> Result<GraphicsProgram>
 {
-    return ShaderProgram::create(_device, description);
+    return GraphicsProgram::create(_device, description);
 }
 
-auto ResourceManager::createComputeProgram(const ShaderCode& compute) const -> Result<ComputeProgram>
+auto ResourceManager::createComputeProgram(const ComputeProgramDesc& description) const -> Result<ComputeProgram>
 {
     return ComputeProgram::create(_device,
                                   _pool.getPhysicalDevice().getProperties().limits.maxPushConstantsSize,
-                                  compute);
+                                  description);
 }
 
-auto ResourceManager::reloadShaderProgram(const ShaderProgram& program, const ProgramDesc& description) const
-    -> Result<void>
+auto ResourceManager::reloadGraphicsProgram(const GraphicsProgram& program,
+                                            const GraphicsProgramDesc& description) const -> Result<void>
 {
     const auto current = program.snapshot();
     if (!current || current->device != &_device)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Shader program belongs to another Engine")};
     }
-    return ShaderProgram::create(_device, description).and_then([&](const auto& replacement) -> Result<void> {
+    return GraphicsProgram::create(_device, description).and_then([&](const auto& replacement) -> Result<void> {
         const auto next = replacement.snapshot();
         if (current->vertexInput != next->vertexInput ||
             !core::vulkan::renderer::sameShaderProgramInterface(current->camera,

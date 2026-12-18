@@ -29,10 +29,12 @@ batch.
 ## Vulkan compute submission
 
 `ResourceManager::createComputeProgram` creates an Engine-bound Vulkan compute
-pipeline from one validated SPIR-V compute stage. Compute programs have their own
-storage-buffer descriptor layout; they do not inherit graphics material or shadow
-bindings. `ComputeResources` binds same-Engine storage-buffer ranges by reflected
-GLSL instance name.
+pipeline from `ComputeProgramDesc::compute`. Reflection verifies that the module
+contains a compute entry point. Compute programs have their own storage-buffer
+descriptor layout; they do not inherit graphics material or shadow bindings.
+`ComputeResources` binds same-Engine `BufferRange` values by reflected GLSL
+instance name. Compute batch creation checks compute-specific usage, ownership,
+range, alignment and descriptor rules.
 
 `ComputeManager::createBatch(program, resources)` validates the bindings and captures
 the program version for one deferred submission. Its move-only `ComputeBatch` stores
