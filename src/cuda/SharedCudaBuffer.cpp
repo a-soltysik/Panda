@@ -3,7 +3,7 @@
 #include <memory>
 #include <panda/base/Error.hpp>
 #include <panda/cuda/SharedCudaBuffer.hpp>
-#include <panda/interop/ExternalTimelineValue.hpp>
+#include <panda/interop/ExternalBufferRelease.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <utility>
 
@@ -43,7 +43,7 @@ auto SharedCudaBuffer::isValid() const noexcept -> bool
     return _state != nullptr;
 }
 
-auto SharedCudaBuffer::submitWork(panda::ExternalTimelineValue vulkanSignalValue, const CudaWorkCallback& work)
+auto SharedCudaBuffer::submitWork(panda::ExternalBufferRelease& release, const CudaWorkCallback& work)
     -> panda::Result<CudaWorkSubmission>
 {
     auto state = _state;
@@ -51,6 +51,6 @@ auto SharedCudaBuffer::submitWork(panda::ExternalTimelineValue vulkanSignalValue
     {
         return std::unexpected {panda::makeError(panda::ErrorCode::InvalidArgument, "Shared CUDA buffer is empty")};
     }
-    return state->submitWork(vulkanSignalValue.getValue(), work);
+    return state->submitWork(release, work);
 }
 }

@@ -189,11 +189,11 @@ auto selectPhysicalDevice(EngineCreateInfo& resources,
 auto queryExternalSupport(EngineCreateInfo& resources, const EngineOptions& options)
     -> Result<std::optional<api_detail::ExternalSupport>>
 {
-    if (options.externalBufferSupport != EngineOptions::ExternalBufferSupport::Disabled)
+    if (options.externalMemorySupport != EngineOptions::ExternalMemorySupport::Disabled)
     {
         return api_detail::ExternalBufferInterop::querySupport(
             resources.device->physicalDevice,
-            options.externalBufferSupport == EngineOptions::ExternalBufferSupport::Required);
+            options.externalMemorySupport == EngineOptions::ExternalMemorySupport::Required);
     }
     return std::nullopt;
 }
@@ -311,7 +311,7 @@ void populateEngineDiagnostics(EngineCreateInfo& resources,
         .validationEnabled = options.enableValidation,
         .performance = {.hasGpuTimestampQueries = selected.timestampValidBits != 0,
                         .isGpuTimestampSamplingEnabled = resources.performance != nullptr},
-        .externalBufferExportEnabled = resources.externalInterop != nullptr,
+        .externalMemoryExportEnabled = resources.externalInterop != nullptr,
         .externalSemaphoreExportEnabled =
             resources.externalInterop != nullptr && resources.externalInterop->supportsSemaphoreExport()
     };

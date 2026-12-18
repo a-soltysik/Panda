@@ -75,7 +75,7 @@ void runExample(demo::compute::BackendKind kind)
     auto engine = panda::expect(panda::Engine::createWithSurface(
                                     window,
                                     {.applicationName = "Panda particle fountain",
-                                     .externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Optional}),
+                                     .externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Optional}),
                                 "Create Engine");
     if (kind == demo::compute::BackendKind::Cuda)
     {

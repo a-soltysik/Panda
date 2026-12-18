@@ -66,13 +66,14 @@ void queueTaggedPass(panda::Engine& context,
 {
     ASSERT_NO_FATAL_FAILURE(uploadTag(context, buffer, tag));
     auto& external = context.getExternalBufferManager();
-    const auto released = external.releaseToExternal(buffer.getBuffer());
+    auto released = external.releaseToExternal(buffer.getBuffer());
     ASSERT_TRUE(released) << released.error().message;
     const auto submitted = buffer.submitWork(*released, [&](auto stream, auto* deviceBuffer, auto) {
         return reverseOnCuda(stream, std::span<std::byte, 4> {deviceBuffer, 4}, scratch);
     });
     ASSERT_TRUE(submitted) << submitted.error().message;
-    ASSERT_TRUE(external.acquireFromExternal(buffer.getBuffer(), submitted->signalValue));
+    const auto acquired = external.acquireFromExternal(*released);
+    ASSERT_TRUE(acquired) << acquired.error().message;
     ASSERT_TRUE(submitted->workResult) << submitted->workResult.error().message;
     ASSERT_TRUE(readback.submitCopy());
 }
@@ -122,7 +123,7 @@ void runTaggedHandoffs(Observations& observed)
     auto context =
         panda::Engine::create({.applicationName = "Panda tagged CUDA handoff",
                                .enableValidation = true,
-                               .externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Required});
+                               .externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Required});
     if (!context && context.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << context.error().message;

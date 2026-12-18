@@ -78,14 +78,17 @@ auto SharedCudaBufferState::getSize() const noexcept -> std::uint64_t
     return _externalBuffer.getSize();
 }
 
-auto SharedCudaBufferState::validateSubmission(std::uint64_t vulkanSignalValue, const CudaWorkCallback& work) const
+auto SharedCudaBufferState::validateSubmission(const ExternalBufferRelease& release, const CudaWorkCallback& work) const
     -> Result<void>
 {
-    if (!work || vulkanSignalValue == 0 || vulkanSignalValue == std::numeric_limits<std::uint64_t>::max())
+    const auto waitValue = release.getWaitValue().getValue();
+    const auto signalValue = release.getSignalValue().getValue();
+    if (!work || !release.isFor(_externalBuffer.getBuffer()) || waitValue == 0 ||
+        waitValue == std::numeric_limits<std::uint64_t>::max() || signalValue != waitValue + 1)
     {
         return std::unexpected {panda::makeError(ErrorCode::InvalidArgument, "Invalid CUDA work submission")};
     }
-    if (_submissionFaulted)
+    if (_submissionFaulted || release.isFaulted())
     {
         return std::unexpected {panda::makeError(ErrorCode::BackendFailure, "CUDA buffer handoff is faulted")};
     }
@@ -93,35 +96,37 @@ auto SharedCudaBufferState::validateSubmission(std::uint64_t vulkanSignalValue, 
     {
         return std::unexpected {panda::makeError(ErrorCode::ResourceExhausted, "CUDA timeline values are exhausted")};
     }
-    if (vulkanSignalValue != _lastSignalValue + 1)
+    if (waitValue != _lastSignalValue + 1)
     {
         return std::unexpected {panda::makeError(ErrorCode::InvalidArgument, "Unexpected Vulkan release value")};
     }
     return {};
 }
 
-auto SharedCudaBufferState::submitWork(std::uint64_t vulkanSignalValue, const CudaWorkCallback& work)
+auto SharedCudaBufferState::submitWork(ExternalBufferRelease& release, const CudaWorkCallback& work)
     -> Result<CudaWorkSubmission>
 {
-    if (const auto valid = validateSubmission(vulkanSignalValue, work); !valid)
+    if (const auto valid = validateSubmission(release, work); !valid)
     {
         return std::unexpected {valid.error()};
     }
-    if (const auto waited = waitForVulkan(vulkanSignalValue); !waited)
+    const auto waitValue = release.getWaitValue().getValue();
+    const auto signalValue = release.getSignalValue().getValue();
+    if (const auto waited = waitForVulkan(waitValue); !waited)
     {
         return std::unexpected {waited.error()};
     }
 
     auto workResult =
         enqueueWork(work, getInteropStream(_session->getNativeSession()), _imported.devicePointer, getSize());
-    const auto signalValue = vulkanSignalValue + 1;
     if (const auto signaled = signalToVulkan(signalValue); !signaled)
     {
         _submissionFaulted = true;
+        release.markFaulted();
         return std::unexpected {signaled.error()};
     }
     _lastSignalValue = signalValue;
-    return CudaWorkSubmission {.signalValue = ExternalTimelineValue {signalValue}, .workResult = std::move(workResult)};
+    return CudaWorkSubmission {.workResult = std::move(workResult)};
 }
 
 auto SharedCudaBufferState::waitForVulkan(std::uint64_t value) -> Result<void>
@@ -158,14 +163,16 @@ auto SharedCudaBufferState::signalToVulkan(std::uint64_t value) -> Result<void>
 
 auto SharedCudaBufferState::import() -> Result<void>
 {
-    const auto imported = importNativeBuffer(_session->getNativeSession(), _externalBuffer);
+    _memoryHandle = _externalBuffer.takeMemoryHandle();
+    const auto imported = importNativeBuffer(_session->getNativeSession(), _memoryHandle, _externalBuffer);
     if (!imported)
     {
         return std::unexpected {imported.error()};
     }
     _imported = *imported;
 
-    auto importedSemaphore = importNativeSemaphore(_session->getNativeSession(), _externalBuffer.getSemaphoreHandle());
+    _semaphoreHandle = _externalBuffer.takeSemaphoreHandle();
+    auto importedSemaphore = importNativeSemaphore(_session->getNativeSession(), _semaphoreHandle);
     if (!importedSemaphore)
     {
         return std::unexpected {importedSemaphore.error()};
@@ -173,7 +180,7 @@ auto SharedCudaBufferState::import() -> Result<void>
 #ifdef __linux__
     if (importedSemaphore->has_value())
     {
-        static_cast<void>(_externalBuffer.getSemaphoreHandle().release());
+        static_cast<void>(_semaphoreHandle.release());
     }
 #endif
     _importedSemaphore = *importedSemaphore;

@@ -7,7 +7,7 @@
 #include <functional>
 #include <memory>
 #include <panda/base/Error.hpp>
-#include <panda/interop/ExternalTimelineValue.hpp>
+#include <panda/interop/ExternalBufferRelease.hpp>
 
 namespace panda
 {
@@ -21,11 +21,9 @@ class CudaSession;
 /// @brief Callable that enqueues CUDA work using a borrowed session stream and device buffer.
 using CudaWorkCallback = std::function<panda::Result<void>(cudaStream_t, std::byte*, std::uint64_t)>;
 
-/// @brief Result of queuing CUDA work and returning its buffer to Vulkan.
+/// @brief Callback result after CUDA work and its timeline signal are queued.
 struct CudaWorkSubmission
 {
-    /// @brief Timeline value signaled after the callback's stream work.
-    panda::ExternalTimelineValue signalValue;
     /// @brief Callback result or converted exception; the signal is queued even on failure.
     panda::Result<void> workResult;
 };
@@ -67,17 +65,18 @@ public:
     [[nodiscard]] auto isValid() const noexcept -> bool;
 
     /// @brief Enqueues application work between a Vulkan release and a CUDA signal.
-    /// @param vulkanSignalValue Value returned by ExternalBufferManager::releaseToExternal.
+    /// @param release Mutable token returned by ExternalBufferManager::releaseToExternal for this buffer cycle.
     /// @param work Callable that enqueues work on the supplied stream and device buffer.
     /// The stream and device pointer are borrowed for the callback; enqueue on that stream
     /// and do not retain the pointer beyond this buffer's lifetime. Serialize submissions
     /// for the same shared buffer and do not re-enter this operation from the callback.
-    /// @return A submission with the next timeline value and callback result, or an error
+    /// @return The callback result after its signal is queued, or an error
     /// if validation, the CUDA wait or the CUDA signal fails. The signal is queued even
     /// when the callback reports an error, so Vulkan ownership must still be reacquired
-    /// with the returned signal value before handling that error. Callback exceptions
-    /// are converted to `workResult` errors after queuing the signal.
-    [[nodiscard]] auto submitWork(panda::ExternalTimelineValue vulkanSignalValue, const CudaWorkCallback& work)
+    /// with the same release token before handling that error. Callback exceptions
+    /// are converted to `workResult` errors after queuing the signal. A failed signal
+    /// marks the token faulted and prevents acquire.
+    [[nodiscard]] auto submitWork(panda::ExternalBufferRelease& release, const CudaWorkCallback& work)
         -> panda::Result<CudaWorkSubmission>;
 
 private:

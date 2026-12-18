@@ -27,6 +27,7 @@ panda_add_component(panda_core
         SubmissionManager.cpp
         WindowRenderer.cpp
         vulkan/external/ExternalBuffer.cpp
+        vulkan/external/ExternalBufferRelease.cpp
         vulkan/external/ExternalBufferManager.cpp
         vulkan/external/ExternalBufferOwnershipTransferCommand.cpp
         vulkan/external/ExternalMemoryHandle.cpp
@@ -105,6 +106,7 @@ panda_add_component(panda_core
         panda/rendering/TextureFilteringPreset.hpp
         panda/interop/ExternalBuffer.hpp
         panda/interop/ExternalBufferManager.hpp
+        panda/interop/ExternalBufferRelease.hpp
         panda/interop/ExternalMemoryHandle.hpp
         panda/interop/ExternalSemaphoreHandle.hpp
         panda/interop/ExternalTimelineValue.hpp

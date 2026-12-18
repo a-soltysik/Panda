@@ -69,7 +69,7 @@ auto makeMemoryRequest(const vk::raii::Device& device,
     return request;
 }
 
-auto validateExternalBufferSupport(const vk::raii::PhysicalDevice& physicalDevice,
+auto validateExternalMemorySupport(const vk::raii::PhysicalDevice& physicalDevice,
                                    vk::BufferUsageFlags usage,
                                    vk::ExternalMemoryHandleTypeFlagBits handleType) -> Result<void>
 {
@@ -181,7 +181,7 @@ auto BufferResource::createExportable(const vk::raii::Device& device,
     {
         return std::unexpected {valid.error()};
     }
-    if (const auto supported = validateExternalBufferSupport(pool.getPhysicalDevice(), *usage, handleType); !supported)
+    if (const auto supported = validateExternalMemorySupport(pool.getPhysicalDevice(), *usage, handleType); !supported)
     {
         return std::unexpected {supported.error()};
     }

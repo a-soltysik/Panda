@@ -20,7 +20,7 @@ TEST(CudaExternalBufferIntegration, ImportsPandaOwnedBufferOnce)
 
     auto context =
         panda::Engine::create({.applicationName = "Panda CUDA external buffer integration",
-                               .externalBufferSupport = panda::EngineOptions::ExternalBufferSupport::Required});
+                               .externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Required});
     if (!context && context.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << context.error().message;

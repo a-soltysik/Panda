@@ -356,6 +356,7 @@ protected:
         EXPECT_CALL(submissionQueueMock, poll(_)).WillOnce(Return(panda::Result<bool> {false}));
         EXPECT_CALL(submissionQueueMock, submitExternalWait(vk::CommandBuffer {acquireCommand}, semaphore, 2))
             .WillOnce(Return(panda::Result<std::uint64_t> {2}));
+        EXPECT_CALL(submissionQueueMock, getPoint(2)).WillOnce(Return(panda::CompletionPoint {}));
     }
 
     panda::test::ScopedMock<panda::test::BufferResourceMock> bufferResourceMock;
@@ -400,11 +401,11 @@ TEST_F(ExternalBufferInteropTest, ReleaseAndAcquireRecordOwnershipBarriersAndTim
     const auto duplicate = externalInterop.release(buffer);
     ASSERT_FALSE(duplicate);
     EXPECT_EQ(duplicate.error().code, panda::ErrorCode::InvalidArgument);
-    const auto wrongValue = externalInterop.acquire(buffer, 1);
+    const auto wrongValue = externalInterop.acquire(buffer, 1, 1);
     ASSERT_FALSE(wrongValue);
     EXPECT_EQ(wrongValue.error().code, panda::ErrorCode::InvalidArgument);
 
-    const auto acquired = externalInterop.acquire(buffer, 2);
+    const auto acquired = externalInterop.acquire(buffer, 1, 2);
     ASSERT_TRUE(acquired);
     EXPECT_FALSE(resource->isExternallyOwned());
     EXPECT_EQ(resource->getExternalTimelineValue(), 2U);
@@ -552,7 +553,7 @@ TEST_F(ExternalBufferInteropTest, FailedAcquireSubmissionKeepsExternalOwnershipA
             return std::unexpected {panda::makeError(panda::ErrorCode::BackendFailure, "injected submission failure")};
         });
 
-    const auto acquired = externalInterop.acquire(buffer, 2);
+    const auto acquired = externalInterop.acquire(buffer, 1, 2);
 
     ASSERT_FALSE(acquired);
     EXPECT_EQ(acquired.error().code, panda::ErrorCode::BackendFailure);

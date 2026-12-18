@@ -10,6 +10,7 @@
 namespace panda
 {
 class ResourceManager;
+class ExternalBufferRelease;
 
 namespace detail
 {
@@ -67,6 +68,7 @@ public:
 
 private:
     friend class ResourceManager;
+    friend class ExternalBufferRelease;
     friend class detail::BufferResource;
     friend class detail::ExternalBufferInterop;
     explicit Buffer(std::shared_ptr<detail::BufferResource> resource);
