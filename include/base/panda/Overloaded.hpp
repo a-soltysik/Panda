@@ -1,5 +1,8 @@
 #pragma once
 
+/// @file
+/// Defines an overload-set helper for callable visitors.
+
 namespace panda::detail
 {
 template <class... Callables>
