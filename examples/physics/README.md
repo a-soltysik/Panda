@@ -8,8 +8,9 @@ looks down across the track at an oblique angle, with one directional light.
 The example is a CPU physics prototype. `PhysicsWorld` owns one kinematic box,
 one static plane and six dynamic sphere colliders. Each bound object is a
 unit-scale Scene root, with collider dimensions supplied explicitly. The frame
-loop uses `FixedStepAccumulator`; each fixed tick updates the kinematic target
-before `SceneBinding::step()` publishes the resulting poses. The beam's
+loop passes elapsed time to `PhysicsWorld::update` as a chrono duration. Its callback reads the
+world's fixed interval to advance the pendulum and reset the balls each cycle, then calls
+`SceneBinding::step` to sample the target and publish poses. The beam's
 per-step travel stays small relative to the spheres, so the demo does not need
 continuous collision detection. When the window is minimized or rendering is
 suspended, the clock restarts on resume instead of simulating the suspended interval.

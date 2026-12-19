@@ -142,6 +142,7 @@ struct SceneSnapshot
 };
 
 /// @brief Move-only owner of CPU scene objects, transform hierarchy and retained render resource handles.
+/// A Scene must outlive any adapter that stores a reference to it.
 /// CPU scene state is independent of Engine. Any Engine that owns a retained mesh
 /// or environment texture must outlive the Scene and snapshots holding that resource.
 /// Entities do not retain or dereference a Scene and are resolved only through a live Scene.

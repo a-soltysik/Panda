@@ -3,8 +3,10 @@
 /// @file
 /// Bounded CPU rigid-body prototype for spheres and fixed or kinematic colliders.
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <limits>
@@ -12,7 +14,6 @@
 #include <panda/base/Error.hpp>
 #include <span>
 #include <variant>
-#include <vector>
 
 namespace panda::physics
 {
@@ -168,6 +169,9 @@ struct Contact
 class PhysicsWorld final
 {
 public:
+    /// Performs one complete simulation tick.
+    using StepCallback = std::function<Result<void>()>;
+
     /// @brief Creates an empty world with gravity (0, -9.81, 0), 1/60 s steps and a 1024-body limit.
     PhysicsWorld();
     PhysicsWorld(const PhysicsWorld&) = delete;
@@ -208,17 +212,32 @@ public:
     /// @brief Changes world gravity to a finite vector.
     [[nodiscard]] auto setGravity(glm::vec3 gravity) -> Result<void>;
     /// @brief Changes the positive fixed step used by the next call to step().
-    [[nodiscard]] auto setFixedTimeStep(float seconds) -> Result<void>;
+    [[nodiscard]] auto setFixedTimeStep(std::chrono::duration<float> timeStep) -> Result<void>;
     /// @brief Changes the positive body cap, which cannot be below the current body count.
     [[nodiscard]] auto setMaximumBodyCount(std::size_t count) -> Result<void>;
-    /// @brief Returns the configured fixed time step.
-    [[nodiscard]] auto getFixedTimeStep() const -> Result<float>;
-    /// @brief Advances exactly one fixed step; the application owns accumulation and catch-up policy.
+    /// @brief Returns the configured fixed time step as a duration in seconds.
+    [[nodiscard]] auto getFixedTimeStep() const -> Result<std::chrono::duration<float>>;
+    /// @brief Sets the positive catch-up limit per update, initially five.
+    [[nodiscard]] auto setMaximumStepsPerUpdate(std::size_t count) -> Result<void>;
+    /// @brief Drops pending seconds without changing the current body state.
+    [[nodiscard]] auto resetPendingTime() -> Result<void>;
+    /// @brief Accumulates elapsed time and calls the callback once per due tick.
+    /// @param elapsed Nonnegative elapsed frame time, represented as seconds.
+    /// The callback runs once per due tick and must commit exactly one step.
+    /// An empty callback makes the world step itself.
+    /// An error before commit retains the tick. A committed tick is consumed even when
+    /// later callback work fails. Callback exceptions become BackendFailure.
+    [[nodiscard]] auto update(std::chrono::duration<double> elapsed, const StepCallback& step = {}) -> Result<void>;
+    /// @brief Commits one tick independently of pending time. An outer error means no commit.
     [[nodiscard]] auto step() -> Result<void>;
-    /// @brief Returns contacts from the last step, valid until the next step or mutation.
+    /// @brief Borrows contacts from the last step until the next non-const world call or destruction.
     [[nodiscard]] auto getContacts() const -> Result<std::span<const Contact>>;
 
 private:
+    [[nodiscard]] auto checkIdle() const -> Result<void>;
+    [[nodiscard]] auto runScheduledStep(const StepCallback& stepCallback, double interval) -> Result<void>;
+    [[nodiscard]] auto advanceStep() -> Result<void>;
+
     [[nodiscard]] auto checkThread() const -> Result<void>;
     [[nodiscard]] auto resolveSlot(const Body& body) const -> Result<std::size_t>;
     [[nodiscard]] auto resolve(const Body& body) -> Result<detail::BodyData*>;
@@ -226,5 +245,7 @@ private:
     [[nodiscard]] auto makeBody(std::size_t slot) const -> Body;
 
     std::shared_ptr<detail::PhysicsWorldState> _state;
+    bool _updating {};
+    bool _callbackCommitted {};
 };
 }

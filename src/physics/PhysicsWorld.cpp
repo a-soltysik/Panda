@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -244,6 +245,48 @@ auto bodyStepIsFinite(const detail::BodyData& body, glm::vec3 gravity, float sec
         return dynamicStepIsFinite(body, gravity, seconds);
     }
     return body.type != BodyType::Kinematic || kinematicStepIsFinite(body, seconds);
+}
+
+class ScopedFlag final
+{
+public:
+    explicit ScopedFlag(bool& flag)
+        : _flag {flag}
+    {
+        _flag = true;
+    }
+
+    ~ScopedFlag()
+    {
+        _flag = false;
+    }
+
+    ScopedFlag(const ScopedFlag&) = delete;
+    auto operator=(const ScopedFlag&) -> ScopedFlag& = delete;
+    ScopedFlag(ScopedFlag&&) = delete;
+    auto operator=(ScopedFlag&&) -> ScopedFlag& = delete;
+
+private:
+    bool& _flag;
+};
+
+auto moveWorldState(std::shared_ptr<detail::PhysicsWorldState>& state, bool updating)
+    -> std::shared_ptr<detail::PhysicsWorldState>
+{
+    expect(!updating, "Cannot move a PhysicsWorld during an update");
+    return std::move(state);
+}
+
+auto invokeStepCallback(const PhysicsWorld::StepCallback& callback) -> Result<void>
+{
+    try
+    {
+        return callback();
+    }
+    catch (...)
+    {
+        return std::unexpected(makeError(ErrorCode::BackendFailure, "Physics step callback threw an exception"));
+    }
 }
 
 auto validateStep(const detail::PhysicsWorldState& state) -> Result<void>
@@ -516,9 +559,26 @@ PhysicsWorld::PhysicsWorld()
 {
 }
 
-PhysicsWorld::PhysicsWorld(PhysicsWorld&& other) noexcept = default;
-auto PhysicsWorld::operator=(PhysicsWorld&& other) noexcept -> PhysicsWorld& = default;
-PhysicsWorld::~PhysicsWorld() = default;
+PhysicsWorld::PhysicsWorld(PhysicsWorld&& other) noexcept
+    : _state {moveWorldState(other._state, other._updating)}
+{
+}
+
+auto PhysicsWorld::operator=(PhysicsWorld&& other) noexcept -> PhysicsWorld&
+{
+    if (this != &other)
+    {
+        expect(!_updating, "Cannot replace a PhysicsWorld during an update");
+        expect(!other._updating, "Cannot move a PhysicsWorld during an update");
+        _state = std::move(other._state);
+    }
+    return *this;
+}
+
+PhysicsWorld::~PhysicsWorld()
+{
+    expect(!_updating, "Cannot destroy a PhysicsWorld during an update");
+}
 
 auto PhysicsWorld::isValid() const noexcept -> bool
 {
@@ -746,12 +806,13 @@ auto PhysicsWorld::setGravity(glm::vec3 gravity) -> Result<void>
     return {};
 }
 
-auto PhysicsWorld::setFixedTimeStep(float seconds) -> Result<void>
+auto PhysicsWorld::setFixedTimeStep(std::chrono::duration<float> timeStep) -> Result<void>
 {
-    if (auto check = checkThread(); !check)
+    if (auto check = checkIdle(); !check)
     {
         return std::unexpected(check.error());
     }
+    const auto seconds = timeStep.count();
     if (!std::isfinite(seconds) || seconds <= 0.0F)
     {
         return std::unexpected(invalid("Fixed time step must be positive and finite"));
@@ -776,21 +837,118 @@ auto PhysicsWorld::setMaximumBodyCount(std::size_t count) -> Result<void>
     return {};
 }
 
-auto PhysicsWorld::getFixedTimeStep() const -> Result<float>
+auto PhysicsWorld::getFixedTimeStep() const -> Result<std::chrono::duration<float>>
 {
     if (auto check = checkThread(); !check)
     {
         return std::unexpected(check.error());
     }
-    return _state->fixedTimeStep;
+    return std::chrono::duration<float> {_state->fixedTimeStep};
+}
+
+auto PhysicsWorld::checkIdle() const -> Result<void>
+{
+    if (auto checked = checkThread(); !checked)
+    {
+        return checked;
+    }
+    if (_updating)
+    {
+        return std::unexpected(invalid("Cannot reconfigure the physics clock during an update"));
+    }
+    return {};
+}
+
+auto PhysicsWorld::setMaximumStepsPerUpdate(std::size_t count) -> Result<void>
+{
+    if (auto checked = checkIdle(); !checked)
+    {
+        return checked;
+    }
+    if (count == 0)
+    {
+        return std::unexpected(invalid("Fixed-step update limit must be nonzero"));
+    }
+    _state->maximumStepsPerUpdate = count;
+    return {};
+}
+
+auto PhysicsWorld::resetPendingTime() -> Result<void>
+{
+    if (auto checked = checkIdle(); !checked)
+    {
+        return checked;
+    }
+    _state->pendingSeconds = 0.0;
+    return {};
+}
+
+auto PhysicsWorld::update(std::chrono::duration<double> elapsed, const StepCallback& stepCallback) -> Result<void>
+{
+    if (auto checked = checkIdle(); !checked)
+    {
+        return checked;
+    }
+    const auto elapsedSeconds = elapsed.count();
+    if (!std::isfinite(elapsedSeconds) || elapsedSeconds < 0.0 ||
+        !std::isfinite(_state->pendingSeconds + elapsedSeconds))
+    {
+        return std::unexpected(invalid("Accumulated time must be finite and elapsed seconds nonnegative"));
+    }
+    const auto updating = ScopedFlag {_updating};
+    _state->pendingSeconds += elapsedSeconds;
+    const auto interval = static_cast<double>(_state->fixedTimeStep);
+    auto remaining = _state->maximumStepsPerUpdate;
+    while (remaining > 0 && _state->pendingSeconds >= interval)
+    {
+        if (auto result = runScheduledStep(stepCallback, interval); !result)
+        {
+            return result;
+        }
+        --remaining;
+    }
+    return {};
+}
+
+auto PhysicsWorld::runScheduledStep(const StepCallback& stepCallback, double interval) -> Result<void>
+{
+    _callbackCommitted = false;
+    auto result = stepCallback ? invokeStepCallback(stepCallback) : step();
+    if (_callbackCommitted)
+    {
+        _state->pendingSeconds -= interval;
+    }
+    if (!result)
+    {
+        return result;
+    }
+    if (!_callbackCommitted)
+    {
+        return std::unexpected(invalid("Physics update callback did not commit a step"));
+    }
+    return {};
 }
 
 auto PhysicsWorld::step() -> Result<void>
 {
-    if (auto check = checkThread(); !check)
+    if (auto checked = checkThread(); !checked)
     {
-        return std::unexpected(check.error());
+        return std::unexpected(checked.error());
     }
+    if (_updating && _callbackCommitted)
+    {
+        return std::unexpected(invalid("A PhysicsWorld update permits one committed step per tick"));
+    }
+    auto result = advanceStep();
+    if (result && _updating)
+    {
+        _callbackCommitted = true;
+    }
+    return result;
+}
+
+auto PhysicsWorld::advanceStep() -> Result<void>
+{
     if (auto valid = validateStep(*_state); !valid)
     {
         return std::unexpected(valid.error());

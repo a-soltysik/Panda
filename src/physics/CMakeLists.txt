@@ -1,8 +1,8 @@
 panda_add_component(panda_physics
     ALIAS Panda::Physics
     INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/physics"
-    SOURCES PhysicsWorld.cpp FixedStepAccumulator.cpp Collision.cpp
-    PUBLIC_HEADERS panda/physics/FixedStepAccumulator.hpp panda/physics/PhysicsWorld.hpp
+    SOURCES PhysicsWorld.cpp Collision.cpp
+    PUBLIC_HEADERS panda/physics/PhysicsWorld.hpp
     PRIVATE_HEADERS Collision.hpp PhysicsWorldState.hpp
     LIBRARIES PUBLIC panda_base glm::glm PRIVATE panda_base_internal)
 

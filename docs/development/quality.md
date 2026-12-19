@@ -199,13 +199,15 @@ needed. No source targets are cloned. Host-side CUDA/Vulkan coordination in `.cp
 continues to receive both analyzers.
 
 CI selects LLVM 22 and CUDA 13.4.92, including the cuRAND development component
-required by Clang's CUDA compiler. Their probed compatibility exception leaves
-`clang-diagnostic-unknown-cuda-version` visible without promoting it to an error;
-other clang-tidy errors still fail analysis. The CUDA analysis preset declares this
-exception explicitly through `PANDA_CUDA_CLANG_TIDY_OPTIONS`, inherited on Windows.
+required by Clang's CUDA compiler. The probed compatibility exception leaves
+`clang-diagnostic-unknown-cuda-version` visible without making it fatal. Other CUDA
+compiler warnings and clang-tidy errors still fail analysis. The CUDA analysis preset
+declares this exception in `CMAKE_CUDA_FLAGS` and `PANDA_CUDA_CLANG_TIDY_OPTIONS`,
+inherited on Windows.
 Review these options when changing the pinned toolchain; the analysis helper does
-not detect versions or choose compatibility exceptions. Toolkit files are cached
-separately per OS.
+not detect versions or choose compatibility exceptions. Assimp 6.0.6 is fetched
+with `ASSIMP_WARNINGS_AS_ERRORS=OFF` so its own warnings do not block Panda builds.
+Panda targets keep warnings as errors. Toolkit files are cached separately per OS.
 When formatting is enabled, CTest registers one `format`-labeled check per source
 directory. Test presets disable formatting; quality presets enable it.
 [Tests](../../.github/workflows/tests.yml) runs unit and integration cases on

@@ -1,4 +1,5 @@
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -24,7 +25,6 @@
 #include <panda/geometry/Plane.hpp>
 #include <panda/geometry/Sphere.hpp>
 #include <panda/math/Transform.hpp>
-#include <panda/physics/FixedStepAccumulator.hpp>
 #include <panda/physics/PhysicsWorld.hpp>
 #include <panda/physics/SceneBinding.hpp>
 #include <panda/rendering/Camera.hpp>
@@ -46,7 +46,7 @@ constexpr auto targetHeight = 2.4F;
 constexpr auto pendulumRestGap = 0.1F;
 constexpr auto pendulumHalfLength = (targetHeight - pendulumRestGap) / 2.0F;
 constexpr auto pendulumHalfExtents = glm::vec3 {0.12F, pendulumHalfLength, 0.18F};
-constexpr auto pendulumPeriod = 4.0F;
+constexpr auto pendulumPeriod = 4.0;
 constexpr auto ballRadius = 0.24F;
 constexpr auto ballClearance = 0.04F;
 
@@ -71,17 +71,9 @@ struct Demo
         panda::expect(panda::physics::SceneBinding::create(world, scene), "Create Scene binding")};
     panda::scene::Entity pendulum;
     std::vector<Ball> balls;
-    float simulationTime {};
+    double simulationTimeSeconds {};
     std::uint32_t cycle {};
 };
-
-auto createAccumulator(const panda::physics::PhysicsWorld& world) -> panda::physics::FixedStepAccumulator
-{
-    constexpr auto maximumCatchUpSteps = std::size_t {5};
-    const auto fixedStep = panda::expect(world.getFixedTimeStep(), "Read physics fixed step");
-    return panda::expect(panda::physics::FixedStepAccumulator::create(fixedStep, maximumCatchUpSteps),
-                         "Create fixed-step accumulator");
-}
 
 auto createSceneMeshes(const panda::Engine& engine) -> SceneMeshes
 {
@@ -159,11 +151,12 @@ void setupScene(Demo& demo, const SceneMeshes& meshes)
                                "Track");
 }
 
-auto pendulumPose(float time) -> panda::physics::Pose
+auto pendulumPose(double time) -> panda::physics::Pose
 {
     static constexpr auto swingDegrees = 40.0F;
     static constexpr auto swingRadians = glm::radians(swingDegrees);
-    const auto angle = swingRadians * std::sin(glm::two_pi<float>() * time / pendulumPeriod);
+    const auto phase = glm::two_pi<double>() * std::fmod(time, pendulumPeriod) / pendulumPeriod;
+    const auto angle = swingRadians * static_cast<float>(std::sin(phase));
     const auto direction = glm::vec3 {std::sin(angle), -std::cos(angle), 0.0F};
     const auto position = glm::vec3 {0.0F, targetHeight, 0.0F} + direction * pendulumHalfExtents.y;
     const auto rotation = glm::angleAxis(angle, glm::vec3 {0.0F, 0.0F, 1.0F});
@@ -173,7 +166,7 @@ auto pendulumPose(float time) -> panda::physics::Pose
 void createPendulum(Demo& demo, const SceneMeshes& meshes)
 {
     static constexpr auto pendulumTint = glm::vec4 {0.94F, 0.55F, 0.17F, 1.0F};
-    const auto pose = pendulumPose(0.0F);
+    const auto pose = pendulumPose(0.0);
     demo.pendulum = createObject(demo.scene,
                                  meshes.pendulum,
                                  pendulumTint,
@@ -244,38 +237,40 @@ void setupDemo(Demo& demo, const SceneMeshes& meshes)
     createBalls(demo, meshes);
 }
 
-auto resetBallsForCycle(Demo& demo) -> panda::Result<void>
+auto prepareStep(Demo& demo, double simulationTimeSeconds) -> panda::Result<void>
 {
-    const auto cycle = static_cast<std::uint32_t>(demo.simulationTime / pendulumPeriod);
+    const auto cycle = static_cast<std::uint32_t>(simulationTimeSeconds / pendulumPeriod);
     if (cycle != demo.cycle)
     {
         for (const auto& ball : demo.balls)
         {
-            if (const auto reset = demo.world.teleport(ball.body, {.position = ball.initialPosition}); !reset)
+            if (auto reset = demo.world.teleport(ball.body, {.position = ball.initialPosition}); !reset)
             {
-                return std::unexpected(reset.error());
+                return reset;
             }
         }
         demo.cycle = cycle;
     }
-    return {};
+
+    const auto target = pendulumPose(simulationTimeSeconds);
+    return demo.scene.setLocalTransform(demo.pendulum, {.position = target.position, .rotation = target.rotation});
 }
 
-auto advanceOneStep(Demo& demo, const panda::physics::FixedStepAccumulator& accumulator) -> panda::Result<void>
+auto stepDemo(Demo& demo) -> panda::Result<void>
 {
-    demo.simulationTime += accumulator.getFixedTimeStep();
-    if (const auto reset = resetBallsForCycle(demo); !reset)
+    const auto fixedTimeStep = demo.world.getFixedTimeStep();
+    if (!fixedTimeStep)
     {
-        return std::unexpected(reset.error());
+        return std::unexpected(fixedTimeStep.error());
     }
-    const auto target = pendulumPose(demo.simulationTime);
-    if (const auto update =
-            demo.scene.setLocalTransform(demo.pendulum, {.position = target.position, .rotation = target.rotation});
-        !update)
+    const auto simulationTimeSeconds = demo.simulationTimeSeconds + static_cast<double>(fixedTimeStep->count());
+    if (auto prepared = prepareStep(demo, simulationTimeSeconds); !prepared)
     {
-        return std::unexpected(update.error());
+        return std::unexpected(prepared.error());
     }
-    return demo.binding.step();
+    auto result = demo.binding.step();
+    demo.simulationTimeSeconds = simulationTimeSeconds;
+    return result;
 }
 
 auto renderFrame(const panda::Engine& engine, panda::scene::Scene& scene, glm::uvec2 extent)
@@ -304,19 +299,17 @@ void run(const panda::tools::Window& window, const panda::Engine& engine, const 
 {
     auto demo = Demo {};
     setupDemo(demo, meshes);
-    auto accumulator = createAccumulator(demo.world);
-    panda::expect(
-        window.runLoop([&](panda::tools::Window::FrameInfo frame) -> panda::Result<panda::tools::Window::LoopAction> {
-            return accumulator
-                .advance(frame.deltaSeconds,
-                         [&demo, &accumulator] {
-                             return advanceOneStep(demo, accumulator);
-                         })
-                .and_then([&](auto) {
-                    return renderFrame(engine, demo.scene, frame.framebufferExtent);
-                });
-        }),
-        "Run physics demo");
+    panda::expect(window.runLoop([&](panda::tools::Window::FrameInfo frame) {
+        return demo.world
+            .update(std::chrono::duration<double> {frame.deltaSeconds},
+                    [&] {
+                        return stepDemo(demo);
+                    })
+            .and_then([&] {
+                return renderFrame(engine, demo.scene, frame.framebufferExtent);
+            });
+    }),
+                  "Run physics demo");
 }
 }
 
