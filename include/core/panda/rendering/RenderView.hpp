@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <glm/ext/matrix_float4x4.hpp>
+#include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 #include <numbers>
@@ -105,6 +106,9 @@ struct Material
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// @brief Creates the built-in material assigned to scene meshes by default.
+[[nodiscard]] auto createStudioMaterial() -> Material;
+
 /// @brief Camera data for one rendered view.
 struct RenderCamera
 {
@@ -115,7 +119,7 @@ struct RenderCamera
 };
 
 /// @brief One object-to-world transform and tint for a shared mesh draw.
-struct MeshInstance
+struct DrawInstance
 {
     /// Full transform from mesh-local to world space in column-major order.
     glm::mat4 modelMatrix {1.0F};
@@ -137,11 +141,9 @@ struct ShadowSettings
     float normalOffset {0.02F};
 };
 
-/// @brief One directional light; direction points from the light into the scene.
-struct DirectionalLight
+/// @brief Shared color, intensity and shadow settings for a directional light.
+struct DirectionalLightSettings
 {
-    /// World-space direction from the light into the scene; normalized by the renderer.
-    glm::vec3 direction {-0.35777086F, -0.89442718F, -0.26832816F};
     /// Linear RGB light color.
     glm::vec3 color {1.0F, 1.0F, 1.0F};
     /// Nonnegative linear intensity multiplier.
@@ -152,19 +154,52 @@ struct DirectionalLight
     float shadowCoverageMeters {30.0F};
 };
 
-/// @brief Point light with finite range and inverse-square distance attenuation.
-struct PointLight
+/// @brief Shared color, intensity, range and shadow settings for a point light.
+struct PointLightSettings
 {
-    /// World-space position in meters.
-    glm::vec3 position {};
     /// Linear RGB light color.
     glm::vec3 color {1.0F};
     /// Nonnegative linear intensity multiplier.
     float intensity {1.0F};
     /// Positive finite distance in meters where the contribution reaches zero.
-    float range {};
+    float rangeMeters {10.0F};
     /// Optional dynamic shadow map; empty means this light has no shadow pass.
     std::optional<ShadowSettings> shadow;
+};
+
+/// @brief Shared color, intensity, range, cone and shadow settings for a spot light.
+struct SpotLightSettings
+{
+    /// Linear RGB light color.
+    glm::vec3 color {1.0F};
+    /// Nonnegative linear intensity multiplier.
+    float intensity {1.0F};
+    /// Positive finite distance in meters where the contribution reaches zero.
+    float rangeMeters {10.0F};
+    /// Radians from the light axis where angular falloff begins.
+    float innerConeAngleRadians {};
+    /// Radians from the light axis where angular falloff reaches zero.
+    float outerConeAngleRadians {std::numbers::pi_v<float> / 4.0F};
+    /// Optional dynamic shadow map; empty means this light has no shadow pass.
+    std::optional<ShadowSettings> shadow;
+};
+
+/// @brief One directional light; direction points from the light into the scene.
+struct DirectionalLight
+{
+    /// World-space direction from the light into the scene; defaults along the negative unit diagonal.
+    glm::vec3 direction {glm::normalize(glm::vec3 {-1.0F, -1.0F, -1.0F})};
+    /// Color, intensity and shadow settings.
+    DirectionalLightSettings settings {};
+};
+
+/// @brief Point light with finite range and inverse-square distance attenuation.
+struct PointLight
+{
+    /// World-space position in meters.
+    glm::vec3 position {};
+    /// Color, intensity, range and shadow settings.
+    PointLightSettings settings {};
 };
 
 /// @brief Spot light shining along its direction inside a smooth cone.
@@ -174,21 +209,11 @@ struct SpotLight
     glm::vec3 position {};
     /// World-space direction from the light into the scene; normalized by the renderer.
     glm::vec3 direction {0.0F, 0.0F, -1.0F};
-    /// Linear RGB light color.
-    glm::vec3 color {1.0F};
-    /// Nonnegative linear intensity multiplier.
-    float intensity {1.0F};
-    /// Positive finite distance in meters where the contribution reaches zero.
-    float range {};
-    /// Radians from the light axis where angular falloff begins.
-    float innerConeAngleRadians {};
-    /// Radians from the light axis where angular falloff reaches zero.
-    float outerConeAngleRadians {std::numbers::pi_v<float> / 4.0F};
-    /// Optional dynamic shadow map; empty means this light has no shadow pass.
-    std::optional<ShadowSettings> shadow;
+    /// Color, intensity, range, cone and shadow settings.
+    SpotLightSettings settings {};
 };
 
-/// @brief One built-in light type accepted by RenderView and Scene.
+/// @brief One built-in light type accepted by RenderView.
 using Light = std::variant<DirectionalLight, PointLight, SpotLight>;
 
 /// @brief Preprocessed image-based lighting supplied to one view.
@@ -220,7 +245,7 @@ struct MeshDraw
     Material material {};
     /// Object transforms and tints sharing this mesh, material and bindings. Defaults to one identity instance; an
     /// empty list emits no draw.
-    std::vector<MeshInstance> instances {MeshInstance {}};
+    std::vector<DrawInstance> instances {DrawInstance {}};
     /// Optional replacement for the material's entire application binding snapshot for this draw.
     std::optional<ShaderResources> shaderResources;
     /// Tests fragments against the scene depth buffer. Disabled draws do not write depth.

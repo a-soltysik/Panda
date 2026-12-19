@@ -19,6 +19,7 @@
 #include <panda/base/StrongAlias.hpp>
 #include <panda/import/Importer.hpp>
 #include <panda/math/Transform.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/scene/ObjectId.hpp>
@@ -227,6 +228,135 @@ namespace panda
 {
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ShadowSettings, resolution, depthBias, normalOffset)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Transform, position, rotation, scale)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(PerspectiveLens, verticalFieldOfViewRadians, nearPlane, farPlane)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(OrthographicLens, height, nearPlane, farPlane)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(DirectionalLightSettings, color, intensity, shadow, shadowCoverageMeters)
+
+// ADL requires the customization in the associated namespace.
+// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
+static void to_json(nlohmann::json& value, const PointLightSettings& light)
+{
+    value = {
+        {"color",     light.color      },
+        {"intensity", light.intensity  },
+        {"range",     light.rangeMeters},
+        {"shadow",    light.shadow     }
+    };
+}
+
+// ADL requires the customization in the associated namespace.
+// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
+static void from_json(const nlohmann::json& value, PointLightSettings& light)
+{
+    value.at("color").get_to(light.color);
+    value.at("intensity").get_to(light.intensity);
+    value.at("range").get_to(light.rangeMeters);
+    value.at("shadow").get_to(light.shadow);
+}
+
+// ADL requires the customization in the associated namespace.
+// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
+static void to_json(nlohmann::json& value, const SpotLightSettings& light)
+{
+    value = {
+        {"color",                 light.color                },
+        {"intensity",             light.intensity            },
+        {"range",                 light.rangeMeters          },
+        {"innerConeAngleRadians", light.innerConeAngleRadians},
+        {"outerConeAngleRadians", light.outerConeAngleRadians},
+        {"shadow",                light.shadow               }
+    };
+}
+
+// ADL requires the customization in the associated namespace.
+// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
+static void from_json(const nlohmann::json& value, SpotLightSettings& light)
+{
+    value.at("color").get_to(light.color);
+    value.at("intensity").get_to(light.intensity);
+    value.at("range").get_to(light.rangeMeters);
+    value.at("innerConeAngleRadians").get_to(light.innerConeAngleRadians);
+    value.at("outerConeAngleRadians").get_to(light.outerConeAngleRadians);
+    value.at("shadow").get_to(light.shadow);
+}
+
+// ADL requires the customization in the associated namespace.
+// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
+static void to_json(nlohmann::json& value, const CameraLens& camera)
+{
+    std::visit(
+        [&value, &camera](const auto& lens) {
+            value = lens;
+            value["type"] = std::holds_alternative<PerspectiveLens>(camera) ? "perspective" : "orthographic";
+        },
+        camera);
+}
+
+// ADL requires the customization in the associated namespace.
+// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
+static void from_json(const nlohmann::json& value, CameraLens& camera)
+{
+    const auto type = value.at("type").get<std::string>();
+    if (type == "perspective")
+    {
+        camera = value.get<PerspectiveLens>();
+    }
+    else if (type == "orthographic")
+    {
+        camera = value.get<OrthographicLens>();
+    }
+    else
+    {
+        throw std::invalid_argument {"unknown camera type"};
+    }
+}
+
+// ADL requires the customization in the associated namespace.
+// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
+static void to_json(nlohmann::json& value, const scene::Light& light)
+{
+    std::visit(
+        [&value](const auto& component) {
+            value = component;
+            using Type = std::decay_t<decltype(component)>;
+            if constexpr (std::is_same_v<Type, DirectionalLightSettings>)
+            {
+                value["type"] = "directional";
+            }
+            else if constexpr (std::is_same_v<Type, PointLightSettings>)
+            {
+                value["type"] = "point";
+            }
+            else
+            {
+                value["type"] = "spot";
+            }
+        },
+        light);
+}
+
+// ADL requires the customization in the associated namespace.
+// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
+static void from_json(const nlohmann::json& value, scene::Light& light)
+{
+    const auto type = value.at("type").get<std::string>();
+    if (type == "directional")
+    {
+        light = value.get<DirectionalLightSettings>();
+    }
+    else if (type == "point")
+    {
+        light = value.get<PointLightSettings>();
+    }
+    else if (type == "spot")
+    {
+        light = value.get<SpotLightSettings>();
+    }
+    else
+    {
+        throw std::invalid_argument {"unknown light type"};
+    }
+}
 }
 
 namespace panda::scene
@@ -263,93 +393,6 @@ static void from_json(const nlohmann::json& value, SceneSettings& settings)
     value.at("requestedSampleCount").get_to(settings.requestedSampleCount);
     value.at("backgroundColor").get_to(settings.backgroundColor);
 }
-
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(PerspectiveCamera, verticalFieldOfViewRadians, nearPlane, farPlane)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(OrthographicCamera, height, nearPlane, farPlane)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(DirectionalLight, color, intensity, shadow, shadowCoverageMeters)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(PointLight, color, intensity, range, shadow)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
-    SpotLight, color, intensity, range, innerConeAngleRadians, outerConeAngleRadians, shadow)
-using CameraDocument = std::variant<PerspectiveCamera, OrthographicCamera>;
-
-// ADL requires the customization in the associated namespace.
-// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void to_json(nlohmann::json& value, const CameraDocument& camera)
-{
-    std::visit(
-        [&value, &camera](const auto& lens) {
-            value = lens;
-            value["type"] = std::holds_alternative<PerspectiveCamera>(camera) ? "perspective" : "orthographic";
-        },
-        camera);
-}
-
-// ADL requires the customization in the associated namespace.
-// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void from_json(const nlohmann::json& value, CameraDocument& camera)
-{
-    const auto type = value.at("type").get<std::string>();
-    if (type == "perspective")
-    {
-        camera = value.get<PerspectiveCamera>();
-    }
-    else if (type == "orthographic")
-    {
-        camera = value.get<OrthographicCamera>();
-    }
-    else
-    {
-        throw std::invalid_argument {"unknown camera type"};
-    }
-}
-
-// ADL requires the customization in the associated namespace.
-// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void to_json(nlohmann::json& value, const Light& light)
-{
-    std::visit(
-        [&value](const auto& component) {
-            value = component;
-            using Type = std::decay_t<decltype(component)>;
-            if constexpr (std::is_same_v<Type, DirectionalLight>)
-            {
-                value["type"] = "directional";
-            }
-            else if constexpr (std::is_same_v<Type, PointLight>)
-            {
-                value["type"] = "point";
-            }
-            else
-            {
-                value["type"] = "spot";
-            }
-        },
-        light);
-}
-
-// ADL requires the customization in the associated namespace.
-// NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void from_json(const nlohmann::json& value, Light& light)
-{
-    const auto type = value.at("type").get<std::string>();
-    if (type == "directional")
-    {
-        light = value.get<DirectionalLight>();
-    }
-    else if (type == "point")
-    {
-        light = value.get<PointLight>();
-    }
-    else if (type == "spot")
-    {
-        light = value.get<SpotLight>();
-    }
-    else
-    {
-        throw std::invalid_argument {"unknown light type"};
-    }
-}
-
 }
 
 namespace panda::scene::detail

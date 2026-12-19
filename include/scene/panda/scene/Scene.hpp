@@ -7,11 +7,11 @@
 #include <cstdint>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <memory>
-#include <numbers>
 #include <optional>
 #include <panda/base/Error.hpp>
 #include <panda/base/StrongAlias.hpp>
 #include <panda/math/Transform.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/ObjectId.hpp>
@@ -65,7 +65,7 @@ struct EntityDesc
     /// Editable label; names may repeat.
     std::string name;
     /// Initial local translation, rotation and scale.
-    Transform transform {};
+    Transform localTransform {};
 };
 
 /// @brief Selects which transform remains fixed when changing an object's parent.
@@ -78,7 +78,7 @@ enum class ReparentMode : std::uint8_t
 };
 
 /// @brief Mesh retained by a scene object; uploading remains the application's responsibility.
-struct MeshInstance
+struct MeshComponent
 {
     /// Standard-format mesh; its originating Engine must outlive this handle.
     Mesh mesh;
@@ -88,75 +88,58 @@ struct MeshInstance
     MaterialId materialId {studioMaterialId};
 };
 
-/// @brief Perspective lens; pose comes from the object's world transform, looking along local -Z.
-struct PerspectiveCamera
+/// @brief Light settings attached to a scene entity; pose follows its world transform.
+using Light = std::variant<DirectionalLightSettings, PointLightSettings, SpotLightSettings>;
+
+/// @brief A copy of the editable scene state. Editing the copy leaves the Scene untouched.
+/// Resource handles retain the original resources. Their owning Engines must outlive the snapshot.
+struct SceneSnapshot
 {
-    /// Vertical field of view in radians.
-    float verticalFieldOfViewRadians {1.04719755F};
-    /// Positive near distance in meters.
-    float nearPlane {0.05F};
-    /// Far distance in meters, greater than nearPlane.
-    float farPlane {1000.0F};
+    /// @brief A live object identified within the captured document.
+    struct Object
+    {
+        /// Stable, document-local ID of this object.
+        ObjectId id {0};
+        /// Editable object name; names need not be unique.
+        std::string name;
+        /// Transform relative to parentId, or relative to the scene when parentId is empty.
+        Transform localTransform {};
+        /// Stable ID of the parent object, if any.
+        std::optional<ObjectId> parentId;
+        /// The object's own visibility flag. Child visibility is independent.
+        bool visible {true};
+        /// The material ID selects an entry in SceneSnapshot::materials.
+        std::optional<MeshComponent> mesh;
+        /// Perspective or orthographic camera attached to this object, if any.
+        std::optional<CameraLens> camera;
+        /// Light attached to this object, if any.
+        std::optional<Light> light;
+    };
+
+    /// @brief A registered material and its document-local ID.
+    struct RegisteredMaterial
+    {
+        /// Stable, document-local ID used by mesh components.
+        MaterialId id {0};
+        /// Material values and resource handles at snapshot time.
+        Material material;
+    };
+
+    /// Stable identifier of the captured scene document.
+    DocumentId documentId {0};
+    /// Scene-wide render settings captured with the objects.
+    SceneSettings settings;
+    /// ID of the active camera object, if one is selected.
+    std::optional<ObjectId> activeCameraId;
+    /// Optional preprocessed image-based lighting used by the scene.
+    std::optional<EnvironmentLighting> environment;
+    /// Optional skybox texture used by the scene.
+    std::optional<Texture> skybox;
+    /// All registered materials, including the Studio material and unused entries.
+    std::vector<RegisteredMaterial> materials;
+    /// Scene objects in snapshot iteration order, with their components and parent links.
+    std::vector<Object> objects;
 };
-
-/// @brief Orthographic lens; pose comes from the object's world transform, looking along local -Z.
-struct OrthographicCamera
-{
-    /// Positive vertical span in meters.
-    float height {10.0F};
-    /// Positive near distance in meters.
-    float nearPlane {0.05F};
-    /// Far distance in meters, greater than nearPlane.
-    float farPlane {1000.0F};
-};
-
-/// @brief Directional light shining along the object's local -Z axis.
-struct DirectionalLight
-{
-    /// Nonnegative finite linear RGB color.
-    glm::vec3 color {1.0F};
-    /// Nonnegative finite intensity multiplier.
-    float intensity {3.0F};
-    /// Optional dynamic shadow map; empty by default means the light casts no shadow.
-    std::optional<ShadowSettings> shadow;
-    /// Orthographic shadow width in meters; used only when `shadow` is set.
-    float shadowCoverageMeters {30.0F};
-};
-
-/// @brief Point light whose position comes from the entity's world transform.
-struct PointLight
-{
-    /// Nonnegative finite linear RGB color.
-    glm::vec3 color {1.0F};
-    /// Nonnegative finite intensity multiplier.
-    float intensity {1.0F};
-    /// Positive finite distance in meters where the contribution reaches zero.
-    float range {};
-    /// Optional dynamic shadow map; empty by default means the light casts no shadow.
-    std::optional<ShadowSettings> shadow;
-};
-
-/// @brief Spot light whose position and local -Z direction come from the entity's world transform.
-struct SpotLight
-{
-    /// Nonnegative finite linear RGB color.
-    glm::vec3 color {1.0F};
-    /// Nonnegative finite intensity multiplier.
-    float intensity {1.0F};
-    /// Positive finite distance in meters where the contribution reaches zero.
-    float range {};
-    /// Radians from the light axis where angular falloff begins.
-    float innerConeAngleRadians {};
-    /// Radians from the light axis where angular falloff reaches zero.
-    float outerConeAngleRadians {std::numbers::pi_v<float> / 4.0F};
-    /// Optional dynamic shadow map; empty by default means the light casts no shadow.
-    std::optional<ShadowSettings> shadow;
-};
-
-/// @brief One light component attached to a scene entity.
-using Light = std::variant<DirectionalLight, PointLight, SpotLight>;
-
-struct SceneSnapshot;
 
 /// @brief Move-only owner of CPU scene objects, transform hierarchy and retained render resource handles.
 /// CPU scene state is independent of Engine. Any Engine that owns a retained mesh
@@ -228,9 +211,11 @@ public:
     [[nodiscard]] auto setLocalTransform(const Entity& entity, const Transform& transform) -> Result<void>;
 
     /// @brief Returns the complete cached world matrix, including derived shear.
-    [[nodiscard]] auto getWorldTransform(const Entity& entity) -> Result<glm::mat4>;
+    [[nodiscard]] auto getWorldMatrix(const Entity& entity) -> Result<glm::mat4>;
 
-    /// @brief Sets world space TRS when its local result is representable without shear.
+    /// @brief Sets world translation, rotation and scale when its local result is representable without shear.
+    /// @param entity Object whose world transform is changed.
+    /// @param transform World-space translation, rotation and scale.
     [[nodiscard]] auto setWorldTransform(const Entity& entity, const Transform& transform) -> Result<void>;
 
     /// @brief Returns the object's current parent, or an empty optional for a root.
@@ -252,50 +237,54 @@ public:
     /// @brief Attaches or removes a retained mesh, tint and registered material assignment.
     /// @return InvalidArgument for an invalid mesh or tint or a material ID absent from this Scene.
     /// Failed edits leave the existing component unchanged.
-    [[nodiscard]] auto setMesh(const Entity& entity, std::optional<MeshInstance> mesh) -> Result<void>;
+    [[nodiscard]] auto setMesh(const Entity& entity, std::optional<MeshComponent> mesh) -> Result<void>;
 
-    /// @brief Registers a scene-owned material and returns its stable document-local ID.
-    [[nodiscard]] auto registerMaterial(Material material) -> Result<MaterialId>;
+    /// @brief Creates a scene-owned material and returns its stable document-local ID.
+    [[nodiscard]] auto createMaterial(Material material) -> Result<MaterialId>;
 
     /// @brief Returns a copy of a registered shared material.
-    [[nodiscard]] auto getRegisteredMaterial(MaterialId materialId) const -> Result<Material>;
+    [[nodiscard]] auto getMaterial(MaterialId materialId) const -> Result<Material>;
 
     /// @brief Updates a registered material while preserving its ID and all mesh references to it.
     /// @return InvalidArgument when the ID is unknown.
-    [[nodiscard]] auto setRegisteredMaterial(MaterialId materialId, Material material) -> Result<void>;
+    [[nodiscard]] auto setMaterial(MaterialId materialId, Material material) -> Result<void>;
 
     /// @brief Selects a registered scene material for an object's mesh.
-    [[nodiscard]] auto setSceneMaterial(const Entity& entity, MaterialId materialId) -> Result<void>;
+    [[nodiscard]] auto setEntityMaterial(const Entity& entity, MaterialId materialId) -> Result<void>;
 
     /// @brief Copies an object's current material and assigns the copy to that object's mesh.
     /// @return The new document-local ID, or InvalidArgument when the object has no mesh.
     /// Failure leaves both the object assignment and registered materials unchanged.
-    [[nodiscard]] auto cloneMaterialForEntity(const Entity& entity) -> Result<MaterialId>;
+    [[nodiscard]] auto cloneAndAssignMaterial(const Entity& entity) -> Result<MaterialId>;
 
-    /// @brief Attaches or removes a validated perspective lens; removing it clears active selection.
-    [[nodiscard]] auto setCamera(const Entity& entity, std::optional<PerspectiveCamera> camera) -> Result<void>;
-
-    /// @brief Attaches or removes a validated orthographic lens; setting either lens replaces the other kind.
-    [[nodiscard]] auto setOrthographicCamera(const Entity& entity, std::optional<OrthographicCamera> camera)
-        -> Result<void>;
+    /// @brief Attaches or removes a validated perspective or orthographic lens.
+    /// Setting a lens replaces the previous kind; removing it clears active selection.
+    [[nodiscard]] auto setCamera(const Entity& entity, std::optional<CameraLens> camera) -> Result<void>;
 
     /// @brief Attaches or removes validated light parameters; point uses world position, directional/spot use world rotation.
     [[nodiscard]] auto setLight(const Entity& entity, std::optional<Light> light) -> Result<void>;
 
     /// @brief Sets or removes image-based lighting copied into future render snapshots.
-    void setEnvironment(std::optional<EnvironmentLighting> environment);
+    /// Present textures must be sampled RGBA16F cubemaps with one diffuse mip and at least two specular mips.
+    [[nodiscard]] auto setEnvironment(std::optional<EnvironmentLighting> environment) -> Result<void>;
 
     /// @brief Sets or removes the visible background cubemap copied into future render snapshots.
-    void setSkybox(std::optional<Texture> skybox);
+    /// A present texture must be a sampled RGBA16F cubemap with at least one mip.
+    [[nodiscard]] auto setSkybox(std::optional<Texture> skybox) -> Result<void>;
 
     /// @brief Changes rendering visibility of this object alone; children remain independent.
     [[nodiscard]] auto setVisible(const Entity& entity, bool visible) -> Result<void>;
 
-    /// @brief Selects a live object with a camera lens. Deletion/removal clears the selection.
-    [[nodiscard]] auto setActiveCamera(const Entity& entity) -> Result<void>;
+    /// @brief Selects a live object with a camera lens, or clears the selection when empty.
+    /// Deletion/removal of the selected lens also clears the selection.
+    [[nodiscard]] auto setActiveCamera(std::optional<Entity> entity) -> Result<void>;
+
+    /// @brief Copies one live object's editable state.
+    /// @return Its snapshot or InvalidArgument for a stale or foreign handle.
+    [[nodiscard]] auto getObjectSnapshot(const Entity& entity) const -> Result<SceneSnapshot::Object>;
 
     /// @brief Copies the editable scene state, including hidden objects and inactive cameras.
-    /// @return An independent snapshot. Include <panda/scene/SceneSnapshot.hpp> to use it.
+    /// @return An independent snapshot of the complete document.
     /// Calls are serialized with Scene mutation; no GPU work is submitted.
     [[nodiscard]] auto getSnapshot() const -> SceneSnapshot;
 

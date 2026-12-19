@@ -248,7 +248,7 @@ rendered with procedurally generated quads. Do not require CPU entity updates or
 count.
 
 For ordinary meshes, a `MeshDraw` shares its mesh, material, textures and application bindings across its `instances`.
-Each `MeshInstance` supplies a full object-to-world transform and a linear tint. The list defaults to one identity
+Each `DrawInstance` supplies a full object-to-world transform and a linear tint. The list defaults to one identity
 instance; an empty list emits no draw. Built-in materials upload instance records once per frame slot and use one
 instanced draw in the camera pass and each applicable shadow view, including for a single instance. Custom mesh
 programs keep their push-constant interface and support one instance per draw. The built-in pipeline obtains vertex
@@ -511,6 +511,9 @@ in [KHR_lights_punctual](https://github.com/KhronosGroup/glTF/blob/main/extensio
 Scene point lights use the entity's world position; directional and spot lights
 also use its local -Z direction transformed by the world rotation. Light range
 and cone shape do not scale with the entity.
+`DirectionalLightSettings`, `PointLightSettings` and `SpotLightSettings` are
+shared by Scene and Core rendering. Point and spot `rangeMeters` defaults to
+10 m in both APIs; use still requires a finite positive value.
 
 Material parameter defaults, validation and neutral texture values are defined in
 [built-in materials](#built-in-materials). The renderer packs those values into the

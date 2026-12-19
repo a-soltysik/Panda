@@ -8,13 +8,13 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <panda/Overloaded.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <span>
 #include <variant>
 #include <vector>
 
-#include "Overloaded.hpp"
 #include "renderer/ShadowView.hpp"
 
 namespace panda::core::vulkan::renderer
@@ -112,7 +112,7 @@ auto appendDirectionalShadowViews(ShadowAtlasPlan& plan,
                                   const RenderCamera& camera,
                                   const DirectionalLight& light) -> std::expected<void, Error>
 {
-    if (!light.shadow)
+    if (!light.settings.shadow)
     {
         return {};
     }
@@ -125,16 +125,16 @@ auto appendDirectionalShadowViews(ShadowAtlasPlan& plan,
         plan,
         {.lightIndex = static_cast<std::uint32_t>(lightIndex),
          .faceIndex = 0,
-         .tile = {.resolution = light.shadow->resolution.value_or(defaultDirectionalShadowResolution)},
+         .tile = {.resolution = light.settings.shadow->resolution.value_or(defaultDirectionalShadowResolution)},
          .viewProjection = *matrix,
-         .depthBias = light.shadow->depthBias,
-         .normalOffset = light.shadow->normalOffset});
+         .depthBias = light.settings.shadow->depthBias,
+         .normalOffset = light.settings.shadow->normalOffset});
 }
 
 auto appendPointShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const PointLight& light)
     -> std::expected<void, Error>
 {
-    if (!light.shadow)
+    if (!light.settings.shadow)
     {
         return {};
     }
@@ -143,7 +143,7 @@ auto appendPointShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const
     {
         return std::unexpected {matrices.error()};
     }
-    const auto resolution = light.shadow->resolution.value_or(512U);
+    const auto resolution = light.settings.shadow->resolution.value_or(512U);
     for (auto faceIndex = std::size_t {}; faceIndex < matrices->size(); ++faceIndex)
     {
         if (auto appended = appendShadowView(plan,
@@ -151,8 +151,8 @@ auto appendPointShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const
                                               .faceIndex = static_cast<std::uint32_t>(faceIndex),
                                               .tile = {.resolution = resolution},
                                               .viewProjection = matrices->at(faceIndex),
-                                              .depthBias = light.shadow->depthBias,
-                                              .normalOffset = light.shadow->normalOffset});
+                                              .depthBias = light.settings.shadow->depthBias,
+                                              .normalOffset = light.settings.shadow->normalOffset});
             !appended)
         {
             return appended;
@@ -164,7 +164,7 @@ auto appendPointShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const
 auto appendSpotShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const SpotLight& light)
     -> std::expected<void, Error>
 {
-    if (!light.shadow)
+    if (!light.settings.shadow)
     {
         return {};
     }
@@ -173,13 +173,14 @@ auto appendSpotShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const 
     {
         return std::unexpected {matrix.error()};
     }
-    return appendShadowView(plan,
-                            {.lightIndex = static_cast<std::uint32_t>(lightIndex),
-                             .faceIndex = 0,
-                             .tile = {.resolution = light.shadow->resolution.value_or(defaultSpotShadowResolution)},
-                             .viewProjection = *matrix,
-                             .depthBias = light.shadow->depthBias,
-                             .normalOffset = light.shadow->normalOffset});
+    return appendShadowView(
+        plan,
+        {.lightIndex = static_cast<std::uint32_t>(lightIndex),
+         .faceIndex = 0,
+         .tile = {.resolution = light.settings.shadow->resolution.value_or(defaultSpotShadowResolution)},
+         .viewProjection = *matrix,
+         .depthBias = light.settings.shadow->depthBias,
+         .normalOffset = light.settings.shadow->normalOffset});
 }
 
 auto appendLightShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const RenderView& view, const Light& light)

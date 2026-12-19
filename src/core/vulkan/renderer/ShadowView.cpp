@@ -81,7 +81,7 @@ auto buildPointShadowView(const PointLight& light, glm::vec3 direction, glm::vec
                                        .direction = direction,
                                        .up = up,
                                        .fieldOfViewRadians = glm::half_pi<float>(),
-                                       .range = light.range});
+                                       .range = light.settings.rangeMeters});
 }
 
 auto cameraForward(const RenderCamera& camera) -> std::expected<glm::vec3, Error>
@@ -151,7 +151,7 @@ auto createDirectionalShadowView(const RenderCamera& camera, const DirectionalLi
         return std::unexpected {forward.error()};
     }
 
-    return buildDirectionalShadowMatrix(camera.position, *forward, *direction, light.shadowCoverageMeters);
+    return buildDirectionalShadowMatrix(camera.position, *forward, *direction, light.settings.shadowCoverageMeters);
 }
 
 auto createSpotShadowView(const SpotLight& light) -> std::expected<glm::mat4, Error>
@@ -162,7 +162,7 @@ auto createSpotShadowView(const SpotLight& light) -> std::expected<glm::mat4, Er
         return std::unexpected {direction.error()};
     }
     static constexpr auto coneHalfAngleToFieldOfView = 2.0F;
-    auto fieldOfViewRadians = light.outerConeAngleRadians * coneHalfAngleToFieldOfView;
+    auto fieldOfViewRadians = light.settings.outerConeAngleRadians * coneHalfAngleToFieldOfView;
     if (fieldOfViewRadians == std::numbers::pi_v<float>)
     {
         fieldOfViewRadians = std::nextafter(fieldOfViewRadians, 0.0F);
@@ -171,7 +171,7 @@ auto createSpotShadowView(const SpotLight& light) -> std::expected<glm::mat4, Er
                                        .direction = *direction,
                                        .up = lightUp(*direction),
                                        .fieldOfViewRadians = fieldOfViewRadians,
-                                       .range = light.range});
+                                       .range = light.settings.rangeMeters});
 }
 
 auto createPointShadowViews(const PointLight& light)

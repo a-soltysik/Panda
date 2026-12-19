@@ -490,7 +490,7 @@ auto createDocumentObjects(const std::vector<SceneObjectDocument>& objects, Scen
     for (std::size_t index = 0; index < objects.size(); ++index)
     {
         const auto& object = objects[index];
-        auto entity = scene.createEntity(object.id, {.name = object.name, .transform = object.localTransform});
+        auto entity = scene.createEntity(object.id, {.name = object.name, .localTransform = object.localTransform});
         if (!entity)
         {
             return std::unexpected {contextualize(entity.error(), "objects[" + std::to_string(index) + "]")};
@@ -517,9 +517,9 @@ auto attachDocumentMesh(const SceneMeshDocument& document, const Entity& entity,
     }
     auto attached = restoration.scene.setMesh(
         entity,
-        MeshInstance {.mesh = std::move(*mesh),
-                      .tint = document.tint,
-                      .materialId = document.materialId.value_or(restoration.defaultMaterial)});
+        MeshComponent {.mesh = std::move(*mesh),
+                       .tint = document.tint,
+                       .materialId = document.materialId.value_or(restoration.defaultMaterial)});
     if (!attached)
     {
         return std::unexpected {contextualize(attached.error(), "mesh")};
@@ -533,9 +533,7 @@ auto restoreCamera(const SceneObjectDocument& object, const Entity& entity, Scen
     {
         return {};
     }
-    const auto result = std::holds_alternative<PerspectiveCamera>(*object.camera)
-                            ? scene.setCamera(entity, std::get<PerspectiveCamera>(*object.camera))
-                            : scene.setOrthographicCamera(entity, std::get<OrthographicCamera>(*object.camera));
+    const auto result = scene.setCamera(entity, object.camera);
     if (!result)
     {
         return std::unexpected {contextualize(result.error(), "camera")};
@@ -574,13 +572,13 @@ auto restoreDefaultMaterial(const std::vector<SceneObjectDocument>& objects, Sce
     {
         return studioMaterialId;
     }
-    const auto studio = expect(scene.getRegisteredMaterial(studioMaterialId), "Restored scene has no Studio material");
+    const auto studio = expect(scene.getMaterial(studioMaterialId), "Restored scene has no Studio material");
     if (isDefaultMaterial(studio))
     {
         return studioMaterialId;
     }
     // Older files could use the original default values independently of the Studio entry.
-    return scene.registerMaterial(Material {});
+    return scene.createMaterial(Material {});
 }
 
 auto restoreComponents(const std::vector<SceneObjectDocument>& objects,
@@ -657,6 +655,24 @@ auto restoreEnvironment(const std::optional<SceneEnvironmentDocument>& document,
     };
 }
 
+auto restoreSkybox(const std::optional<AssetId>& assetId, const AssetLookup& lookup, SceneState& scene) -> Result<void>
+{
+    if (!assetId)
+    {
+        return {};
+    }
+    auto skybox = getAsset<Texture>(lookup, *assetId, "skybox");
+    if (!skybox)
+    {
+        return std::unexpected {skybox.error()};
+    }
+    if (auto result = scene.setSkybox(std::move(*skybox)); !result)
+    {
+        return std::unexpected {contextualize(result.error(), "skybox")};
+    }
+    return {};
+}
+
 auto restoreSceneResources(const SceneDocument& document, const AssetLookup& lookup, SceneState& scene) -> Result<void>
 {
     auto environment = restoreEnvironment(document.environment, lookup);
@@ -664,17 +680,11 @@ auto restoreSceneResources(const SceneDocument& document, const AssetLookup& loo
     {
         return std::unexpected {environment.error()};
     }
-    auto skybox = optionalResource<Texture>(document.skyboxAssetId, lookup, "skybox");
-    if (!skybox)
+    if (auto result = scene.setEnvironment(std::move(*environment)); !result)
     {
-        return std::unexpected {skybox.error()};
+        return std::unexpected {contextualize(result.error(), "environment")};
     }
-    scene.setEnvironment(std::move(*environment));
-    if (document.skyboxAssetId)
-    {
-        scene.setSkybox(std::move(*skybox));
-    }
-    return {};
+    return restoreSkybox(document.skyboxAssetId, lookup, scene);
 }
 
 auto exportEnvironment(const std::optional<EnvironmentLighting>& environment, AssetExport& assets)
@@ -713,7 +723,7 @@ auto exportMaterials(const std::map<std::uint64_t, Material>& materials, AssetEx
     return records;
 }
 
-auto exportMesh(const std::optional<MeshInstance>& mesh, ObjectId objectId, AssetExport& assets)
+auto exportMesh(const std::optional<MeshComponent>& mesh, ObjectId objectId, AssetExport& assets)
     -> Result<std::optional<SceneMeshDocument>>
 {
     if (!mesh)
@@ -812,24 +822,6 @@ auto SceneDocumentAdapter::exportObjects(const SceneState& scene, AssetExport& a
     return objects;
 }
 
-namespace
-{
-auto exportCamera(const std::optional<PerspectiveCamera>& perspective,
-                  const std::optional<OrthographicCamera>& orthographic)
-    -> std::optional<std::variant<PerspectiveCamera, OrthographicCamera>>
-{
-    if (perspective)
-    {
-        return *perspective;
-    }
-    if (orthographic)
-    {
-        return *orthographic;
-    }
-    return std::nullopt;
-}
-}
-
 auto SceneDocumentAdapter::toObjectDocument(const SceneState& scene, std::size_t index, AssetExport& assets)
     -> Result<SceneObjectDocument>
 {
@@ -841,7 +833,7 @@ auto SceneDocumentAdapter::toObjectDocument(const SceneState& scene, std::size_t
     object.localTransform = slot.local;
     object.visible = slot.visible;
     object.parentId = slot.parent ? scene._slots.at(*slot.parent).objectId : std::nullopt;
-    object.camera = exportCamera(slot.camera, slot.orthographicCamera);
+    object.camera = slot.camera;
     object.light = slot.light;
     auto mesh = exportMesh(slot.mesh, objectId, assets);
     if (!mesh)

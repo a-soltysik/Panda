@@ -60,7 +60,7 @@ struct alignas(16) DrawConstants
     glm::vec4 tint;
 };
 
-struct alignas(16) MeshInstanceData
+struct alignas(16) DrawInstanceData
 {
     glm::mat4 modelMatrix;
     glm::mat3x4 normalColumns;
@@ -110,10 +110,10 @@ static_assert(static_cast<std::uint32_t>(ShaderLightType::Spot) == PANDA_LIGHT_T
 static_assert(sizeof(DrawConstants) == 128);
 static_assert(offsetof(DrawConstants, normalColumns) == 64);
 static_assert(offsetof(DrawConstants, tint) == 112);
-static_assert(sizeof(MeshInstanceData) == 144);
-static_assert(offsetof(MeshInstanceData, normalColumns) == 64);
-static_assert(offsetof(MeshInstanceData, tint) == 112);
-static_assert(offsetof(MeshInstanceData, materialIndex) == 128);
+static_assert(sizeof(DrawInstanceData) == 144);
+static_assert(offsetof(DrawInstanceData, normalColumns) == 64);
+static_assert(offsetof(DrawInstanceData, tint) == 112);
+static_assert(offsetof(DrawInstanceData, materialIndex) == 128);
 static_assert(offsetof(MaterialRecord, metallic) == 0);
 static_assert(offsetof(MaterialRecord, roughness) == 4);
 static_assert(offsetof(MaterialRecord, isLit) == 8);

@@ -21,9 +21,9 @@ private:
     };
 
     [[nodiscard]] static auto makeCameraFromProjection(CameraProjectionInput input) -> Result<RenderCamera>;
-    [[nodiscard]] static auto makeCamera(const glm::mat4& world, const PerspectiveCamera& lens, float aspectRatio)
+    [[nodiscard]] static auto makeCamera(const glm::mat4& world, const PerspectiveLens& lens, float aspectRatio)
         -> Result<RenderCamera>;
-    [[nodiscard]] static auto makeCamera(const glm::mat4& world, const OrthographicCamera& lens, float aspectRatio)
+    [[nodiscard]] static auto makeCamera(const glm::mat4& world, const OrthographicLens& lens, float aspectRatio)
         -> Result<RenderCamera>;
     [[nodiscard]] auto activeRenderCamera(float aspectRatio) -> Result<RenderCamera>;
     [[nodiscard]] auto appendRenderObject(std::size_t index, RenderView& view) -> Result<void>;

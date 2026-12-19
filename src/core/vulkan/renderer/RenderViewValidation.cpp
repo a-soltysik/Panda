@@ -20,6 +20,7 @@
 #include <glm/vector_relational.hpp>
 #include <limits>
 #include <optional>
+#include <panda/Overloaded.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/geometry/VertexLayout.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -31,7 +32,6 @@
 #include <variant>
 
 #include "Math.hpp"
-#include "Overloaded.hpp"
 #include "resources/MeshResource.hpp"
 #include "resources/TextureResource.hpp"
 #include "resources/memory/MemoryPool.hpp"
@@ -289,15 +289,16 @@ auto validateShadowSettings(const std::optional<ShadowSettings>& shadow) -> Resu
 
 auto validateDirectionalLight(const DirectionalLight& light) -> Result<void>
 {
-    return validateLightColorAndIntensity(light.color, light.intensity)
+    return validateLightColorAndIntensity(light.settings.color, light.settings.intensity)
         .and_then([&] {
             return validateLightDirection(light.direction);
         })
         .and_then([&] {
-            return validateShadowSettings(light.shadow);
+            return validateShadowSettings(light.settings.shadow);
         })
         .and_then([&] {
-            if (light.shadow && (!std::isfinite(light.shadowCoverageMeters) || light.shadowCoverageMeters <= 0.0F))
+            if (light.settings.shadow &&
+                (!std::isfinite(light.settings.shadowCoverageMeters) || light.settings.shadowCoverageMeters <= 0.0F))
             {
                 return Result<void> {std::unexpected {
                     makeError(ErrorCode::InvalidArgument, "Directional shadow coverage must be finite and positive")}};
@@ -308,21 +309,21 @@ auto validateDirectionalLight(const DirectionalLight& light) -> Result<void>
 
 auto validatePointLight(const PointLight& light) -> Result<void>
 {
-    return validateLightColorAndIntensity(light.color, light.intensity)
+    return validateLightColorAndIntensity(light.settings.color, light.settings.intensity)
         .and_then([&] {
             return validateLightPosition(light.position);
         })
         .and_then([&] {
-            return validateLocalLightRange(light.range);
+            return validateLocalLightRange(light.settings.rangeMeters);
         })
         .and_then([&] {
-            return validateShadowSettings(light.shadow);
+            return validateShadowSettings(light.settings.shadow);
         });
 }
 
 auto validateSpotLight(const SpotLight& light) -> Result<void>
 {
-    return validateLightColorAndIntensity(light.color, light.intensity)
+    return validateLightColorAndIntensity(light.settings.color, light.settings.intensity)
         .and_then([&] {
             return validateLightPosition(light.position);
         })
@@ -330,13 +331,13 @@ auto validateSpotLight(const SpotLight& light) -> Result<void>
             return validateLightDirection(light.direction);
         })
         .and_then([&] {
-            return validateLocalLightRange(light.range);
+            return validateLocalLightRange(light.settings.rangeMeters);
         })
         .and_then([&] {
-            return validateSpotCone(light.innerConeAngleRadians, light.outerConeAngleRadians);
+            return validateSpotCone(light.settings.innerConeAngleRadians, light.settings.outerConeAngleRadians);
         })
         .and_then([&] {
-            return validateShadowSettings(light.shadow);
+            return validateShadowSettings(light.settings.shadow);
         });
 }
 
@@ -395,13 +396,13 @@ auto validateSkybox(const std::optional<Texture>& skybox, const resources::Memor
     return {};
 }
 
-auto isValidMeshInstance(const MeshInstance& instance) -> bool
+auto isValidDrawInstance(const DrawInstance& instance) -> bool
 {
     return isRenderableModel(instance.modelMatrix) && isFinite(instance.tint) && instance.tint.r >= 0.0F &&
            instance.tint.g >= 0.0F && instance.tint.b >= 0.0F && instance.tint.a >= 0.0F;
 }
 
-auto isValidMeshInstanceSet(const MeshDraw& draw) -> bool
+auto isValidDrawInstanceSet(const MeshDraw& draw) -> bool
 {
     if (draw.instances.size() > std::numeric_limits<std::uint32_t>::max() ||
         (draw.instances.size() > 1 && draw.material.shaderProgram.isValid()))
@@ -413,20 +414,20 @@ auto isValidMeshInstanceSet(const MeshDraw& draw) -> bool
     {
         return true;
     }
-    if (!isValidMeshInstance(instances.front()))
+    if (!isValidDrawInstance(instances.front()))
     {
         return false;
     }
     const auto mirrored = glm::determinant(glm::mat3 {instances.front().modelMatrix}) < 0.0F;
     return std::ranges::all_of(instances.subspan(1), [mirrored](const auto& instance) {
-        return isValidMeshInstance(instance) && (glm::determinant(glm::mat3 {instance.modelMatrix}) < 0.0F) == mirrored;
+        return isValidDrawInstance(instance) && (glm::determinant(glm::mat3 {instance.modelMatrix}) < 0.0F) == mirrored;
     });
 }
 
 auto validateMeshDrawData(std::span<const MeshDraw> draws) -> Result<void>
 {
     if (std::ranges::any_of(draws, [&](const auto& draw) {
-            return !isValidMaterial(draw.material) || !isValidMeshInstanceSet(draw);
+            return !isValidMaterial(draw.material) || !isValidDrawInstanceSet(draw);
         }))
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument,

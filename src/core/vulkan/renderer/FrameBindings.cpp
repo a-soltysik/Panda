@@ -152,12 +152,12 @@ auto FrameBindings::getEnvironmentDepthViewOffset(std::size_t frameIndex) const 
     return _buffers.shadowViewOffset(static_cast<std::uint32_t>(_shadowPlans.at(frameIndex).views.size()));
 }
 
-auto FrameBindings::getMeshInstanceBuffer(std::size_t frameIndex) const -> vk::Buffer
+auto FrameBindings::getDrawInstanceBuffer(std::size_t frameIndex) const -> vk::Buffer
 {
     return _buffers.meshInstanceBuffer(frameIndex);
 }
 
-auto FrameBindings::getMeshInstanceOffset(std::size_t frameIndex, std::size_t drawIndex) const -> vk::DeviceSize
+auto FrameBindings::getDrawInstanceOffset(std::size_t frameIndex, std::size_t drawIndex) const -> vk::DeviceSize
 {
     return _buffers.meshInstanceOffset(frameIndex, drawIndex);
 }

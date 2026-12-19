@@ -56,12 +56,12 @@ constexpr auto allSampleCounts = static_cast<VkSampleCountFlags>(VK_SAMPLE_COUNT
                                  static_cast<VkSampleCountFlags>(VK_SAMPLE_COUNT_4_BIT);
 
 using panda::core::vulkan::presentation::FrameExecution;
+using panda::core::vulkan::renderer::DrawInstanceData;
 using panda::core::vulkan::renderer::FrameBindings;
 using panda::core::vulkan::renderer::FrameBuffers;
 using panda::core::vulkan::renderer::LightRecord;
 using panda::core::vulkan::renderer::MaterialRecord;
 using panda::core::vulkan::renderer::MaterialTextureBindings;
-using panda::core::vulkan::renderer::MeshInstanceData;
 using panda::core::vulkan::resources::MemoryPool;
 using panda::detail::BufferResource;
 using panda::test::fakeHandle;
@@ -788,7 +788,7 @@ TEST_F(FrameBindingsTest, PacksMaterialValuesAndWritesFallbackTextureDescriptors
     ASSERT_TRUE(updated);
     ASSERT_EQ(writes.size(), 3U);
     ASSERT_EQ(writes.at(1).size(), sizeof(MaterialRecord));
-    ASSERT_EQ(writes.at(2).size(), sizeof(MeshInstanceData));
+    ASSERT_EQ(writes.at(2).size(), sizeof(DrawInstanceData));
     auto record = MaterialRecord {};
     std::memcpy(&record, writes.at(1).data(), sizeof(record));
     EXPECT_FLOAT_EQ(record.metallic, 1.0F);
@@ -806,7 +806,7 @@ TEST_F(FrameBindingsTest, PacksMaterialValuesAndWritesFallbackTextureDescriptors
     EXPECT_FLOAT_EQ(record.emissiveAndNormalScale.y, 0.4F);
     EXPECT_FLOAT_EQ(record.emissiveAndNormalScale.z, 0.8F);
     EXPECT_FLOAT_EQ(record.emissiveAndNormalScale.w, 3.0F);
-    auto instanceRecord = MeshInstanceData {};
+    auto instanceRecord = DrawInstanceData {};
     std::memcpy(&instanceRecord, writes.at(2).data(), sizeof(instanceRecord));
     EXPECT_EQ(instanceRecord.materialIndex, 0U);
 }
@@ -862,13 +862,9 @@ TEST_F(FrameBindingsTest, WritesAllDirectionalLightsToTheStorageBuffer)
     auto view = makeView(1);
     view.lights = {
         panda::DirectionalLight {.direction = {0.0F, -2.0F, 0.0F},
-                                 .color = {1.0F, 0.5F, 0.25F},
-                                 .intensity = 3.0F,
-                                 .shadow = {}},
+                                 .settings = {.color = {1.0F, 0.5F, 0.25F}, .intensity = 3.0F, .shadow = {}}},
         panda::DirectionalLight {.direction = {0.0F, 0.0F, -4.0F},
-                                 .color = {0.25F, 0.5F, 1.0F},
-                                 .intensity = 2.0F,
-                                 .shadow = {}}
+                                 .settings = {.color = {0.25F, 0.5F, 1.0F}, .intensity = 2.0F, .shadow = {}}}
     };
     auto writes = std::vector<std::vector<std::byte>> {};
     EXPECT_CALL(buffers, writeMapped(_, 0, _))
@@ -907,20 +903,18 @@ TEST_F(FrameBindingsTest, PacksPointAndSpotLightsWithoutImplicitShadows)
     auto bindings = std::move(*created);
     auto view = makeView(1);
     view.lights = {
-        panda::PointLight {.position = {1.0F, 2.0F, 3.0F},
-                           .color = {0.2F, 0.3F, 0.4F},
-                           .intensity = 5.0F,
-                           .range = 8.0F,
-                           .shadow = {}},
+        panda::PointLight {
+                           .position = {1.0F, 2.0F, 3.0F},
+                           .settings = {.color = {0.2F, 0.3F, 0.4F}, .intensity = 5.0F, .rangeMeters = 8.0F, .shadow = {}}},
         panda::SpotLight {.position = {-1.0F, 0.0F, 2.0F},
                            .direction = {0.0F, -2.0F, 0.0F},
-                           .color = {0.5F, 0.6F, 0.7F},
-                           .intensity = 6.0F,
-                           .range = 10.0F,
-                           .innerConeAngleRadians = 0.2F,
-                           .outerConeAngleRadians = 0.6F,
-                           .shadow = {}},
-        panda::DirectionalLight {.direction = {0.0F, -1.0F, 0.0F}, .shadow = {}}
+                           .settings = {.color = {0.5F, 0.6F, 0.7F},
+                                       .intensity = 6.0F,
+                                       .rangeMeters = 10.0F,
+                                       .innerConeAngleRadians = 0.2F,
+                                       .outerConeAngleRadians = 0.6F,
+                                       .shadow = {}}},
+        panda::DirectionalLight {.direction = {0.0F, -1.0F, 0.0F}, .settings = {.shadow = {}}}
     };
     auto writes = std::vector<std::vector<std::byte>> {};
     EXPECT_CALL(buffers, writeMapped(_, 0, _))
@@ -961,8 +955,10 @@ TEST_F(FrameBindingsTest, PacksOnlyExplicitShadowsAndAllocatesSixPointFaces)
     auto bindings = std::move(*created);
     auto view = makeView(0);
     view.lights = {
-        panda::SpotLight {.position = {0.0F, 0.0F, 0.0F},  .range = 8.0F,  .shadow = panda::ShadowSettings {}},
-        panda::PointLight {.position = {2.0F, 1.0F, -1.0F}, .range = 12.0F, .shadow = panda::ShadowSettings {}}
+        panda::SpotLight {.position = {0.0F, 0.0F, 0.0F},
+                          .settings = {.rangeMeters = 8.0F, .shadow = panda::ShadowSettings {}} },
+        panda::PointLight {.position = {2.0F, 1.0F, -1.0F},
+                          .settings = {.rangeMeters = 12.0F, .shadow = panda::ShadowSettings {}}}
     };
     auto writes = std::vector<std::vector<std::byte>> {};
     EXPECT_CALL(buffers, writeMapped(_, 0, _))
@@ -1218,7 +1214,7 @@ TEST_F(FrameBindingsTest, PropagatesInvalidShadowViewAndUniformWriteFailures)
     auto bindings = createBindings();
     ASSERT_TRUE(bindings);
     auto invalidView = makeView(0);
-    invalidView.lights.emplace_back(panda::DirectionalLight {.shadow = panda::ShadowSettings {}});
+    invalidView.lights.emplace_back(panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}});
     invalidView.camera.viewProjection = glm::mat4 {0.0F};
     const auto invalid = (*bindings)->updateFrame(0, invalidView, {});
     ASSERT_FALSE(invalid);
@@ -1235,7 +1231,7 @@ TEST_F(FrameBindingsTest, PropagatesShadowRecordWriteFailure)
     auto bindings = createBindings();
     ASSERT_TRUE(bindings);
     auto view = makeView(0);
-    view.lights.emplace_back(panda::DirectionalLight {.shadow = panda::ShadowSettings {}});
+    view.lights.emplace_back(panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}});
     EXPECT_CALL(buffers, writeMapped(_, 0, _))
         .Times(3)
         .WillOnce(Return(panda::Result<void> {}))
@@ -1558,7 +1554,7 @@ TEST_F(FrameBindingsTest, MeshRendererUpdatePropagatesBindingFailure)
     auto renderer = createMeshRenderer();
     ASSERT_TRUE(renderer);
     auto view = makeView(0);
-    view.lights.emplace_back(panda::DirectionalLight {.shadow = panda::ShadowSettings {}});
+    view.lights.emplace_back(panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}});
     view.camera.viewProjection = glm::mat4 {0.0F};
 
     const auto updated = (*renderer)->updateFrame(0, view);
@@ -1606,8 +1602,10 @@ TEST_F(FrameBindingsTest, RecordsEveryPointFaceWithItsOwnDynamicShadowViewOffset
     ASSERT_TRUE(renderer);
     auto view = panda::RenderView {};
     view.lights = {
-        panda::SpotLight {.position = {0.0F, 0.0F, 0.0F},  .range = 8.0F,  .shadow = panda::ShadowSettings {}},
-        panda::PointLight {.position = {2.0F, 1.0F, -1.0F}, .range = 12.0F, .shadow = panda::ShadowSettings {}}
+        panda::SpotLight {.position = {0.0F, 0.0F, 0.0F},
+                          .settings = {.rangeMeters = 8.0F, .shadow = panda::ShadowSettings {}} },
+        panda::PointLight {.position = {2.0F, 1.0F, -1.0F},
+                          .settings = {.rangeMeters = 12.0F, .shadow = panda::ShadowSettings {}}}
     };
     ASSERT_TRUE((*renderer)->updateFrame(0, view));
 

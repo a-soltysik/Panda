@@ -29,8 +29,9 @@ are part of Core; there is no separate Geometry target or build switch.
 Scene provides runtime handles, scene-lifetime object IDs, names, TRS hierarchy,
 cached world matrices, perspective and orthographic cameras, directional lights,
 and render-view snapshots. The C++ scene API lives in `panda::scene`, including
-`Scene`, `Entity`, `ObjectId`, `MeshInstance`, `PerspectiveCamera`,
-`OrthographicCamera` and `DirectionalLight`.
+`Scene`, `Entity`, `ObjectId` and `MeshComponent`. Core provides
+`DrawInstance`, `PerspectiveLens`, `OrthographicLens` and shared
+`DirectionalLightSettings`, `PointLightSettings` and `SpotLightSettings`.
 Optional Import and SceneFileIO provide model import and portable scene files.
 Physics provides the CPU simulation module; `Panda::PhysicsScene` binds it to
 Scene when both targets are enabled.

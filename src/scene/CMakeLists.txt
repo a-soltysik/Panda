@@ -3,7 +3,7 @@ panda_add_component(panda_scene
     INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/scene"
     SOURCES Entity.cpp ObjectId.cpp Scene.cpp SceneState.cpp SceneDocumentAdapter.cpp
             SceneRenderViewBuilder.cpp SceneTransformMath.cpp
-    PUBLIC_HEADERS panda/scene/Entity.hpp panda/scene/ObjectId.hpp panda/scene/Scene.hpp panda/scene/SceneSnapshot.hpp
+    PUBLIC_HEADERS panda/scene/Entity.hpp panda/scene/ObjectId.hpp panda/scene/Scene.hpp
     PRIVATE_HEADERS SceneDocument.hpp SceneState.hpp SceneDocumentAdapter.hpp SceneRenderViewBuilder.hpp
                     SceneTransformMath.hpp
     LIBRARIES PUBLIC Panda::Panda)

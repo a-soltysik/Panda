@@ -3,10 +3,12 @@
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
+#include <panda/Overloaded.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/math/Projection.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
+#include <variant>
 
 #include "Math.hpp"
 
@@ -31,16 +33,26 @@ auto isValidLookAt(glm::vec3 position, glm::vec3 target, glm::vec3 up) -> bool
 }
 }
 
-auto createPerspectiveCamera(const PerspectiveCameraDesc& description) -> Result<RenderCamera>
+auto createRenderCamera(const CameraDesc& description) -> Result<RenderCamera>
 {
     if (!isValidLookAt(description.position, description.target, description.up))
     {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Invalid perspective camera pose")};
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Invalid camera pose")};
     }
-    const auto projection = createPerspectiveProjection(description.verticalFieldOfViewRadians,
-                                                        description.aspectRatio,
-                                                        description.nearPlane,
-                                                        description.farPlane);
+    const auto projection =
+        std::visit(::panda::detail::Overloaded {[&description](const PerspectiveLens& lens) {
+                                                    return createPerspectiveProjection(lens.verticalFieldOfViewRadians,
+                                                                                       description.aspectRatio,
+                                                                                       lens.nearPlane,
+                                                                                       lens.farPlane);
+                                                },
+                                                [&description](const OrthographicLens& lens) {
+                                                    return createOrthographicProjection(lens.height,
+                                                                                        description.aspectRatio,
+                                                                                        lens.nearPlane,
+                                                                                        lens.farPlane);
+                                                }},
+                   description.lens);
     if (!projection)
     {
         return std::unexpected {projection.error()};
@@ -48,7 +60,7 @@ auto createPerspectiveCamera(const PerspectiveCameraDesc& description) -> Result
     const auto viewProjection = *projection * glm::lookAtRH(description.position, description.target, description.up);
     if (!isFinite(viewProjection))
     {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Perspective camera matrix is not finite")};
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Camera matrix is not finite")};
     }
     return RenderCamera {.viewProjection = viewProjection, .position = description.position};
 }

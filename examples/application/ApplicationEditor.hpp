@@ -9,22 +9,18 @@
 #include <panda/base/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/scene/Scene.hpp>
-#include <panda/scene/SceneSnapshot.hpp>
 #include <panda/tools/camera/Navigation.hpp>
 #include <panda/tools/debug/Draw.hpp>
 #include <string>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace panda::application
 {
-using CameraLens = std::variant<scene::PerspectiveCamera, scene::OrthographicCamera>;
-
 struct SceneEdits
 {
     std::optional<std::pair<scene::ObjectId, Transform>> transform;
-    std::optional<std::pair<scene::ObjectId, CameraLens>> camera;
+    std::optional<std::pair<scene::ObjectId, panda::CameraLens>> camera;
     std::optional<std::pair<scene::ObjectId, scene::Light>> light;
     std::optional<std::pair<scene::ObjectId, bool>> visible;
     std::optional<std::pair<scene::MaterialId, Material>> material;

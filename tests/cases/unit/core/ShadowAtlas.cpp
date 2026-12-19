@@ -103,11 +103,12 @@ TEST(ShadowAtlas, PacksEveryLightInTheMaximumShadowedSmokeWorkload)
     auto view = panda::RenderView {};
     view.camera.position = {0.0F, 0.0F, 5.0F};
     view.lights.reserve(65);
-    view.lights.emplace_back(panda::DirectionalLight {.shadow = panda::ShadowSettings {}});
+    view.lights.emplace_back(panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}});
     for (auto index = std::uint32_t {}; index < 64; ++index)
     {
-        view.lights.emplace_back(
-            panda::PointLight {.range = 8.0F, .shadow = panda::ShadowSettings {.resolution = 256U}});
+        view.lights.emplace_back(panda::PointLight {
+            .settings = {.rangeMeters = 8.0F, .shadow = panda::ShadowSettings {.resolution = 256U}}
+        });
     }
 
     const auto plan = panda::core::vulkan::renderer::buildShadowAtlasPlan(view);
@@ -130,9 +131,11 @@ TEST(ShadowAtlas, BuildsOnlyRequestedLightViewsWithPointFacesInOrder)
 {
     auto view = panda::RenderView {};
     view.lights = {
-        panda::SpotLight {.position = {0.0F, 1.0F, 2.0F},  .range = 8.0F,  .shadow = {}                      },
-        panda::PointLight {.position = {2.0F, 1.0F, -1.0F}, .range = 12.0F, .shadow = panda::ShadowSettings {}},
-        panda::SpotLight {.position = {0.0F, 0.0F, 0.0F},  .range = 6.0F,  .shadow = panda::ShadowSettings {}}
+        panda::SpotLight {.position = {0.0F, 1.0F, 2.0F},  .settings = {.rangeMeters = 8.0F, .shadow = {}}},
+        panda::PointLight {.position = {2.0F, 1.0F, -1.0F},
+                          .settings = {.rangeMeters = 12.0F, .shadow = panda::ShadowSettings {}}          },
+        panda::SpotLight {.position = {0.0F, 0.0F, 0.0F},
+                          .settings = {.rangeMeters = 6.0F, .shadow = panda::ShadowSettings {}}           }
     };
 
     const auto plan = panda::core::vulkan::renderer::buildShadowAtlasPlan(view);
@@ -154,10 +157,10 @@ TEST(ShadowAtlas, BuildsAViewForAFullHemisphereSpotLight)
     auto view = panda::RenderView {};
     view.lights.emplace_back(panda::SpotLight {
         .position = {0.0F, 1.0F, 2.0F},
-        .range = 8.0F,
-        .innerConeAngleRadians = 0.0F,
-        .outerConeAngleRadians = std::numbers::pi_v<float> / 2.0F,
-        .shadow = panda::ShadowSettings {}
+        .settings = {.rangeMeters = 8.0F,
+                     .innerConeAngleRadians = 0.0F,
+                     .outerConeAngleRadians = std::numbers::pi_v<float> / 2.0F,
+                     .shadow = panda::ShadowSettings {}}
     });
 
     const auto plan = panda::core::vulkan::renderer::buildShadowAtlasPlan(view);

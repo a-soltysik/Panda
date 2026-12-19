@@ -15,7 +15,9 @@
 #include <panda/diagnostics/Logger.hpp>
 #include <panda/geometry/Cube.hpp>
 #include <panda/math/Transform.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/FrameResult.hpp>
+#include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/Scene.hpp>
@@ -47,8 +49,8 @@ auto createObject(panda::scene::Scene& scene,
                   panda::Transform transform,
                   glm::vec4 tint) -> panda::scene::Entity
 {
-    const auto object = panda::expect(scene.createEntity({.name = name, .transform = transform}), "Create object");
-    panda::expect(scene.setMesh(object, panda::scene::MeshInstance {.mesh = cube, .tint = tint}), "Attach cube mesh");
+    const auto object = panda::expect(scene.createEntity({.name = name, .localTransform = transform}), "Create object");
+    panda::expect(scene.setMesh(object, panda::scene::MeshComponent {.mesh = cube, .tint = tint}), "Attach cube mesh");
     return object;
 }
 
@@ -58,20 +60,20 @@ void addCameraAndLight(panda::scene::Scene& scene)
     const auto camera = panda::expect(
         scene.createEntity({
             .name = "Camera",
-            .transform = {.position = cameraPosition,
-                          .rotation = glm::quatLookAtRH(glm::normalize(-cameraPosition), {0.0F, 1.0F, 0.0F})}
+            .localTransform = {.position = cameraPosition,
+                               .rotation = glm::quatLookAtRH(glm::normalize(-cameraPosition), {0.0F, 1.0F, 0.0F})}
     }),
         "Create camera");
-    panda::expect(scene.setCamera(camera, panda::scene::PerspectiveCamera {.verticalFieldOfViewRadians = 0.72F}),
+    panda::expect(scene.setCamera(camera, panda::PerspectiveLens {.verticalFieldOfViewRadians = 0.72F}),
                   "Attach camera lens");
     panda::expect(scene.setActiveCamera(camera), "Select camera");
-    const auto light =
-        panda::expect(scene.createEntity(
-                          {.name = "Key light",
-                           .transform = {.rotation = glm::quatLookAtRH(glm::normalize(glm::vec3 {-0.45F, -0.8F, -0.4F}),
-                                                                       {0.0F, 1.0F, 0.0F})}}),
-                      "Create directional light");
-    panda::expect(scene.setLight(light, panda::scene::DirectionalLight {}), "Attach directional light");
+    const auto light = panda::expect(
+        scene.createEntity(
+            {.name = "Key light",
+             .localTransform = {.rotation = glm::quatLookAtRH(glm::normalize(glm::vec3 {-0.45F, -0.8F, -0.4F}),
+                                                              {0.0F, 1.0F, 0.0F})}}),
+        "Create directional light");
+    panda::expect(scene.setLight(light, panda::DirectionalLightSettings {}), "Attach directional light");
 }
 
 auto createHierarchy(panda::scene::Scene& scene, const panda::Mesh& cube) -> Articulation
@@ -103,7 +105,7 @@ auto createHierarchy(panda::scene::Scene& scene, const panda::Mesh& cube) -> Art
     panda::expect(scene.setParent(upperBar, upper), "Parent upper beam");
 
     const auto lowerArmPivot =
-        panda::expect(scene.createEntity({.name = "Joint", .transform = {.position = {1.32F, 0.0F, 0.0F}}}),
+        panda::expect(scene.createEntity({.name = "Joint", .localTransform = {.position = {1.32F, 0.0F, 0.0F}}}),
                       "Create joint");
     panda::expect(scene.setParent(lowerArmPivot, upper), "Parent joint to upper arm");
     const auto lowerBar = createObject(scene,

@@ -59,14 +59,14 @@ auto createSceneResources(const panda::Engine& engine) -> SceneResources
 
 auto createCamera(glm::uvec2 extent) -> panda::RenderCamera
 {
-    return panda::expect(panda::createPerspectiveCamera({
+    return panda::expect(panda::createRenderCamera({
                              .position = {3.0F, 2.4F, 4.0F},
                              .target = {},
                              .up = {0.0F, 1.0F, 0.0F},
-                             .verticalFieldOfViewRadians = glm::radians(48.0F),
                              .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
-                             .nearPlane = 0.1F,
-                             .farPlane = 20.0F
+                             .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(48.0F),
+                                          .nearPlane = 0.1F,
+                                          .farPlane = 20.0F}
     }),
                          "Create camera");
 }
@@ -76,7 +76,7 @@ auto createView(const SceneResources& resources, glm::uvec2 extent) -> panda::Re
     auto material = panda::Material {};
     material.baseColorTexture = resources.texture;
     return {.camera = createCamera(extent),
-            .lights = {panda::DirectionalLight {.direction = {-0.5F, -0.8F, -0.6F}, .shadow = {}}},
+            .lights = {panda::DirectionalLight {.direction = {-0.5F, -0.8F, -0.6F}, .settings = {.shadow = {}}}},
             .meshes = {{.mesh = resources.cube, .material = material, .shaderResources = {}}},
             .environment = {},
             .skybox = {},

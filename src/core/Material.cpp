@@ -9,6 +9,11 @@
 
 namespace panda
 {
+auto createStudioMaterial() -> Material
+{
+    return Material {};
+}
+
 auto Material::isCompatibleForInstancing(const Material& other) const noexcept -> bool
 {
     return model == other.model && glm::all(glm::equal(baseColor, other.baseColor)) &&

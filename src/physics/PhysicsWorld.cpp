@@ -11,6 +11,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <panda/Overloaded.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/physics/PhysicsWorld.hpp>
@@ -23,7 +24,6 @@
 
 #include "Collision.hpp"
 #include "Math.hpp"
-#include "Overloaded.hpp"
 #include "PhysicsWorldState.hpp"
 
 namespace panda::physics

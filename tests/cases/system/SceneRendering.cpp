@@ -11,6 +11,7 @@
 #include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
+#include <panda/rendering/Camera.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -20,7 +21,6 @@
 #include <panda/resources/Texture.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/Scene.hpp>
-#include <panda/scene/SceneSnapshot.hpp>
 #include <panda/submission/SubmissionManager.hpp>
 #include <panda/tools/debug/Draw.hpp>
 #include <test/application_shader/ShaderResources.hpp>
@@ -43,7 +43,7 @@ protected:
     {
         const auto camera = scene.createEntity({.name = "Camera"});
         ASSERT_TRUE(camera);
-        ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+        ASSERT_TRUE(scene.setCamera(*camera, panda::PerspectiveLens {}));
         ASSERT_TRUE(scene.setActiveCamera(*camera));
     }
 
@@ -83,6 +83,7 @@ protected:
 struct SceneRoundTripFixture
 {
     panda::scene::Scene scene;
+    panda::scene::Entity orthographicCamera;
     panda::scene::SceneSettings settings;
     panda::Mesh mesh;
     panda::Texture baseColorTexture;
@@ -149,34 +150,40 @@ void registerSceneRoundTripMaterial(SceneRoundTripFixture& fixture)
     fixture.material.emissive = {0.1F, 0.2F, 0.3F};
     fixture.material.normalScale = 0.8F;
     fixture.material.occlusionStrength = 0.6F;
-    const auto materialId = fixture.scene.registerMaterial(fixture.material);
+    const auto materialId = fixture.scene.createMaterial(fixture.material);
     ASSERT_TRUE(materialId);
     fixture.materialId = *materialId;
 }
 
 void createSceneRoundTripMeshObject(SceneRoundTripFixture& fixture, const panda::scene::Entity& parent);
+void createSceneRoundTripCameras(SceneRoundTripFixture& fixture);
 void addSceneRoundTripDirectionalLight(SceneRoundTripFixture& fixture);
 void addSceneRoundTripPointLight(SceneRoundTripFixture& fixture);
 void addSceneRoundTripSpotLight(SceneRoundTripFixture& fixture);
 
 void createSceneRoundTripObjects(SceneRoundTripFixture& fixture)
 {
-    const auto camera = fixture.scene.createEntity({.name = "Camera"});
-    const auto orthographicCamera = fixture.scene.createEntity({.name = "Orthographic camera"});
-    ASSERT_TRUE(camera);
-    ASSERT_TRUE(orthographicCamera);
-    ASSERT_TRUE(fixture.scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
-    ASSERT_TRUE(fixture.scene.setActiveCamera(*camera));
-    ASSERT_TRUE(
-        fixture.scene.setOrthographicCamera(*orthographicCamera, panda::scene::OrthographicCamera {.height = 12.0F}));
-    ASSERT_TRUE(fixture.scene.setVisible(*orthographicCamera, false));
-    createSceneRoundTripMeshObject(fixture, *orthographicCamera);
+    createSceneRoundTripCameras(fixture);
+    createSceneRoundTripMeshObject(fixture, fixture.orthographicCamera);
 
     addSceneRoundTripDirectionalLight(fixture);
     addSceneRoundTripPointLight(fixture);
     addSceneRoundTripSpotLight(fixture);
-    fixture.scene.setEnvironment(fixture.environment);
-    fixture.scene.setSkybox(fixture.skybox);
+    ASSERT_TRUE(fixture.scene.setEnvironment(fixture.environment));
+    ASSERT_TRUE(fixture.scene.setSkybox(fixture.skybox));
+}
+
+void createSceneRoundTripCameras(SceneRoundTripFixture& fixture)
+{
+    const auto camera = fixture.scene.createEntity({.name = "Camera"});
+    const auto orthographicCamera = fixture.scene.createEntity({.name = "Orthographic camera"});
+    ASSERT_TRUE(camera);
+    ASSERT_TRUE(orthographicCamera);
+    ASSERT_TRUE(fixture.scene.setCamera(*camera, panda::PerspectiveLens {}));
+    ASSERT_TRUE(fixture.scene.setActiveCamera(*camera));
+    ASSERT_TRUE(fixture.scene.setCamera(*orthographicCamera, panda::OrthographicLens {.height = 12.0F}));
+    ASSERT_TRUE(fixture.scene.setVisible(*orthographicCamera, false));
+    fixture.orthographicCamera = *orthographicCamera;
 }
 
 void createSceneRoundTripMeshObject(SceneRoundTripFixture& fixture, const panda::scene::Entity& parent)
@@ -184,8 +191,8 @@ void createSceneRoundTripMeshObject(SceneRoundTripFixture& fixture, const panda:
     const auto object = fixture.scene.createEntity({.name = "Mesh"});
     ASSERT_TRUE(object);
     ASSERT_TRUE(fixture.scene.setParent(*object, parent));
-    ASSERT_TRUE(fixture.scene.setMesh(*object, panda::scene::MeshInstance {.mesh = fixture.mesh}));
-    ASSERT_TRUE(fixture.scene.setSceneMaterial(*object, fixture.materialId));
+    ASSERT_TRUE(fixture.scene.setMesh(*object, panda::scene::MeshComponent {.mesh = fixture.mesh}));
+    ASSERT_TRUE(fixture.scene.setEntityMaterial(*object, fixture.materialId));
 }
 
 void addSceneRoundTripDirectionalLight(SceneRoundTripFixture& fixture)
@@ -193,18 +200,18 @@ void addSceneRoundTripDirectionalLight(SceneRoundTripFixture& fixture)
     const auto directionalLight = fixture.scene.createEntity({.name = "Directional light"});
     ASSERT_TRUE(directionalLight);
     ASSERT_TRUE(fixture.scene.setLight(*directionalLight,
-                                       panda::scene::DirectionalLight {.intensity = 2.0F,
-                                                                       .shadow = panda::ShadowSettings {},
-                                                                       .shadowCoverageMeters = 40.0F}));
+                                       panda::DirectionalLightSettings {.intensity = 2.0F,
+                                                                        .shadow = panda::ShadowSettings {},
+                                                                        .shadowCoverageMeters = 40.0F}));
 }
 
 void addSceneRoundTripPointLight(SceneRoundTripFixture& fixture)
 {
     const auto pointLight = fixture.scene.createEntity({.name = "Point light"});
     ASSERT_TRUE(pointLight);
-    ASSERT_TRUE(
-        fixture.scene.setLight(*pointLight,
-                               panda::scene::PointLight {.intensity = 1.5F, .range = 8.0F, .shadow = std::nullopt}));
+    ASSERT_TRUE(fixture.scene.setLight(
+        *pointLight,
+        panda::PointLightSettings {.intensity = 1.5F, .rangeMeters = 8.0F, .shadow = std::nullopt}));
     ASSERT_TRUE(fixture.scene.setVisible(*pointLight, false));
 }
 
@@ -213,10 +220,10 @@ void addSceneRoundTripSpotLight(SceneRoundTripFixture& fixture)
     const auto spotLight = fixture.scene.createEntity({.name = "Spot light"});
     ASSERT_TRUE(spotLight);
     ASSERT_TRUE(fixture.scene.setLight(*spotLight,
-                                       panda::scene::SpotLight {.range = 10.0F,
-                                                                .innerConeAngleRadians = 0.2F,
-                                                                .outerConeAngleRadians = 0.4F,
-                                                                .shadow = std::nullopt}));
+                                       panda::SpotLightSettings {.rangeMeters = 10.0F,
+                                                                 .innerConeAngleRadians = 0.2F,
+                                                                 .outerConeAngleRadians = 0.4F,
+                                                                 .shadow = std::nullopt}));
 }
 
 void prepareSceneRoundTrip(SceneRoundTripFixture& fixture, const panda::Engine& engine)
@@ -293,20 +300,20 @@ void expectSerializedOrthographicCamera(const panda::scene::detail::SceneDocumen
     });
     ASSERT_NE(camera, document.objects.end());
     ASSERT_TRUE(camera->camera);
-    EXPECT_TRUE(std::holds_alternative<panda::scene::OrthographicCamera>(*camera->camera));
+    EXPECT_TRUE(std::holds_alternative<panda::OrthographicLens>(*camera->camera));
     EXPECT_FALSE(camera->visible);
 }
 
 void expectSerializedLights(const panda::scene::detail::SceneDocument& document)
 {
     EXPECT_TRUE(std::ranges::any_of(document.objects, [](const auto& entry) {
-        return entry.light && std::holds_alternative<panda::scene::DirectionalLight>(*entry.light);
+        return entry.light && std::holds_alternative<panda::DirectionalLightSettings>(*entry.light);
     }));
     EXPECT_TRUE(std::ranges::any_of(document.objects, [](const auto& entry) {
-        return entry.light && std::holds_alternative<panda::scene::PointLight>(*entry.light) && !entry.visible;
+        return entry.light && std::holds_alternative<panda::PointLightSettings>(*entry.light) && !entry.visible;
     }));
     EXPECT_TRUE(std::ranges::any_of(document.objects, [](const auto& entry) {
-        return entry.light && std::holds_alternative<panda::scene::SpotLight>(*entry.light);
+        return entry.light && std::holds_alternative<panda::SpotLightSettings>(*entry.light);
     }));
 }
 
@@ -364,7 +371,7 @@ void expectRestoredMaterialTextures(const SceneRoundTripFixture& fixture, const 
 
 void expectRestoredMaterial(const SceneRoundTripFixture& fixture, const panda::scene::Scene& restored)
 {
-    const auto material = restored.getRegisteredMaterial(fixture.materialId);
+    const auto material = restored.getMaterial(fixture.materialId);
     ASSERT_TRUE(material);
     expectRestoredMaterialAppearance(*material, fixture.material);
     expectRestoredMaterialSurface(*material, fixture.material);
@@ -435,14 +442,14 @@ TEST_F(SceneRenderingSystem, BuildsHeadlessSnapshotAndRetainsDeletedObjectMesh)
     selectCamera(scene);
     auto mesh = activeEngine().getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
-    const auto object = scene.createEntity({.name = {}, .transform = {.position = {2.0F, 0.0F, 0.0F}}});
+    const auto object = scene.createEntity({.name = {}, .localTransform = {.position = {2.0F, 0.0F, 0.0F}}});
     ASSERT_TRUE(object);
     auto material = panda::Material {};
     material.metallic = 0.75F;
     material.roughness = 0.25F;
-    const auto materialId = scene.registerMaterial(material);
+    const auto materialId = scene.createMaterial(material);
     ASSERT_TRUE(materialId);
-    ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *materialId}));
+    ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshComponent {.mesh = *mesh, .materialId = *materialId}));
     auto moved = std::move(scene);
     EXPECT_TRUE(moved.isAlive(*object));
     const auto view = moved.createRenderView(1.5F);
@@ -469,12 +476,12 @@ TEST_F(SceneRenderingSystem, RestoresSharedMeshAndKeepsItsDocumentId)
     EXPECT_EQ(panda::Mesh {*mesh}.getId(), mesh->getId());
     auto studio = panda::Material {};
     studio.roughness = 0.25F;
-    ASSERT_TRUE(scene.setRegisteredMaterial(panda::scene::studioMaterialId, studio));
+    ASSERT_TRUE(scene.setMaterial(panda::scene::studioMaterialId, studio));
     for (const auto* name : {"Body", "Wheel"})
     {
         const auto object = scene.createEntity({.name = name});
         ASSERT_TRUE(object);
-        ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh}));
+        ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshComponent {.mesh = *mesh}));
     }
     const auto saved = panda::scene::detail::SceneDocumentAdapter::exportDocument(scene);
     ASSERT_TRUE(saved) << saved.error().message;
@@ -617,7 +624,7 @@ TEST_F(SceneRenderingSystem, RejectsNewAssetsAfterImportedAssetIdsAreExhausted)
     ASSERT_TRUE(texturedScene) << texturedScene.error().message;
     auto texturedMaterial = panda::Material {};
     texturedMaterial.baseColorTexture = *additionalTexture;
-    ASSERT_TRUE(texturedScene->registerMaterial(std::move(texturedMaterial)));
+    ASSERT_TRUE(texturedScene->createMaterial(std::move(texturedMaterial)));
     const auto textureExport = panda::scene::detail::SceneDocumentAdapter::exportDocument(*texturedScene);
     ASSERT_FALSE(textureExport);
     EXPECT_EQ(textureExport.error().code, panda::ErrorCode::NotSerializable);
@@ -626,7 +633,7 @@ TEST_F(SceneRenderingSystem, RejectsNewAssetsAfterImportedAssetIdsAreExhausted)
     ASSERT_TRUE(shaderScene) << shaderScene.error().message;
     auto shaderMaterial = panda::Material {};
     shaderMaterial.shaderProgram = *program;
-    ASSERT_TRUE(shaderScene->registerMaterial(std::move(shaderMaterial)));
+    ASSERT_TRUE(shaderScene->createMaterial(std::move(shaderMaterial)));
     const auto shaderExport = panda::scene::detail::SceneDocumentAdapter::exportDocument(*shaderScene);
     ASSERT_FALSE(shaderExport);
     EXPECT_EQ(shaderExport.error().code, panda::ErrorCode::NotSerializable);
@@ -645,12 +652,13 @@ TEST_F(SceneRenderingSystem, RejectsUnknownMaterialAndPreservesMeshAssignmentInS
     ASSERT_TRUE(scene.setVisible(*object, false));
     auto material = panda::Material {};
     material.roughness = 0.25F;
-    const auto materialId = scene.registerMaterial(material);
+    const auto materialId = scene.createMaterial(material);
     ASSERT_TRUE(materialId);
-    ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *materialId}));
+    ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshComponent {.mesh = *mesh, .materialId = *materialId}));
 
     const auto result =
-        scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh, .materialId = panda::scene::MaterialId {99}});
+        scene.setMesh(*object,
+                      panda::scene::MeshComponent {.mesh = *mesh, .materialId = panda::scene::MaterialId {99}});
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
 
@@ -699,12 +707,12 @@ TEST_F(SceneRenderingSystem, BatchesCompatibleOpaqueObjectsAndKeepsBlendOrdering
         activeEngine().getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
 
-    const auto first = scene.createEntity({.name = {}, .transform = {.position = {-1.0F, 0.0F, 0.0F}}});
-    const auto second = scene.createEntity({.name = {}, .transform = {.position = {1.0F, 0.0F, 0.0F}}});
+    const auto first = scene.createEntity({.name = {}, .localTransform = {.position = {-1.0F, 0.0F, 0.0F}}});
+    const auto second = scene.createEntity({.name = {}, .localTransform = {.position = {1.0F, 0.0F, 0.0F}}});
     const auto differentMaterial = scene.createEntity({});
-    const auto mirrored = scene.createEntity({.name = {}, .transform = {.scale = {-1.0F, 1.0F, 1.0F}}});
-    const auto firstBlend = scene.createEntity({.name = {}, .transform = {.position = {-0.5F, 0.0F, 0.0F}}});
-    const auto secondBlend = scene.createEntity({.name = {}, .transform = {.position = {0.5F, 0.0F, 0.0F}}});
+    const auto mirrored = scene.createEntity({.name = {}, .localTransform = {.scale = {-1.0F, 1.0F, 1.0F}}});
+    const auto firstBlend = scene.createEntity({.name = {}, .localTransform = {.position = {-0.5F, 0.0F, 0.0F}}});
+    const auto secondBlend = scene.createEntity({.name = {}, .localTransform = {.position = {0.5F, 0.0F, 0.0F}}});
     ASSERT_TRUE(first);
     ASSERT_TRUE(second);
     ASSERT_TRUE(differentMaterial);
@@ -713,28 +721,28 @@ TEST_F(SceneRenderingSystem, BatchesCompatibleOpaqueObjectsAndKeepsBlendOrdering
     ASSERT_TRUE(secondBlend);
 
     ASSERT_TRUE(scene.setMesh(*first,
-                              panda::scene::MeshInstance {
+                              panda::scene::MeshComponent {
                                   .mesh = *mesh,
                                   .tint = {1.0F, 0.0F, 0.0F, 1.0F}
     }));
     ASSERT_TRUE(scene.setMesh(*second,
-                              panda::scene::MeshInstance {
+                              panda::scene::MeshComponent {
                                   .mesh = *mesh,
                                   .tint = {0.0F, 1.0F, 0.0F, 1.0F}
     }));
     auto changedMaterial = panda::Material {};
     changedMaterial.baseColor = {0.5F, 0.5F, 0.5F, 1.0F};
-    const auto changedMaterialId = scene.registerMaterial(changedMaterial);
+    const auto changedMaterialId = scene.createMaterial(changedMaterial);
     ASSERT_TRUE(changedMaterialId);
     ASSERT_TRUE(scene.setMesh(*differentMaterial,
-                              panda::scene::MeshInstance {.mesh = *mesh, .materialId = *changedMaterialId}));
-    ASSERT_TRUE(scene.setMesh(*mirrored, panda::scene::MeshInstance {.mesh = *mesh}));
+                              panda::scene::MeshComponent {.mesh = *mesh, .materialId = *changedMaterialId}));
+    ASSERT_TRUE(scene.setMesh(*mirrored, panda::scene::MeshComponent {.mesh = *mesh}));
     auto blended = panda::Material {};
     blended.alphaMode = panda::AlphaMode::Blend;
-    const auto blendedId = scene.registerMaterial(blended);
+    const auto blendedId = scene.createMaterial(blended);
     ASSERT_TRUE(blendedId);
-    ASSERT_TRUE(scene.setMesh(*firstBlend, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *blendedId}));
-    ASSERT_TRUE(scene.setMesh(*secondBlend, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *blendedId}));
+    ASSERT_TRUE(scene.setMesh(*firstBlend, panda::scene::MeshComponent {.mesh = *mesh, .materialId = *blendedId}));
+    ASSERT_TRUE(scene.setMesh(*secondBlend, panda::scene::MeshComponent {.mesh = *mesh, .materialId = *blendedId}));
 
     const auto view = scene.createRenderView(1.0F);
 
@@ -762,7 +770,7 @@ TEST_F(SceneRenderingSystem, StartsEmptyAndRendersExplicitlyCreatedCameraAndLigh
 
     const auto camera = scene.createEntity({.name = "Camera"});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene.setCamera(*camera, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(*camera, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
     const auto unlitView = scene.createRenderView(16.0F / 9.0F);
     ASSERT_TRUE(unlitView);
@@ -779,16 +787,16 @@ TEST_F(SceneRenderingSystem, StartsEmptyAndRendersExplicitlyCreatedCameraAndLigh
 
     const auto light = scene.createEntity({.name = "Sun"});
     ASSERT_TRUE(light);
-    ASSERT_TRUE(scene.setLight(*light, panda::scene::DirectionalLight {}));
+    ASSERT_TRUE(scene.setLight(*light, panda::DirectionalLightSettings {}));
     const auto litView = scene.createRenderView(16.0F / 9.0F);
     ASSERT_TRUE(litView);
     ASSERT_EQ(litView->lights.size(), 1U);
-    EXPECT_FLOAT_EQ(std::get<panda::DirectionalLight>(litView->lights.front()).intensity, 3.0F);
-    ASSERT_TRUE(scene.setLight(*light, panda::scene::DirectionalLight {.intensity = 1.5F, .shadow = {}}));
+    EXPECT_FLOAT_EQ(std::get<panda::DirectionalLight>(litView->lights.front()).settings.intensity, 3.0F);
+    ASSERT_TRUE(scene.setLight(*light, panda::DirectionalLightSettings {.intensity = 1.5F, .shadow = {}}));
     const auto editedLightView = scene.createRenderView(16.0F / 9.0F);
     ASSERT_TRUE(editedLightView);
     ASSERT_EQ(editedLightView->lights.size(), 1U);
-    EXPECT_FLOAT_EQ(std::get<panda::DirectionalLight>(editedLightView->lights.front()).intensity, 1.5F);
+    EXPECT_FLOAT_EQ(std::get<panda::DirectionalLight>(editedLightView->lights.front()).settings.intensity, 1.5F);
 }
 
 TEST_F(SceneRenderingSystem, ClonesAndAssignsMaterialsAtomically)
@@ -798,26 +806,26 @@ TEST_F(SceneRenderingSystem, ClonesAndAssignsMaterialsAtomically)
     auto scene = panda::scene::Scene {};
     auto material = panda::Material {};
     material.roughness = 0.25F;
-    const auto sharedMaterial = scene.registerMaterial(material);
+    const auto sharedMaterial = scene.createMaterial(material);
     ASSERT_TRUE(sharedMaterial);
     const auto first = scene.createEntity();
     const auto second = scene.createEntity();
     ASSERT_TRUE(first);
     ASSERT_TRUE(second);
-    ASSERT_TRUE(scene.setMesh(*first, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *sharedMaterial}));
-    ASSERT_TRUE(scene.setMesh(*second, panda::scene::MeshInstance {.mesh = *mesh, .materialId = *sharedMaterial}));
-    const auto clone = scene.cloneMaterialForEntity(*first);
+    ASSERT_TRUE(scene.setMesh(*first, panda::scene::MeshComponent {.mesh = *mesh, .materialId = *sharedMaterial}));
+    ASSERT_TRUE(scene.setMesh(*second, panda::scene::MeshComponent {.mesh = *mesh, .materialId = *sharedMaterial}));
+    const auto clone = scene.cloneAndAssignMaterial(*first);
     ASSERT_TRUE(clone);
     EXPECT_NE(*clone, *sharedMaterial);
     const auto snapshot = scene.getSnapshot();
     EXPECT_EQ(snapshot.objects.at(0).mesh->materialId, *clone);
     EXPECT_EQ(snapshot.objects.at(1).mesh->materialId, *sharedMaterial);
-    EXPECT_FLOAT_EQ(scene.getRegisteredMaterial(*clone)->roughness, material.roughness);
-    EXPECT_FALSE(scene.cloneMaterialForEntity(panda::scene::Entity {}));
+    EXPECT_FLOAT_EQ(scene.getMaterial(*clone)->roughness, material.roughness);
+    EXPECT_FALSE(scene.cloneAndAssignMaterial(panda::scene::Entity {}));
     const auto objectWithoutMesh = scene.createEntity();
     ASSERT_TRUE(objectWithoutMesh);
     const auto materialsBeforeFailure = scene.getSnapshot().materials.size();
-    EXPECT_FALSE(scene.cloneMaterialForEntity(*objectWithoutMesh));
+    EXPECT_FALSE(scene.cloneAndAssignMaterial(*objectWithoutMesh));
     EXPECT_EQ(scene.getSnapshot().materials.size(), materialsBeforeFailure);
 }
 
@@ -937,7 +945,7 @@ TEST(ScenePublicApi, ExercisesObjectIdentityAndOrthographicCameraApi)
 
     const auto camera = scene.createEntity({.name = "Orthographic camera"});
     ASSERT_TRUE(camera);
-    ASSERT_TRUE(scene.setOrthographicCamera(*camera, panda::scene::OrthographicCamera {}));
+    ASSERT_TRUE(scene.setCamera(*camera, panda::OrthographicLens {}));
     ASSERT_TRUE(scene.setActiveCamera(*camera));
     ASSERT_TRUE(scene.createRenderView(1.0F));
 
@@ -946,8 +954,8 @@ TEST(ScenePublicApi, ExercisesObjectIdentityAndOrthographicCameraApi)
     auto mesh = created->getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
     ASSERT_TRUE(scene.setParent(*child, *camera));
-    ASSERT_TRUE(scene.setMesh(*child, panda::scene::MeshInstance {.mesh = *mesh}));
-    ASSERT_TRUE(scene.setLight(*child, panda::scene::DirectionalLight {}));
+    ASSERT_TRUE(scene.setMesh(*child, panda::scene::MeshComponent {.mesh = *mesh}));
+    ASSERT_TRUE(scene.setLight(*child, panda::DirectionalLightSettings {}));
     ASSERT_TRUE(scene.destroySubtree(*camera));
 
     const auto survivor = scene.createEntity();
@@ -967,7 +975,7 @@ TEST_F(SceneRenderingSystem, RejectsMeshesFromAnotherEngineBeforeSubmission)
     selectCamera(scene);
     const auto object = scene.createEntity();
     ASSERT_TRUE(object);
-    ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh}));
+    ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshComponent {.mesh = *mesh}));
     const auto view = scene.createRenderView(1.0F);
     ASSERT_TRUE(view);
     ASSERT_TRUE(renderTarget.isValid());
@@ -999,7 +1007,7 @@ TEST_F(SceneRenderingSystem, RejectsTexturesFromAnotherEngineBeforeSubmission)
     ASSERT_TRUE(object);
     auto mesh = activeEngine().getResourceManager().createMeshForGeometry(panda::test::makeTestTriangleGeometry());
     ASSERT_TRUE(mesh);
-    ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshInstance {.mesh = *mesh}));
+    ASSERT_TRUE(scene.setMesh(*object, panda::scene::MeshComponent {.mesh = *mesh}));
     auto view = scene.createRenderView(1.0F);
     ASSERT_TRUE(view);
     view->meshes.front().material.baseColorTexture = *texture;
@@ -1035,7 +1043,7 @@ TEST_F(SceneRenderingSystem, MovingScenePreservesIdentity)
                                         {
                                             .position = {1.0F, 2.0F, 3.0F}
     }));
-    ASSERT_TRUE(scene.getWorldTransform(*entity));
+    ASSERT_TRUE(scene.getWorldMatrix(*entity));
     const auto parent = scene.getParent(*entity);
     ASSERT_TRUE(parent);
     EXPECT_FALSE(*parent);
@@ -1049,7 +1057,7 @@ TEST_F(SceneRenderingSystem, MovingScenePreservesIdentity)
     EXPECT_EQ(childParent->value_or(panda::scene::Entity {}), *entity);
     ASSERT_TRUE(scene.destroySubtree(*child));
     ASSERT_TRUE(scene.setMesh(*entity, std::nullopt));
-    ASSERT_TRUE(scene.setCamera(*entity, panda::scene::PerspectiveCamera {}));
+    ASSERT_TRUE(scene.setCamera(*entity, panda::PerspectiveLens {}));
     ASSERT_TRUE(scene.setActiveCamera(*entity));
     ASSERT_TRUE(scene.setLight(*entity, std::nullopt));
     ASSERT_TRUE(scene.setVisible(*entity, true));

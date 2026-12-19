@@ -8,7 +8,8 @@ add_executable(Panda::Example::App ALIAS panda_example_app)
 set_target_properties(panda_example_app PROPERTIES
     FOLDER "Panda/Examples"
     UNITY_BUILD "${PANDA_ENABLE_UNITY}")
-target_link_libraries(panda_example_app PRIVATE Panda::SceneFileIO Panda::Import Panda::Tools Panda::Window)
+target_link_libraries(panda_example_app PRIVATE
+    Panda::SceneFileIO Panda::Import Panda::Tools Panda::Window panda_base)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/assets/fruit"
                     "${CMAKE_CURRENT_BINARY_DIR}/assets/furniture"
                     "${CMAKE_CURRENT_BINARY_DIR}/assets/studio")

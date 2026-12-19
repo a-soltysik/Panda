@@ -48,14 +48,14 @@ static_assert(sizeof(ParticleDrawParameters) == 4U * sizeof(float));
 
 auto createCamera(glm::uvec2 extent) -> panda::RenderCamera
 {
-    return panda::expect(panda::createPerspectiveCamera({
-                             .position = {1.2F, 1.4F, 2.0F},
-                             .target = {0.0F, 0.8F, 0.0F},
-                             .up = {0.0F, 1.0F, 0.0F},
-                             .verticalFieldOfViewRadians = glm::radians(55.0F),
+    return panda::expect(panda::createRenderCamera({
+                             .position = {1.2F,                                              1.4F, 2.0F},
+                             .target = {0.0F,                                              0.8F, 0.0F},
+                             .up = {0.0F,                                              1.0F, 0.0F},
                              .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
-                             .nearPlane = 0.1F,
-                             .farPlane = 30.0F
+                             .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(55.0F),
+                                          .nearPlane = 0.1F,
+                                          .farPlane = 30.0F                                            }
     }),
                          "Create camera");
 }

@@ -598,9 +598,9 @@ void MeshRenderer::recordInstancedMeshDraw(vk::CommandBuffer command,
     const auto& mesh = *::panda::detail::MeshResource::getResource(draw.mesh);
     const auto vertexBuffer = mesh.getVertexBuffer()->getNative();
     static constexpr auto vertexOffset = vk::DeviceSize {};
-    const auto instanceBuffer = _bindings->getMeshInstanceBuffer(frameIndex);
+    const auto instanceBuffer = _bindings->getDrawInstanceBuffer(frameIndex);
     const auto buffers = std::array {vertexBuffer, instanceBuffer};
-    const auto offsets = std::array {vertexOffset, _bindings->getMeshInstanceOffset(frameIndex, pass.drawIndex)};
+    const auto offsets = std::array {vertexOffset, _bindings->getDrawInstanceOffset(frameIndex, pass.drawIndex)};
     command.bindVertexBuffers(0, static_cast<std::uint32_t>(buffers.size()), buffers.data(), offsets.data());
     recordMeshDraw(command, mesh, static_cast<std::uint32_t>(draw.instances.size()), 0);
 }

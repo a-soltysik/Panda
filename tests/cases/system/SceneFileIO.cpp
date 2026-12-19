@@ -184,14 +184,14 @@ TEST_F(SceneFileIOSystem, ImportedGltfDoubleSidedMaterialRendersFromBothSides)
     })
     {
         view.meshes.front().material = material->material;
-        const auto camera = panda::createPerspectiveCamera({
+        const auto camera = panda::createRenderCamera({
             .position = {0.0F, 0.0F, side},
             .target = {},
             .up = {0.0F, 1.0F, 0.0F},
-            .verticalFieldOfViewRadians = 1.04719755F,
             .aspectRatio = 1.0F,
-            .nearPlane = 0.1F,
-            .farPlane = 10.0F
+            .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = 1.04719755F,
+                         .nearPlane = 0.1F,
+                         .farPlane = 10.0F}
         });
         ASSERT_TRUE(camera) << camera.error().message;
         view.camera = *camera;
@@ -224,7 +224,7 @@ TEST_F(SceneFileIOSystem, RestoresTwoGlbMeshesAndAnEditedMaterial)
     const auto parent = scene->getParent(*wheel);
     ASSERT_TRUE(parent);
     EXPECT_EQ(*parent, body);
-    const auto material = scene->getRegisteredMaterial(panda::scene::studioMaterialId);
+    const auto material = scene->getMaterial(panda::scene::studioMaterialId);
     ASSERT_TRUE(material);
     EXPECT_FLOAT_EQ(material->baseColor.x, 0.25F);
     EXPECT_EQ(material->baseColorTexture.getFormat(), panda::PixelFormat::Rgba8Srgb);
@@ -277,7 +277,7 @@ TEST_F(SceneFileIOSystem, SavesAnImportedObjAndRestoresItsSidecars)
         return mapping.first == model->meshes.front().materialSelector;
     });
     ASSERT_NE(materialId, inserted->materials.end());
-    const auto material = restored->getRegisteredMaterial(materialId->second);
+    const auto material = restored->getMaterial(materialId->second);
     ASSERT_TRUE(material);
     EXPECT_EQ(material->baseColorTexture.getFormat(), panda::PixelFormat::Rgba8Srgb);
     ASSERT_TRUE(std::filesystem::remove(root / modelDirectory / "portable-color.png"));
@@ -352,14 +352,13 @@ TEST_F(SceneFileIOSystem, ImportsDistinctGltfSamplersForOneImage)
                    .addressModeV = panda::TextureAddressMode::ClampToEdge},
                   2U);
 
-    const auto camera = panda::createPerspectiveCamera({
+    const auto camera = panda::createRenderCamera({
         .position = {0.0F, 0.0F, 3.0F},
         .target = {},
         .up = {0.0F, 1.0F, 0.0F},
-        .verticalFieldOfViewRadians = 1.04719755F,
         .aspectRatio = 1.0F,
-        .nearPlane = 0.1F,
-        .farPlane = 10.0F
+        .lens =
+            panda::PerspectiveLens {.verticalFieldOfViewRadians = 1.04719755F, .nearPlane = 0.1F, .farPlane = 10.0F}
     });
     ASSERT_TRUE(camera) << camera.error().message;
     auto view = panda::RenderView {.camera = *camera,
@@ -416,7 +415,7 @@ TEST_F(SceneFileIOSystem, SaveFailurePreservesAnExistingFile)
     const auto id = panda::scene::ObjectId {88};
     const auto entity = scene.createEntity(id, {.name = "Runtime mesh"});
     ASSERT_TRUE(entity);
-    ASSERT_TRUE(scene.setMesh(*entity, panda::scene::MeshInstance {.mesh = *mesh}));
+    ASSERT_TRUE(scene.setMesh(*entity, panda::scene::MeshComponent {.mesh = *mesh}));
     const auto saved = panda::scene::saveScene(scene, path);
     ASSERT_FALSE(saved);
     EXPECT_EQ(saved.error().code, panda::ErrorCode::NotSerializable);

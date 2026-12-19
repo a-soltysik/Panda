@@ -98,7 +98,7 @@ auto makeBlendDraw(const panda::Mesh& mesh, float z, glm::vec4 color) -> panda::
     auto transform = glm::mat4 {1.0F};
     transform[3].z = z;
     auto draw = panda::MeshDraw {.mesh = mesh,
-                                 .instances = {panda::MeshInstance {.modelMatrix = transform}},
+                                 .instances = {panda::DrawInstance {.modelMatrix = transform}},
                                  .shaderResources = {}};
     draw.material.model = panda::MaterialModel::Unlit;
     draw.material.baseColor = color;
@@ -109,14 +109,13 @@ auto makeBlendDraw(const panda::Mesh& mesh, float z, glm::vec4 color) -> panda::
 
 auto makeBlendView(const panda::Mesh& mesh, bool reverse) -> panda::Result<panda::RenderView>
 {
-    const auto camera = panda::createPerspectiveCamera({
+    const auto camera = panda::createRenderCamera({
         .position = {0.0F, 0.0F, 3.0F},
         .target = {},
         .up = {0.0F, 1.0F, 0.0F},
-        .verticalFieldOfViewRadians = 0.7853982F,
         .aspectRatio = 1.0F,
-        .nearPlane = 0.1F,
-        .farPlane = 20.0F
+        .lens =
+            panda::PerspectiveLens {.verticalFieldOfViewRadians = 0.7853982F, .nearPlane = 0.1F, .farPlane = 20.0F}
     });
     if (!camera)
     {
@@ -173,14 +172,13 @@ auto createTexturedQuad(const panda::Engine& context, glm::vec2 uvMin = {0.0F, 0
 
 auto makeTexturedView(const panda::Mesh& mesh, const panda::Texture& texture) -> panda::Result<panda::RenderView>
 {
-    const auto camera = panda::createPerspectiveCamera({
+    const auto camera = panda::createRenderCamera({
         .position = {0.0F, 0.0F, 3.0F},
         .target = {},
         .up = {0.0F, 1.0F, 0.0F},
-        .verticalFieldOfViewRadians = 0.7853982F,
         .aspectRatio = 1.0F,
-        .nearPlane = 0.1F,
-        .farPlane = 20.0F
+        .lens =
+            panda::PerspectiveLens {.verticalFieldOfViewRadians = 0.7853982F, .nearPlane = 0.1F, .farPlane = 20.0F}
     });
     if (!camera)
     {
@@ -286,14 +284,14 @@ auto centerPixel(const panda::ImageReadback& image) -> std::array<std::uint8_t, 
 auto makeSkyboxCamera(glm::vec3 position, glm::vec3 target, float farPlane = 20.0F)
     -> panda::Result<panda::RenderCamera>
 {
-    return panda::createPerspectiveCamera({
+    return panda::createRenderCamera({
         .position = position,
         .target = target,
-        .up = {0.0F, 1.0F, 0.0F},
-        .verticalFieldOfViewRadians = glm::radians(60.0F),
+        .up = {0.0F,                                              1.0F, 0.0F},
         .aspectRatio = 1.0F,
-        .nearPlane = 0.1F,
-        .farPlane = farPlane
+        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(60.0F),
+               .nearPlane = 0.1F,
+               .farPlane = farPlane                                         }
     });
 }
 
@@ -831,7 +829,7 @@ TEST_F(OffscreenRenderBackendSystem, RejectsForeignProgramAndMissingShadowVarian
     const auto localProgram = applicationTextureProgram(engine);
     ASSERT_TRUE(localProgram) << localProgram.error().message;
     view.meshes.front().material.shaderProgram = *localProgram;
-    view.lights.emplace_back(panda::DirectionalLight {.shadow = panda::ShadowSettings {}});
+    view.lights.emplace_back(panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}});
     const auto missingShadow = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
     });
@@ -857,12 +855,13 @@ TEST_F(OffscreenRenderBackendSystem, UsesExplicitShadowVariantWithCameraApplicat
     draw.material.shaderProgram = *program;
     draw.material.renderFace = panda::RenderFace::Both;
     draw.material.shaderResources = resourceBindings(engine);
-    auto view = panda::RenderView {.camera = *camera,
-                                   .lights = {panda::DirectionalLight {.shadow = panda::ShadowSettings {}}},
-                                   .meshes = {std::move(draw)},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
+    auto view =
+        panda::RenderView {.camera = *camera,
+                           .lights = {panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}}},
+                           .meshes = {std::move(draw)},
+                           .environment = {},
+                           .skybox = {},
+                           .proceduralDraws = {}};
     view.requestedSampleCount = panda::SampleCount::One;
 
     const auto frame = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
@@ -896,7 +895,7 @@ TEST_F(OffscreenRenderBackendSystem, DrawsProceduralInstancesFromNamedStorageBuf
 
     auto view = panda::RenderView {
         .camera = *camera,
-        .lights = {panda::DirectionalLight {.shadow = panda::ShadowSettings {}}},
+        .lights = {panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}}},
         .meshes = {},
         .environment = {},
         .skybox = {},
@@ -955,7 +954,7 @@ TEST_F(OffscreenRenderBackendSystem, RejectsInvalidSampleCountsAndMeshVertexLayo
     ASSERT_TRUE(uploadOnlyMesh) << uploadOnlyMesh.error().message;
     view.meshes.push_back(panda::MeshDraw {.mesh = *uploadOnlyMesh,
                                            .material = panda::Material {},
-                                           .instances = {panda::MeshInstance {}},
+                                           .instances = {panda::DrawInstance {}},
                                            .shaderResources = std::nullopt});
     const auto missingPosition = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
@@ -1015,16 +1014,16 @@ TEST_F(OffscreenRenderBackendSystem, BatchedMeshInstancesMatchSeparateDrawsAndSh
     batch.material.model = panda::MaterialModel::Unlit;
     batch.material.renderFace = panda::RenderFace::Both;
     batch.instances = {
-        panda::MeshInstance {.modelMatrix = glm::translate(glm::mat4 {1.0F}, glm::vec3 {-0.42F, 0.0F, 0.0F}) *
+        panda::DrawInstance {.modelMatrix = glm::translate(glm::mat4 {1.0F}, glm::vec3 {-0.42F, 0.0F, 0.0F}) *
                                             glm::scale(glm::mat4 {1.0F}, glm::vec3 {0.28F, 0.28F, 1.0F}),
                              .tint = {1.0F, 0.0F, 0.0F, 1.0F}},
-        panda::MeshInstance {.modelMatrix = glm::translate(glm::mat4 {1.0F}, glm::vec3 {0.42F, 0.0F, 0.0F}) *
+        panda::DrawInstance {.modelMatrix = glm::translate(glm::mat4 {1.0F}, glm::vec3 {0.42F, 0.0F, 0.0F}) *
                                             glm::scale(glm::mat4 {1.0F}, glm::vec3 {0.28F, 0.28F, 1.0F}),
                              .tint = {0.0F, 1.0F, 0.0F, 1.0F}}
     };
     const auto light = panda::DirectionalLight {
         .direction = {0.45F, 0.0F, -0.89F},
-        .shadow = panda::ShadowSettings {.resolution = 256U}
+        .settings = {.shadow = panda::ShadowSettings {.resolution = 256U}}
     };
     auto batchView = panda::RenderView {
         .camera = *camera,
@@ -1067,7 +1066,7 @@ TEST_F(OffscreenRenderBackendSystem, BatchedMeshInstancesMatchSeparateDrawsAndSh
     EXPECT_GT(redPixels, 0U);
     EXPECT_GT(greenPixels, 0U);
 
-    std::get<panda::DirectionalLight>(batchView.lights.front()).shadow.reset();
+    std::get<panda::DirectionalLight>(batchView.lights.front()).settings.shadow.reset();
     const auto unshadowedPixels =
         renderOffscreenPixels(activeEngine().getSubmissionManager(), renderer, batchView, *target);
     ASSERT_TRUE(unshadowedPixels) << unshadowedPixels.error().message;
@@ -1419,14 +1418,13 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     ASSERT_TRUE(uploadStatus) << uploadStatus.error().message;
     ASSERT_EQ(*uploadStatus, panda::WaitStatus::Completed);
 
-    const auto camera = panda::createPerspectiveCamera({
+    const auto camera = panda::createRenderCamera({
         .position = {0.0F, 0.0F, 3.0F},
         .target = {},
         .up = {0.0F, 1.0F, 0.0F},
-        .verticalFieldOfViewRadians = 0.7853982F,
         .aspectRatio = 3.0F,
-        .nearPlane = 0.1F,
-        .farPlane = 20.0F
+        .lens =
+            panda::PerspectiveLens {.verticalFieldOfViewRadians = 0.7853982F, .nearPlane = 0.1F, .farPlane = 20.0F}
     });
     ASSERT_TRUE(camera) << camera.error().message;
     auto view = panda::RenderView {.camera = *camera,
@@ -1625,7 +1623,7 @@ TEST_F(OffscreenRenderBackendSystem, ScalesEnvironmentLightingAndOccludesNearbyS
     EXPECT_LE(centerPixel(*disabledEnvironment).at(1), 5U);
 
     view.lights = {
-        panda::DirectionalLight {.direction = {0.0F, 0.0F, -1.0F}, .intensity = 2.0F, .shadow = {}}
+        panda::DirectionalLight {.direction = {0.0F, 0.0F, -1.0F}, .settings = {.intensity = 2.0F, .shadow = {}}}
     };
     const auto directOnly = renderOffscreenPixels(activeEngine().getSubmissionManager(), renderer, view, *target);
     ASSERT_TRUE(directOnly) << directOnly.error().message;

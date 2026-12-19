@@ -165,14 +165,14 @@ auto statusFromPanda(panda::PresentationStatus status) -> std::expected<FrameSta
 auto configureSceneCamera(panda::RenderView& view, glm::uvec2 extent) -> std::expected<void, Failure>
 {
     const auto cameraPosition = glm::vec3 {4.5F, 4.0F, 8.0F};
-    const auto camera = panda::createPerspectiveCamera({
+    const auto camera = panda::createRenderCamera({
         .position = cameraPosition,
-        .target = {0.0F, 0.7F, 0.0F},
-        .up = {0,    1,    0   },
-        .verticalFieldOfViewRadians = glm::radians(50.0F),
+        .target = {0.0F,                                              0.7F, 0.0F},
+        .up = {0,                                                 1,    0   },
         .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
-        .nearPlane = 0.1F,
-        .farPlane = 100.0F
+        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(50.0F),
+                   .nearPlane = 0.1F,
+                   .farPlane = 100.0F                                           }
     });
     if (!camera)
     {
@@ -189,14 +189,11 @@ auto createPointLight(std::uint32_t index, const Options& options) -> panda::Poi
         std::numbers::pi_v<float> * 2.0F * static_cast<float>(index) / static_cast<float>(pointLightCount);
     auto light = panda::PointLight {
         .position = {7.0F * std::cos(angle), 3.0F, 7.0F * std::sin(angle)},
-        .color = glm::vec3 {1.0F},
-        .intensity = 2.0F,
-        .range = 8.0F,
-        .shadow = {}
+        .settings = {.color = glm::vec3 {1.0F}, .intensity = 2.0F, .rangeMeters = 8.0F, .shadow = {}}
     };
     if (index + 1U < options.shadowedLightCount)
     {
-        light.shadow = panda::ShadowSettings {.resolution = pointShadowResolution};
+        light.settings.shadow = panda::ShadowSettings {.resolution = pointShadowResolution};
     }
     return light;
 }
@@ -208,13 +205,14 @@ void configureLights(panda::RenderView& view, const Options& options)
         return;
     }
     view.lights.reserve(options.lightCount);
-    auto directionalLight = panda::DirectionalLight {.direction = glm::normalize(glm::vec3 {-0.4F, -1.0F, -0.3F}),
-                                                     .color = glm::vec3 {1.0F},
-                                                     .intensity = 3.0F,
-                                                     .shadow = {}};
+    auto directionalLight = panda::DirectionalLight {
+        .direction = glm::normalize(glm::vec3 {-0.4F,                     -1.0F,             -0.3F       }
+           ),
+        .settings = {.color = glm::vec3 {1.0F}, .intensity = 3.0F, .shadow = {}}
+    };
     if (options.shadowedLightCount > 0)
     {
-        directionalLight.shadow = panda::ShadowSettings {};
+        directionalLight.settings.shadow = panda::ShadowSettings {};
     }
     view.lights.emplace_back(directionalLight);
     const auto pointLightCount = options.lightCount - 1U;
@@ -282,7 +280,7 @@ void appendDraw(panda::RenderView& view, const panda::Mesh& mesh, glm::mat4 tran
     material.roughness = 0.72F;
     view.meshes.push_back({.mesh = mesh,
                            .material = std::move(material),
-                           .instances = {panda::MeshInstance {.modelMatrix = transform}},
+                           .instances = {panda::DrawInstance {.modelMatrix = transform}},
                            .shaderResources = {}});
 }
 
@@ -403,7 +401,7 @@ void appendReferenceDraws(panda::RenderView& view, const panda::Mesh& mesh, cons
             view.meshes.push_back(
                 {.mesh = mesh,
                  .material = makeReferenceMaterial(rowIndex, columnIndex, texture),
-                 .instances = {panda::MeshInstance {
+                 .instances = {panda::DrawInstance {
                      .modelMatrix = modelMatrix(
                          {static_cast<float>(columnIndex) - 4.5F, 0.0F, static_cast<float>(rowIndex) - 4.5F},
                          {1.0F, 1.0F, 1.0F})}},
@@ -657,14 +655,14 @@ auto VulkanSmokeRunBackend::createStaticScene(glm::uvec2 extent, const Options& 
 auto VulkanSmokeRunBackend::createReferenceScene(glm::uvec2 extent) -> std::expected<void, Failure>
 {
     auto view = panda::RenderView {};
-    const auto camera = panda::createPerspectiveCamera({
-        .position = {0.0F, 12.0F, 16.0F},
-        .target = {0.0F, 0.0F,  0.0F },
-        .up = {0.0F, 1.0F,  0.0F },
-        .verticalFieldOfViewRadians = glm::radians(60.0F),
+    const auto camera = panda::createRenderCamera({
+        .position = {0.0F,                                              12.0F, 16.0F},
+        .target = {0.0F,                                              0.0F,  0.0F },
+        .up = {0.0F,                                              1.0F,  0.0F },
         .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
-        .nearPlane = 0.05F,
-        .farPlane = 1000.0F
+        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(60.0F),
+                     .nearPlane = 0.05F,
+                     .farPlane = 1000.0F                                            }
     });
     if (!camera)
     {
