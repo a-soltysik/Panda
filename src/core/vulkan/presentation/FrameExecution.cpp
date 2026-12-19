@@ -177,7 +177,7 @@ auto FrameExecution::prepareSlot(std::size_t index,
     auto stopwatch = Stopwatch {};
     stopwatch.start();
     const auto waited = waitCompletion(slot.lastCompletion);
-    slot.cpuFrameSlotWaitDuration = stopwatch.elapsedAs<std::chrono::nanoseconds>();
+    slot.cpuFrameSlotWaitDuration = stopwatch.getElapsedAs<std::chrono::nanoseconds>();
     if (!waited)
     {
         return std::unexpected {waited.error()};

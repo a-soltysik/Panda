@@ -50,7 +50,8 @@ protected:
     auto makeDestination() -> panda::Buffer
     {
         auto buffer = activeEngine().getResourceManager().createBuffer(
-            {.size = 512, .usage = ::panda::BufferUsage::TransferDestination | ::panda::BufferUsage::TransferSource});
+            {.sizeBytes = 512,
+             .usage = ::panda::BufferUsage::TransferDestination | ::panda::BufferUsage::TransferSource});
         return panda::expect(std::move(buffer), "Test upload destination creation failed");
     }
 
@@ -136,7 +137,7 @@ TEST_F(UploadSystem, SubmittedOwnerSurvivesResetAndIsReleasedAfterCompletion)
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
     const auto bytes = std::array {std::byte {1}, std::byte {2}, std::byte {3}};
     ASSERT_TRUE(batch.write(target, 1, bytes));
-    target.reset();
+    target = panda::Buffer {};
     const auto point = batch.submit();
     ASSERT_TRUE(point);
     EXPECT_FALSE(weak.expired());
@@ -152,7 +153,7 @@ TEST_F(UploadSystem, DestructionDrainsPendingUploadsAfterApplicationOwnersAreGon
     const auto bytes = std::array {std::byte {1}, std::byte {2}};
     ASSERT_TRUE(batch.write(target, 0, bytes));
     ASSERT_TRUE(batch.submit());
-    target.reset();
+    target = panda::Buffer {};
     EXPECT_FALSE(weak.expired());
     context.reset();
     EXPECT_TRUE(weak.expired());
@@ -171,5 +172,5 @@ TEST_F(UploadSystem, BatchAndPointRemainUsableAfterMovingEngine)
     ASSERT_TRUE(waited);
     ASSERT_EQ(*waited, panda::WaitStatus::Completed);
     verifyBytes(moved, target, 3, bytes);
-    target.reset();
+    target = panda::Buffer {};
 }

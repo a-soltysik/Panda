@@ -68,7 +68,7 @@ auto createResources(const panda::Buffer& buffer, glm::uvec2 extent) -> panda::S
     return panda::ShaderResources {
         std::vector {panda::ShaderResourceBinding {
                          .name = "particleBuffer",
-                         .resource = panda::BufferRange {.buffer = buffer, .sizeBytes = buffer.getSize()}},
+                         .resource = panda::BufferRange {.buffer = buffer, .sizeBytes = buffer.getSizeBytes()}},
                      panda::ShaderResourceBinding {
                          .name = "drawParameters",
                          .resource = panda::ShaderUniformBlock {.bytes = std::vector(std::from_range, bytes)}}}

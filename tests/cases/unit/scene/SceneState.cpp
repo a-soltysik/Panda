@@ -119,15 +119,15 @@ TEST(SceneState, AdvancesGeneratedObjectIdPastExplicitCollision)
     const auto generatedId = scene.getObjectId(generated);
 
     ASSERT_TRUE(generatedId);
-    EXPECT_EQ(generatedId->value(), 2);
+    EXPECT_EQ(generatedId->getValue(), 2);
 }
 
 TEST(ObjectId, RetainsItsValueAndOrdersNumerically)
 {
     const auto zero = panda::scene::ObjectId {0};
     const auto larger = panda::scene::ObjectId {0x0123456789abcdefULL};
-    EXPECT_EQ(zero.value(), 0);
-    EXPECT_EQ(larger.value(), 0x0123456789abcdefULL);
+    EXPECT_EQ(zero.getValue(), 0);
+    EXPECT_EQ(larger.getValue(), 0x0123456789abcdefULL);
     EXPECT_LT(zero, larger);
 }
 

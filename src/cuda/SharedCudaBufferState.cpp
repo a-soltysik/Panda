@@ -73,9 +73,9 @@ auto SharedCudaBufferState::getBuffer() const -> panda::Buffer
     return _externalBuffer.getBuffer();
 }
 
-auto SharedCudaBufferState::getSize() const noexcept -> std::uint64_t
+auto SharedCudaBufferState::getSizeBytes() const noexcept -> std::uint64_t
 {
-    return _externalBuffer.getSize();
+    return _externalBuffer.getSizeBytes();
 }
 
 auto SharedCudaBufferState::validateSubmission(const ExternalBufferRelease& release, const CudaWorkCallback& work) const
@@ -118,7 +118,7 @@ auto SharedCudaBufferState::submitWork(ExternalBufferRelease& release, const Cud
     }
 
     auto workResult =
-        enqueueWork(work, getInteropStream(_session->getNativeSession()), _imported.devicePointer, getSize());
+        enqueueWork(work, getInteropStream(_session->getNativeSession()), _imported.devicePointer, getSizeBytes());
     if (const auto signaled = signalToVulkan(signalValue); !signaled)
     {
         _submissionFaulted = true;

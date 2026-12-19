@@ -54,6 +54,6 @@ auto ExternalBufferRelease::isFor(const Buffer& buffer) const noexcept -> bool
 
 void ExternalBufferRelease::consume() noexcept
 {
-    _buffer.reset();
+    _buffer = Buffer {};
 }
 }

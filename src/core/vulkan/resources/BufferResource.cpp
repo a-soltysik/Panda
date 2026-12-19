@@ -128,7 +128,7 @@ auto BufferResource::create(const vk::raii::Device& device, MemoryPool& pool, co
         return std::unexpected {usage.error()};
     }
     const auto nativeDescription =
-        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = BufferMemoryIntent::Device};
+        BufferResourceCreateInfo {.size = description.sizeBytes, .usage = *usage, .memory = BufferMemoryIntent::Device};
     const auto valid = validateDescription(nativeDescription);
     if (!valid)
     {
@@ -175,7 +175,7 @@ auto BufferResource::createExportable(const vk::raii::Device& device,
         return std::unexpected {usage.error()};
     }
     const auto nativeDescription =
-        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = BufferMemoryIntent::Device};
+        BufferResourceCreateInfo {.size = description.sizeBytes, .usage = *usage, .memory = BufferMemoryIntent::Device};
     const auto valid = validateDescription(nativeDescription);
     if (!valid)
     {

@@ -72,9 +72,10 @@ protected:
 
     auto makeBuffer(std::uint64_t size) -> std::shared_ptr<BufferResource>
     {
-        const auto description = panda::BufferDesc {.size = size, .usage = ::panda::BufferUsage::TransferDestination};
+        const auto description =
+            panda::BufferDesc {.sizeBytes = size, .usage = ::panda::BufferUsage::TransferDestination};
         // GMock's WillOnce wrapper triggers a false-positive leak report in clang-analyzer.
-        EXPECT_CALL(buffers, create(Ref(device), Ref(*pool), testing::Field(&panda::BufferDesc::size, size)))
+        EXPECT_CALL(buffers, create(Ref(device), Ref(*pool), testing::Field(&panda::BufferDesc::sizeBytes, size)))
             .Times(1)
             .WillRepeatedly(Return(panda::Result<void> {}));
         auto created = BufferResource::create(device, *pool, description);

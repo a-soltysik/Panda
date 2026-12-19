@@ -152,7 +152,7 @@ auto drawObjectNode(const Object& object, const ObjectTree& tree, EditorState& s
     const auto hasChildren = children != tree.end() && !children->second.empty();
     const auto flags = makeObjectNodeFlags(object, hasChildren, state, defaultOpen);
     const auto name = object.name.empty() ? std::string {"Object"} : object.name;
-    const auto label = name + "##" + std::to_string(object.id.value());
+    const auto label = name + "##" + std::to_string(object.id.getValue());
     const auto open = ImGui::TreeNodeEx(label.c_str(), flags);
     if (ImGui::IsItemClicked())
     {
@@ -422,7 +422,7 @@ void drawScenePanel(const scene::SceneSnapshot& snapshot, EditorState& state)
 void drawSelectedObjectDetails(const scene::SceneSnapshot& snapshot, const Object& object, SceneEdits& edits)
 {
     const auto name = object.name.empty() ? std::string {"Object"} : object.name;
-    const auto objectText = std::format("{} ({})", name, object.id.value());
+    const auto objectText = std::format("{} ({})", name, object.id.getValue());
     ImGui::TextUnformatted(objectText.c_str());
     drawTransformEditor(object, edits);
     drawCameraEditor(snapshot, object, edits);
@@ -998,7 +998,7 @@ auto createLight(scene::Scene& scene, const LightCreation& creation) -> Result<v
 
 void reportEditorImportWarnings(const import::ImportedAsset& asset)
 {
-    for (const auto& warning : asset.warnings)
+    for (const auto& warning : asset.getWarnings())
     {
         panda::log::warning("Model import: {}",
                             warning.selector.empty() ? warning.message : warning.selector + ": " + warning.message);

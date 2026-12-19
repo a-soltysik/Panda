@@ -92,8 +92,8 @@ auto VulkanBufferReadback::create(const Engine& context,
                                   std::size_t copyCount) -> Result<std::unique_ptr<VulkanBufferReadback>>
 {
     if (!source.isValid() || copySize == 0 || copyCount == 0 || copyCount > 2 ||
-        copySize > std::numeric_limits<std::uint64_t>::max() / copyCount || sourceOffset > source.getSize() ||
-        copySize > source.getSize() - sourceOffset)
+        copySize > std::numeric_limits<std::uint64_t>::max() / copyCount || sourceOffset > source.getSizeBytes() ||
+        copySize > source.getSizeBytes() - sourceOffset)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Invalid Vulkan buffer readback range")};
     }

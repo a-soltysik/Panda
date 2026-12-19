@@ -111,7 +111,7 @@ auto ResourceManager::createMeshForGeometry(const Geometry& geometry) const -> R
         indexDescription = MeshIndexDesc {.count = static_cast<std::uint32_t>(indexCount), .type = indexType};
     }
     return createMesh({.vertexCount = static_cast<std::uint32_t>(geometry.vertices.size()),
-                       .vertexStride = standardMeshVertexStrideBytes,
+                       .vertexStrideBytes = standardMeshVertexStrideBytes,
                        .indices = indexDescription,
                        .attributes = std::ranges::to<std::vector<VertexAttribute>>(standardMeshVertexAttributes)});
 }

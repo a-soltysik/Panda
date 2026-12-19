@@ -59,8 +59,8 @@ public:
 
     /// @brief Returns an owning Vulkan view, or an empty handle for an empty object.
     [[nodiscard]] auto getBuffer() const -> panda::Buffer;
-    /// @brief Returns the logical buffer size, or zero for an empty object.
-    [[nodiscard]] auto getSize() const noexcept -> std::uint64_t;
+    /// @brief Returns the logical buffer size in bytes, or zero for an empty object.
+    [[nodiscard]] auto getSizeBytes() const noexcept -> std::uint64_t;
     /// @brief Reports whether this handle retains a shared resource.
     [[nodiscard]] auto isValid() const noexcept -> bool;
 

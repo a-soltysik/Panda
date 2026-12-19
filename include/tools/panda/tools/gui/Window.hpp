@@ -11,6 +11,7 @@
 #include <glm/vec2.hpp>
 #include <memory>
 #include <panda/base/Error.hpp>
+#include <panda/base/StrongAlias.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
 #include <string>
 #include <vector>
@@ -21,6 +22,11 @@ namespace panda::tools
 {
 class GlfwSession;
 
+namespace detail
+{
+struct WindowIdTag;
+}
+
 /// @brief Move-only owner of a GLFW window without an OpenGL context.
 /// Operations, moves and destruction require the main thread, outside callbacks.
 /// Panda exclusively manages GLFW initialization, termination and its error callback
@@ -28,8 +34,8 @@ class GlfwSession;
 class Window final : public WindowSurface
 {
 public:
-    /// @brief Non-owning native window identity, valid only for a live Window.
-    using Id = std::uintptr_t;
+    /// @brief Non-owning native window identity, valid only for a live Window; the backend may reuse it later.
+    using Id = StrongAlias<std::uintptr_t, detail::WindowIdTag>;
 
     /// @brief Framebuffer extent and active time passed to a frame callback.
     struct FrameInfo
@@ -107,7 +113,7 @@ public:
     /// @brief Returns pixel dimensions (x is width, y is height), including zero while minimized.
     [[nodiscard]] auto getFramebufferExtent() const -> Result<glm::uvec2> override;
 
-    /// @brief Non-owning identity valid for this window's lifetime; may be reused later.
+    /// @brief Non-owning identity valid for this window's lifetime; the backend may reuse it later.
     [[nodiscard]] auto getId() const -> Id;
 
     [[nodiscard]] auto initializeImGuiPlatform(ImGuiContext& context) const -> Result<void> override;

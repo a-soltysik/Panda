@@ -729,7 +729,7 @@ protected:
     auto destinationWithSize(std::uint64_t size, panda::BufferUsage usage = panda::BufferUsage::TransferDestination)
         -> std::shared_ptr<panda::detail::BufferResource>
     {
-        auto created = panda::detail::BufferResource::create(device, *pool, {.size = size, .usage = usage});
+        auto created = panda::detail::BufferResource::create(device, *pool, {.sizeBytes = size, .usage = usage});
         return panda::expect(created, "Test destination could not be created");
     }
 
@@ -799,9 +799,10 @@ TEST_F(BufferUploadIntegration, WrongUsageAndForeignPoolAreRejected)
     auto batch = uploads->createBatch();
     EXPECT_FALSE(batch->write(target, 0, payload));
     auto otherPool = panda::core::vulkan::resources::MemoryPool::create(physical, device);
-    auto other = panda::detail::BufferResource::create(device,
-                                                       *otherPool,
-                                                       {.size = 512, .usage = panda::BufferUsage::TransferDestination});
+    auto other =
+        panda::detail::BufferResource::create(device,
+                                              *otherPool,
+                                              {.sizeBytes = 512, .usage = panda::BufferUsage::TransferDestination});
     ASSERT_TRUE(other);
     EXPECT_FALSE(batch->write(*other, 0, payload));
 
@@ -822,7 +823,7 @@ TEST_F(BufferUploadIntegration, WrongUsageAndForeignPoolAreRejected)
     const auto foreignMesh = panda::detail::MeshResource::create(
         device,
         *otherPool,
-        {.vertexCount = 3, .vertexStride = 4, .indices = std::nullopt, .attributes = {}});
+        {.vertexCount = 3, .vertexStrideBytes = 4, .indices = std::nullopt, .attributes = {}});
     ASSERT_TRUE(foreignMesh);
     const auto vertexBytes = std::array {std::byte {1},
                                          std::byte {2},
@@ -849,7 +850,7 @@ TEST_F(BufferUploadIntegration, MeshWriteCopiesVertexAndIndexStorageInOrder)
         *pool,
         {
             .vertexCount = 3,
-            .vertexStride = 4,
+            .vertexStrideBytes = 4,
             .indices = panda::MeshIndexDesc {.count = 3, .type = panda::MeshIndexType::UInt16},
             .attributes = {}
     });
@@ -891,7 +892,7 @@ TEST_F(BufferUploadIntegration, NonIndexedMeshWriteCopiesOnlyVertexStorage)
     const auto mesh = panda::detail::MeshResource::create(
         device,
         *pool,
-        {.vertexCount = 3, .vertexStride = 4, .indices = std::nullopt, .attributes = {}});
+        {.vertexCount = 3, .vertexStrideBytes = 4, .indices = std::nullopt, .attributes = {}});
     ASSERT_TRUE(mesh);
     ASSERT_FALSE((*mesh)->getIndexBuffer());
     const auto vertexBytes = std::array {std::byte {1},
@@ -926,7 +927,7 @@ TEST_F(BufferUploadIntegration, FailedVertexBufferCreationDoesNotPublishMesh)
     const auto mesh = panda::detail::MeshResource::create(
         device,
         *pool,
-        {.vertexCount = 3, .vertexStride = 4, .indices = std::nullopt, .attributes = {}});
+        {.vertexCount = 3, .vertexStrideBytes = 4, .indices = std::nullopt, .attributes = {}});
 
     ASSERT_FALSE(mesh);
     EXPECT_EQ(mesh.error().code, panda::ErrorCode::ResourceExhausted);
@@ -943,7 +944,7 @@ TEST_F(BufferUploadIntegration, FailedIndexBufferCreationReleasesUnpublishedVert
         *pool,
         {
             .vertexCount = 3,
-            .vertexStride = 4,
+            .vertexStrideBytes = 4,
             .indices = panda::MeshIndexDesc {.count = 3, .type = panda::MeshIndexType::UInt16},
             .attributes = {}
     });
@@ -961,7 +962,7 @@ TEST_F(BufferUploadIntegration, InvalidMeshWriteQueuesNoPartialData)
         *pool,
         {
             .vertexCount = 3,
-            .vertexStride = 4,
+            .vertexStrideBytes = 4,
             .indices = panda::MeshIndexDesc {.count = 3, .type = panda::MeshIndexType::UInt16},
             .attributes = {}
     });
@@ -994,7 +995,7 @@ TEST_F(BufferUploadIntegration, SecondMeshStagingFailurePreservesOnlyEarlierBatc
         *pool,
         {
             .vertexCount = 3,
-            .vertexStride = 4,
+            .vertexStrideBytes = 4,
             .indices = panda::MeshIndexDesc {.count = 3, .type = panda::MeshIndexType::UInt16},
             .attributes = {}
     });
@@ -1040,7 +1041,7 @@ TEST_F(BufferUploadIntegration, FirstMeshStagingFailurePreservesOnlyEarlierBatch
         *pool,
         {
             .vertexCount = 3,
-            .vertexStride = 4,
+            .vertexStrideBytes = 4,
             .indices = panda::MeshIndexDesc {.count = 3, .type = panda::MeshIndexType::UInt16},
             .attributes = {}
     });
@@ -1147,9 +1148,9 @@ TEST_F(BufferUploadIntegration, TextureRegionSnapshotsPaddedRowsAndRetainsImageT
     auto bytes = std::vector<std::byte>(28, std::byte {0x5a});
     const auto expected = bytes;
     const auto region = panda::TextureUploadRegion {
-        .offset = {2, 1},
+        .offsetTexels = {2, 1},
         .extent = {3, 2},
-        .rowPitchBytes = 16
+        .sourceRowStrideBytes = 16
     };
     auto batch = uploads->createBatch();
     ASSERT_TRUE(batch->write(target, bytes, region));
@@ -1201,7 +1202,7 @@ TEST_F(BufferUploadIntegration, MultipleTextureRegionsAndBuffersKeepWriteOrderAn
         .extent = {4, 4}
     };
     const auto rightRegion = panda::TextureUploadRegion {
-        .offset = {4, 0},
+        .offsetTexels = {4, 0},
         .extent = {4, 4}
     };
     ASSERT_TRUE(batch->write(buffer, 0, payload));
@@ -1243,11 +1244,11 @@ TEST_F(BufferUploadIntegration, InvalidTextureRegionsAndSourceLayoutsAreRejected
     auto batch = uploads->createBatch();
     const auto bytes = std::vector<std::byte>(32);
     const auto negative = panda::TextureUploadRegion {
-        .offset = {-1, 0},
+        .offsetTexels = {-1, 0},
         .extent = {1,  1}
     };
     const auto outOfBounds = panda::TextureUploadRegion {
-        .offset = {7, 5},
+        .offsetTexels = {7, 5},
         .extent = {2, 1}
     };
     const auto empty = panda::TextureUploadRegion {
@@ -1255,15 +1256,15 @@ TEST_F(BufferUploadIntegration, InvalidTextureRegionsAndSourceLayoutsAreRejected
     };
     const auto unalignedPitch = panda::TextureUploadRegion {
         .extent = {3, 2},
-        .rowPitchBytes = 11
+        .sourceRowStrideBytes = 11
     };
     const auto shortPitch = panda::TextureUploadRegion {
         .extent = {3, 2},
-        .rowPitchBytes = 8
+        .sourceRowStrideBytes = 8
     };
     const auto pitched = panda::TextureUploadRegion {
         .extent = {3, 2},
-        .rowPitchBytes = 16
+        .sourceRowStrideBytes = 16
     };
     const auto shortSource = std::span<const std::byte> {bytes}.first(23);
     EXPECT_FALSE(batch->write(target, bytes, negative));
@@ -1353,7 +1354,7 @@ TEST_F(BufferUploadIntegration, FailedLaterTextureWriteKeepsTheBatchReservation)
         .extent = {1, 1}
     };
     const auto secondRegion = panda::TextureUploadRegion {
-        .offset = {1, 0},
+        .offsetTexels = {1, 0},
         .extent = {1, 1}
     };
     auto batch = uploads->createBatch();
@@ -1390,7 +1391,7 @@ TEST_F(BufferUploadIntegration, SingleRowPitchUsesTheUnsignedVulkanRowLengthRang
     const auto bytes = std::array<std::byte, 4> {};
     const auto region = panda::TextureUploadRegion {
         .extent = {1, 1},
-        .rowPitchBytes = std::uint64_t {1}
+        .sourceRowStrideBytes = std::uint64_t {1}
           << 31U
     };
 
@@ -1413,7 +1414,7 @@ TEST_F(BufferUploadIntegration, TextureCopyRejectsRowLengthAndSourceSizeOverflow
     auto rowLengthBatch = uploads->createBatch();
     const auto excessiveRowPitch = panda::TextureUploadRegion {
         .extent = {1, 1},
-        .rowPitchBytes = (std::uint64_t {std::numeric_limits<std::uint32_t>::max()}
+        .sourceRowStrideBytes = (std::uint64_t {std::numeric_limits<std::uint32_t>::max()}
           + 1) * 4
     };
     const auto rowLengthResult = rowLengthBatch->write(rowLengthOverflow, bytes, excessiveRowPitch);
@@ -1425,7 +1426,7 @@ TEST_F(BufferUploadIntegration, TextureCopyRejectsRowLengthAndSourceSizeOverflow
     auto sourceSizeBatch = uploads->createBatch();
     const auto oversizedSourceLayout = panda::TextureUploadRegion {
         .extent = {1, maximumHeight},
-        .rowPitchBytes = std::uint64_t {maximumHeight}
+        .sourceRowStrideBytes = std::uint64_t {maximumHeight}
           * 4
     };
     const auto sourceSizeResult = sourceSizeBatch->write(sourceSizeOverflow, bytes, oversizedSourceLayout);

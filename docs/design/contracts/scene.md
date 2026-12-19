@@ -222,6 +222,10 @@ It depends on Scene and Import. An application using Scene directly can manage
 its own storage and application state. A visualization anchor uses an
 `ObjectId` within its `DocumentId`.
 
+`ObjectId` is a strong 64-bit unsigned value. Scene file I/O keeps its existing
+unsigned-integer representation and numeric ordering; `getValue()` reads the
+underlying value.
+
 Every scene mesh references a material registered in that scene. A mesh
 defaults to the built-in Studio entry created by Core's `createStudioMaterial()`.
 Create a custom material with `Scene::createMaterial`, read and update it with
@@ -282,6 +286,11 @@ contract. Unsupported animations, skins, morphs, cameras, importer-specific ligh
 extra UV sets, exotic material extensions and embedded behavior produce structured
 warnings. `strict=true` turns lossy/unsupported warnings into an import error.
 Do not advertise an entire Assimp extension list as tested support.
+
+`ImportedAsset::getMeshes()`, `getTextures()`, `getMaterials()` and `getWarnings()`
+return read-only spans. `findMesh()`, `findTexture()` and `findMaterial()` return
+borrowed pointers. Keep each span or pointer only while its `ImportedAsset` remains
+alive and is not replaced.
 
 ### ImGui and prototype utilities
 

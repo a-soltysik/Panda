@@ -38,7 +38,7 @@ using testing::Truly;
 auto description(bool indexed = true) -> panda::MeshDesc
 {
     return {.vertexCount = 3,
-            .vertexStride = 12,
+            .vertexStrideBytes = 12,
             .indices = indexed ? std::optional {panda::MeshIndexDesc {.count = 3, .type = panda::MeshIndexType::UInt16}}
                                : std::nullopt,
             .attributes = {}};
@@ -78,7 +78,8 @@ protected:
     void expectLayout(const panda::MeshDesc& mesh, std::uint64_t vertexSize, std::uint64_t indexSize)
     {
         EXPECT_CALL(layoutMock, create(Truly([&mesh](const panda::MeshDesc& received) noexcept {
-                        return received.vertexCount == mesh.vertexCount && received.vertexStride == mesh.vertexStride &&
+                        return received.vertexCount == mesh.vertexCount &&
+                               received.vertexStrideBytes == mesh.vertexStrideBytes &&
                                received.indices.has_value() == mesh.indices.has_value();
         })))
             // GMock's WillOnce wrapper triggers a false-positive leak report in clang-analyzer.

@@ -172,7 +172,7 @@ TEST_F(UploadManagerTest, ValidatesBufferOwnershipUsageAndRangeWithoutStaging)
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
     auto destination = std::shared_ptr<BufferResource> {};
-    const auto description = panda::BufferDesc {.size = 32, .usage = ::panda::BufferUsage::TransferDestination};
+    const auto description = panda::BufferDesc {.sizeBytes = 32, .usage = ::panda::BufferUsage::TransferDestination};
     EXPECT_CALL(bufferMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
     auto created = BufferResource::create(device, *pool, description);
     ASSERT_TRUE(created);
@@ -206,7 +206,7 @@ TEST_F(UploadManagerTest, RejectsWritesToAnExternallyOwnedBuffer)
     EXPECT_CALL(submission, construct(_, 0));
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
-    const auto description = panda::BufferDesc {.size = 32, .usage = ::panda::BufferUsage::TransferDestination};
+    const auto description = panda::BufferDesc {.sizeBytes = 32, .usage = ::panda::BufferUsage::TransferDestination};
     EXPECT_CALL(bufferMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
     auto created = BufferResource::create(device, *pool, description);
     ASSERT_TRUE(created);
@@ -256,9 +256,9 @@ TEST_F(UploadManagerTest, ValidatesTextureCopyLayoutAndSourceSize)
     ASSERT_TRUE(created);
     auto destination = std::move(*created);
     const auto region = panda::TextureUploadRegion {
-        .offset = {2, 1},
+        .offsetTexels = {2, 1},
         .extent = {2, 2},
-        .rowPitchBytes = 12
+        .sourceRowStrideBytes = 12
     };
     EXPECT_CALL(textureMock, belongsTo(Ref(*destination), Ref(*pool))).WillOnce(Return(true));
     EXPECT_CALL(textureMock, getUsage(Ref(*destination)))
@@ -289,9 +289,9 @@ TEST_F(UploadManagerTest, RejectsTextureSourceThatDoesNotContainEveryPaddedRow)
     ASSERT_TRUE(created);
     auto destination = std::move(*created);
     const auto region = panda::TextureUploadRegion {
-        .offset = {2, 1},
+        .offsetTexels = {2, 1},
         .extent = {2, 2},
-        .rowPitchBytes = 12
+        .sourceRowStrideBytes = 12
     };
     EXPECT_CALL(textureMock, belongsTo(Ref(*destination), Ref(*pool))).WillOnce(Return(true));
     EXPECT_CALL(textureMock, getUsage(Ref(*destination)))

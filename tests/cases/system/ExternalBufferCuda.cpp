@@ -69,7 +69,7 @@ auto createHandoffBuffers(const panda::ExternalBufferManager& externalBuffers)
     auto buffers = std::array<panda::ExternalBuffer, 3> {};
     for (auto& buffer : buffers)
     {
-        auto created = externalBuffers.createBuffer({.size = 1024, .usage = ::panda::BufferUsage::Storage});
+        auto created = externalBuffers.createBuffer({.sizeBytes = 1024, .usage = ::panda::BufferUsage::Storage});
         if (!created)
         {
             return std::unexpected {created.error()};
@@ -161,7 +161,7 @@ TEST(ExternalBufferCudaSystem, ReleasesImportedMemoryWhenSemaphoreImportFails)
     ASSERT_TRUE(context) << context.error().message;
 
     auto buffer =
-        context->getExternalBufferManager().createBuffer({.size = 1024, .usage = ::panda::BufferUsage::Storage});
+        context->getExternalBufferManager().createBuffer({.sizeBytes = 1024, .usage = ::panda::BufferUsage::Storage});
     if (!buffer && buffer.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << buffer.error().message;
@@ -171,7 +171,7 @@ TEST(ExternalBufferCudaSystem, ReleasesImportedMemoryWhenSemaphoreImportFails)
     {
         GTEST_SKIP() << "The selected Vulkan device cannot export a timeline semaphore";
     }
-    const auto bufferSize = buffer->getSize();
+    const auto bufferSize = buffer->getSizeBytes();
 
     auto cudaRuntime = panda::test::ScopedMock<panda::test::CudaRuntimeMock> {};
     const auto deviceUuid = context->getDeviceInfo().deviceUuid;
@@ -251,7 +251,7 @@ TEST(ExternalBufferCudaSystem, RejectsDeviceUuidMismatchBeforeNativeImport)
     ASSERT_TRUE(context) << context.error().message;
 
     auto buffer =
-        context->getExternalBufferManager().createBuffer({.size = 1024, .usage = ::panda::BufferUsage::Storage});
+        context->getExternalBufferManager().createBuffer({.sizeBytes = 1024, .usage = ::panda::BufferUsage::Storage});
     if (!buffer && buffer.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << buffer.error().message;

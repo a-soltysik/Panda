@@ -14,21 +14,21 @@ void Stopwatch::start()
 }
 
 // cppcheck-suppress functionStatic
-auto Stopwatch::elapsed() const -> Duration
+auto Stopwatch::getElapsed() const -> Duration
 {
-    return panda::test::ScopedMock<panda::test::StopwatchMock>::getActiveMock().elapsed();
+    return panda::test::ScopedMock<panda::test::StopwatchMock>::getActiveMock().getElapsed();
 }
 
 // cppcheck-suppress functionStatic
-auto Stopwatch::elapsedSeconds() const -> float
+auto Stopwatch::getElapsedSeconds() const -> float
 {
-    return panda::test::ScopedMock<panda::test::StopwatchMock>::getActiveMock().elapsedSeconds();
+    return panda::test::ScopedMock<panda::test::StopwatchMock>::getActiveMock().getElapsedSeconds();
 }
 
 // cppcheck-suppress functionStatic
-auto Stopwatch::deltaSeconds() -> float
+auto Stopwatch::takeDeltaSeconds() -> float
 {
-    return panda::test::ScopedMock<panda::test::StopwatchMock>::getActiveMock().deltaSeconds();
+    return panda::test::ScopedMock<panda::test::StopwatchMock>::getActiveMock().takeDeltaSeconds();
 }
 
 // NOLINTEND(readability-convert-member-functions-to-static)

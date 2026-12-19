@@ -30,9 +30,23 @@
 
 namespace panda::import
 {
+namespace detail
+{
+struct ImportedAssetData
+{
+    std::filesystem::path sourceFile;
+    ImportedNode root;
+    std::vector<ImportedMesh> meshes;
+    std::vector<ImportedTexture> textures;
+    std::vector<ImportedMaterial> materials;
+    std::vector<ImportWarning> warnings;
+};
+}
+
 namespace
 {
 using detail::CpuAsset;
+using detail::ImportedAssetData;
 using detail::ResolvedAssetPaths;
 
 auto nodeTransform(const aiMatrix4x4& matrix) -> Transform
@@ -163,11 +177,12 @@ auto parseModel(const ResolvedAssetPaths& paths, const ImportOptions& options) -
     return asset;
 }
 
-auto bindTextures(const ImportedAsset& asset, detail::CpuMaterial& material) -> ImportedMaterial
+auto bindTextures(const ImportedAssetData& asset, detail::CpuMaterial& material) -> ImportedMaterial
 {
     const auto get = [&asset](const std::optional<std::string>& selector) {
-        const auto* texture = selector ? asset.findTexture(*selector) : nullptr;
-        return texture ? texture->texture : Texture {};
+        const auto texture =
+            selector ? std::ranges::find(asset.textures, *selector, &ImportedTexture::selector) : asset.textures.end();
+        return texture != asset.textures.end() ? texture->texture : Texture {};
     };
     auto& values = material.imported.material;
     values.baseColorTexture = get(material.textures.baseColor);
@@ -201,9 +216,9 @@ auto uploadMeshes(const Engine& engine,
 }
 
 auto uploadModel(const Engine& engine, const std::filesystem::path& file, CpuAsset source, const ImportOptions& options)
-    -> Result<ImportedAsset>
+    -> Result<ImportedAssetData>
 {
-    auto asset = ImportedAsset {};
+    auto asset = ImportedAssetData {};
     asset.sourceFile = std::move(source.sourceFile);
     asset.root = std::move(source.root);
     asset.warnings = std::move(source.warnings);
@@ -227,30 +242,18 @@ auto uploadModel(const Engine& engine, const std::filesystem::path& file, CpuAss
 }
 
 auto loadAsset(const Engine& engine, const ResolvedAssetPaths& paths, const ImportOptions& options)
-    -> Result<ImportedAsset>
+    -> Result<ImportedAssetData>
 {
     return parseModel(paths, options).and_then([&](CpuAsset&& source) {
         return uploadModel(engine, paths.source, std::move(source), options);
     });
 }
 
-template <typename Resource>
-auto findResource(const std::vector<Resource>& resources, std::string_view selector) noexcept -> const Resource*
+auto loadAssetWithErrorTranslation(const Engine& engine,
+                                   const std::filesystem::path& assetRoot,
+                                   const std::filesystem::path& sourceFile,
+                                   const ImportOptions& options) -> Result<ImportedAssetData>
 {
-    const auto found = std::ranges::find(resources, selector, &Resource::selector);
-    return found == resources.end() ? nullptr : &*found;
-}
-}
-
-auto Importer::loadModel(const Engine& engine,
-                         const std::filesystem::path& assetRoot,
-                         const std::filesystem::path& sourceFile,
-                         const ImportOptions& options) -> Result<ImportedAsset>
-{
-    if (!engine.isValid())
-    {
-        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Model import requires a live Engine")};
-    }
     try
     {
         return detail::resolveAssetPaths(assetRoot, sourceFile).and_then([&](const ResolvedAssetPaths& paths) {
@@ -275,18 +278,71 @@ auto Importer::loadModel(const Engine& engine,
     }
 }
 
+template <typename Resource>
+auto findResource(const std::vector<Resource>& resources, std::string_view selector) noexcept -> const Resource*
+{
+    const auto found = std::ranges::find(resources, selector, &Resource::selector);
+    return found == resources.end() ? nullptr : &*found;
+}
+}
+
+ImportedAsset::ImportedAsset(detail::ImportedAssetData asset)
+    : sourceFile {std::move(asset.sourceFile)},
+      root {std::move(asset.root)},
+      _meshes {std::move(asset.meshes)},
+      _textures {std::move(asset.textures)},
+      _materials {std::move(asset.materials)},
+      _warnings {std::move(asset.warnings)}
+{
+}
+
+auto ImportedAsset::getMeshes() const noexcept -> std::span<const ImportedMesh>
+{
+    return _meshes;
+}
+
+auto ImportedAsset::getTextures() const noexcept -> std::span<const ImportedTexture>
+{
+    return _textures;
+}
+
+auto ImportedAsset::getMaterials() const noexcept -> std::span<const ImportedMaterial>
+{
+    return _materials;
+}
+
+auto ImportedAsset::getWarnings() const noexcept -> std::span<const ImportWarning>
+{
+    return _warnings;
+}
+
+auto Importer::loadModel(const Engine& engine,
+                         const std::filesystem::path& assetRoot,
+                         const std::filesystem::path& sourceFile,
+                         const ImportOptions& options) -> Result<ImportedAsset>
+{
+    if (!engine.isValid())
+    {
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Model import requires a live Engine")};
+    }
+    return loadAssetWithErrorTranslation(engine, assetRoot, sourceFile, options)
+        .transform([](detail::ImportedAssetData&& asset) {
+            return ImportedAsset {std::move(asset)};
+        });
+}
+
 auto ImportedAsset::findMesh(std::string_view selector) const noexcept -> const ImportedMesh*
 {
-    return findResource(meshes, selector);
+    return findResource(_meshes, selector);
 }
 
 auto ImportedAsset::findTexture(std::string_view selector) const noexcept -> const ImportedTexture*
 {
-    return findResource(textures, selector);
+    return findResource(_textures, selector);
 }
 
 auto ImportedAsset::findMaterial(std::string_view selector) const noexcept -> const ImportedMaterial*
 {
-    return findResource(materials, selector);
+    return findResource(_materials, selector);
 }
 }

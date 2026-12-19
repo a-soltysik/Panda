@@ -620,7 +620,7 @@ auto WindowPresentation::acquireFrame(std::size_t slotIndex) -> std::expected<Ac
                                                        static_cast<VkSemaphore>(*_acquireSemaphores.at(slotIndex)),
                                                        VkFence {},
                                                        &index);
-    _acquireDuration = stopwatch.elapsedAs<std::chrono::nanoseconds>();
+    _acquireDuration = stopwatch.getElapsedAs<std::chrono::nanoseconds>();
     return interpretAcquiredImage(static_cast<vk::Result>(result), index);
 }
 
@@ -683,7 +683,7 @@ auto WindowPresentation::waitImageFence(vk::Fence fence) -> vk::Result
     auto stopwatch = Stopwatch {};
     stopwatch.start();
     const auto waited = _device.waitForFences(fence, vk::True, timeoutNanoseconds);
-    _imageWaitDuration = stopwatch.elapsedAs<std::chrono::nanoseconds>();
+    _imageWaitDuration = stopwatch.getElapsedAs<std::chrono::nanoseconds>();
     return waited;
 }
 
@@ -825,7 +825,7 @@ auto WindowPresentation::presentFrame(const AcquiredImage& acquired,
     auto stopwatch = Stopwatch {};
     stopwatch.start();
     const auto presented = queuePresent(activeGeneration().images.at(acquired.index), acquired.index);
-    const auto duration = stopwatch.elapsedAs<std::chrono::nanoseconds>();
+    const auto duration = stopwatch.getElapsedAs<std::chrono::nanoseconds>();
     if (_performance != nullptr && performanceSlot)
     {
         _performance->recordCpuPresentDuration(*performanceSlot, duration);

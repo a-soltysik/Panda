@@ -43,7 +43,7 @@ auto BufferResource::create(const vk::raii::Device& device,
         return std::unexpected {created.error()};
     }
     const auto nativeDescription =
-        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = BufferMemoryIntent::Device};
+        BufferResourceCreateInfo {.size = description.sizeBytes, .usage = *usage, .memory = BufferMemoryIntent::Device};
     return std::shared_ptr<BufferResource> {
         new BufferResource {device, pool, vk::raii::Buffer {nullptr}, nativeDescription}
     };
@@ -83,7 +83,7 @@ auto BufferResource::createExportable(const vk::raii::Device& device,
         return std::unexpected {created.error()};
     }
     const auto nativeDescription =
-        BufferResourceCreateInfo {.size = description.size, .usage = *usage, .memory = BufferMemoryIntent::Device};
+        BufferResourceCreateInfo {.size = description.sizeBytes, .usage = *usage, .memory = BufferMemoryIntent::Device};
     return std::shared_ptr<BufferResource> {
         new BufferResource {device, pool, vk::raii::Buffer {nullptr}, nativeDescription}
     };

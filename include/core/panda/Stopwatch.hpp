@@ -21,21 +21,21 @@ public:
     void start();
 
     /// @brief Returns the time since the last start or delta measurement without resetting it.
-    [[nodiscard]] auto elapsed() const -> Duration;
+    [[nodiscard]] auto getElapsed() const -> Duration;
 
     /// @brief Returns the elapsed interval converted to the requested chrono duration.
     template <typename TargetDuration>
-    [[nodiscard]] auto elapsedAs() const -> TargetDuration
+    [[nodiscard]] auto getElapsedAs() const -> TargetDuration
     {
-        return std::chrono::duration_cast<TargetDuration>(elapsed());
+        return std::chrono::duration_cast<TargetDuration>(getElapsed());
     }
 
     /// @brief Returns the time since the last start or delta measurement in seconds.
-    [[nodiscard]] auto elapsedSeconds() const -> float;
+    [[nodiscard]] auto getElapsedSeconds() const -> float;
 
     /// @brief Returns seconds since the last start or delta measurement and begins a new interval.
     /// Call start before the first measurement.
-    [[nodiscard]] auto deltaSeconds() -> float;
+    [[nodiscard]] auto takeDeltaSeconds() -> float;
 
 private:
     TimePoint _start;

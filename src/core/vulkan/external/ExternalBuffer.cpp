@@ -53,9 +53,9 @@ auto ExternalBuffer::hasSemaphore() const noexcept -> bool
     return _buffer.isValid() && detail::BufferResource::getResource(_buffer)->getExternalSemaphore() != nullptr;
 }
 
-auto ExternalBuffer::getSize() const noexcept -> std::uint64_t
+auto ExternalBuffer::getSizeBytes() const noexcept -> std::uint64_t
 {
-    return _buffer.getSize();
+    return _buffer.getSizeBytes();
 }
 
 auto ExternalBuffer::getAllocationSize() const noexcept -> std::uint64_t

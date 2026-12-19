@@ -170,8 +170,6 @@ public:
     [[nodiscard]] auto getUsage() const noexcept -> TextureUsage;
     /// @brief Returns the allocated mip-level count, or zero for an empty handle.
     [[nodiscard]] auto getMipLevels() const noexcept -> std::uint32_t;
-    /// @brief Releases this owner and leaves the handle empty; does not wait for GPU work.
-    void reset() noexcept;
 
 private:
     friend class ResourceManager;

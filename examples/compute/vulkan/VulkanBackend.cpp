@@ -58,12 +58,12 @@ auto createVulkanBackend(const panda::Engine& engine) -> std::unique_ptr<Compute
     }),
                                  "Create compute program");
     auto buffer = panda::expect(engine.getResourceManager().createBuffer(
-                                    {.size = sizeof(ParticleData) * particleCount,
+                                    {.sizeBytes = sizeof(ParticleData) * particleCount,
                                      .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
                                 "Create compute storage buffer");
     auto resources = panda::ComputeResources {
         std::vector {panda::ComputeBufferBinding {.name = "particleBuffer",
-                                                  .range = {.buffer = buffer, .sizeBytes = buffer.getSize()}}}};
+                                                  .range = {.buffer = buffer, .sizeBytes = buffer.getSizeBytes()}}}};
     return std::make_unique<VulkanBackend>(engine.getComputeManager(),
                                            std::move(program),
                                            std::move(buffer),

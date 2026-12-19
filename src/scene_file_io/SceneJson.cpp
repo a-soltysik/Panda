@@ -137,7 +137,7 @@ struct adl_serializer<panda::scene::ObjectId>
     // NOLINTNEXTLINE(readability-identifier-naming) nlohmann/json customization signature.
     static void to_json(json& value, const panda::scene::ObjectId& id)
     {
-        value = id.value();
+        value = id.getValue();
     }
 
     // NOLINTNEXTLINE(readability-identifier-naming) nlohmann/json customization signature.

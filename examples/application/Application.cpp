@@ -87,7 +87,7 @@ private:
             stopwatch.start();
             return;
         }
-        const auto deltaSeconds = stopwatch.deltaSeconds();
+        const auto deltaSeconds = stopwatch.takeDeltaSeconds();
         drawFrame(extent, deltaSeconds);
     }
 

@@ -66,7 +66,7 @@ using testing::ReturnRef;
 
 auto bufferDescription(std::uint64_t size) -> panda::BufferDesc
 {
-    return {.size = size, .usage = ::panda::BufferUsage::TransferDestination};
+    return {.sizeBytes = size, .usage = ::panda::BufferUsage::TransferDestination};
 }
 
 auto textureDescription() -> panda::TextureDesc
@@ -127,7 +127,7 @@ protected:
     {
         const auto description = bufferDescription(size);
         // GMock's WillOnce wrapper triggers a false-positive leak report in clang-analyzer.
-        EXPECT_CALL(buffers, create(Ref(device), Ref(*pool), testing::Field(&panda::BufferDesc::size, size)))
+        EXPECT_CALL(buffers, create(Ref(device), Ref(*pool), testing::Field(&panda::BufferDesc::sizeBytes, size)))
             .Times(1)
             .WillRepeatedly(Return(panda::Result<void> {}));
         auto created = BufferResource::create(device, *pool, description);
@@ -150,7 +150,7 @@ protected:
     {
         const auto description = panda::MeshDesc {
             .vertexCount = 3,
-            .vertexStride = 4,
+            .vertexStrideBytes = 4,
             .indices = panda::MeshIndexDesc {.count = 3, .type = panda::MeshIndexType::UInt16},
             .attributes = {}
         };
@@ -368,11 +368,11 @@ TEST_F(UploadBatchImplTest, AlignsTextureRegionsAndCommitsOneReservationAfterSub
     const auto firstBytes = std::array {std::byte {1}, std::byte {2}, std::byte {3}};
     const auto secondBytes = std::array {std::byte {4}, std::byte {5}};
     const auto firstRegion = panda::TextureUploadRegion {
-        .offset = {0, 0},
+        .offsetTexels = {0, 0},
         .extent = {1, 1}
     };
     const auto secondRegion = panda::TextureUploadRegion {
-        .offset = {1, 0},
+        .offsetTexels = {1, 0},
         .extent = {1, 1}
     };
     const auto layout = panda::core::vulkan::upload::TextureUploadLayout {.rowLength = 4, .bufferOffsetAlignment = 4};
@@ -420,7 +420,7 @@ TEST_F(UploadBatchImplTest, CancelsTextureReservationWhenStagingFails)
     auto batch = makeBatch();
     const auto bytes = std::array {std::byte {1}, std::byte {2}};
     const auto region = panda::TextureUploadRegion {
-        .offset = {0, 0},
+        .offsetTexels = {0, 0},
         .extent = {1, 1}
     };
     EXPECT_CALL(managerMock, validateTextureWrite(Ref(*manager), texture, _, bytes.size()))

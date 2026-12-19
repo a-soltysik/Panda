@@ -9,7 +9,7 @@
 namespace panda
 {
 
-auto version() noexcept -> std::string_view
+auto getVersion() noexcept -> std::string_view
 {
     constexpr auto versionText = std::string_view {PANDA_VERSION_TEXT};
     return versionText;

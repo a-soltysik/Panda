@@ -1,3 +1,5 @@
+#include <cstddef>
+#include <functional>
 #include <glm/ext/vector_uint2.hpp>
 #include <memory>
 #include <panda/resources/OffscreenTarget.hpp>
@@ -34,8 +36,16 @@ auto OffscreenTarget::getExtent() const noexcept -> glm::uvec2
     return {extent.width, extent.height};
 }
 
-void OffscreenTarget::reset() noexcept
+auto OffscreenTarget::operator==(const OffscreenTarget& other) const noexcept -> bool
 {
-    _resource.reset();
+    return _resource == other._resource;
+}
+}
+
+namespace std
+{
+auto hash<panda::OffscreenTarget>::operator()(const panda::OffscreenTarget& target) const noexcept -> std::size_t
+{
+    return hash<const void*> {}(target._resource.get());
 }
 }

@@ -91,11 +91,11 @@ auto validateAttribute(const VertexAttribute& attribute, std::uint32_t vertexStr
     const auto size = attributeSize(attribute.format);
     const auto format = expectedFormat(attribute.semantic);
     if (!size || !format || attribute.format != *format ||
-        static_cast<std::uint64_t>(attribute.offset) + *size > vertexStride)
+        static_cast<std::uint64_t>(attribute.offsetBytes) + *size > vertexStride)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Mesh vertex attribute is invalid")};
     }
-    const auto start = static_cast<std::uint64_t>(attribute.offset);
+    const auto start = static_cast<std::uint64_t>(attribute.offsetBytes);
     return ValidatedAttribute {.semantic = attribute.semantic, .start = start, .end = start + *size};
 }
 
@@ -159,7 +159,8 @@ auto validateAttributes(const MeshDesc& description) -> Result<void>
     attributes.reserve(description.attributes.size());
     for (const auto& attribute : description.attributes)
     {
-        if (const auto appended = appendValidatedAttribute(attribute, description.vertexStride, attributes); !appended)
+        if (const auto appended = appendValidatedAttribute(attribute, description.vertexStrideBytes, attributes);
+            !appended)
         {
             return appended;
         }
@@ -174,7 +175,7 @@ auto validateAttributes(const MeshDesc& description) -> Result<void>
 
 auto MeshLayout::create(MeshDesc description) -> Result<MeshLayout>
 {
-    if (description.vertexCount == 0 || description.vertexStride == 0)
+    if (description.vertexCount == 0 || description.vertexStrideBytes == 0)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Mesh vertices require a count and stride")};
     }
@@ -187,7 +188,7 @@ auto MeshLayout::create(MeshDesc description) -> Result<MeshLayout>
     {
         return std::unexpected {indexSize.error()};
     }
-    const auto vertexSize = static_cast<std::uint64_t>(description.vertexCount) * description.vertexStride;
+    const auto vertexSize = static_cast<std::uint64_t>(description.vertexCount) * description.vertexStrideBytes;
     auto layout = MeshLayout {};
     layout._description = std::move(description);
     layout._vertexAttributeMask = vertexAttributeMask(layout._description.attributes);
@@ -203,7 +204,7 @@ auto MeshLayout::getVertexCount() const noexcept -> std::uint32_t
 
 auto MeshLayout::getVertexStride() const noexcept -> std::uint32_t
 {
-    return _description.vertexStride;
+    return _description.vertexStrideBytes;
 }
 
 auto MeshLayout::getVertexAttributes() const noexcept -> const std::vector<VertexAttribute>&

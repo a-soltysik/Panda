@@ -29,14 +29,14 @@ struct TextureUploadRegion
 {
     /// Nonnegative destination offset in texels (x is horizontal, y is vertical);
     /// must fit within the selected mip.
-    glm::ivec2 offset {};
+    glm::ivec2 offsetTexels {};
     /// Nonempty extent in texels (x is width, y is height); must fit within the
     /// selected mip.
     glm::uvec2 extent {};
     /// Destination mip level; supplied chains require every level on every image layer.
     std::uint32_t mipLevel {0};
     /// Byte stride between source pixel rows; zero means tightly packed rows.
-    std::uint64_t rowPitchBytes {0};
+    std::uint64_t sourceRowStrideBytes {0};
     /// Destination image layer (2D textures use zero); cubemap faces use Vulkan
     /// order: +X, -X, +Y, -Y, +Z, -Z.
     std::uint32_t arrayLayer {0};
@@ -62,15 +62,15 @@ public:
     [[nodiscard]] auto isValid() const noexcept -> bool;
     /// @brief Copies bytes into owned staging before returning; may allocate.
     /// @param destination Buffer from the same Engine with transfer-destination usage.
-    /// @param offset Destination offset in bytes.
+    /// @param offsetBytes Destination offset in bytes.
     /// @param bytes Nonempty caller data; its lifetime may end after this call.
     /// @return Success or a validation/allocation/cache error. Failed writes leave earlier writes intact.
     /// Writes are applied in insertion order, including overlapping destination ranges.
-    [[nodiscard]] auto write(const Buffer& destination, std::uint64_t offset, std::span<const std::byte> bytes)
+    [[nodiscard]] auto write(const Buffer& destination, std::uint64_t offsetBytes, std::span<const std::byte> bytes)
         -> Result<void>;
     /// @brief Snapshots a mesh's complete vertex and optional index data into owned staging.
     /// @param destination Mesh from the same Engine.
-    /// @param vertexBytes Exactly vertexCount * vertexStride bytes.
+    /// @param vertexBytes Exactly vertexCount * vertexStrideBytes bytes.
     /// @param indexBytes Exactly the declared index storage size, or empty for a non-indexed mesh.
     /// @return Success or a validation/allocation/cache error. Failure queues no part of this mesh write;
     /// earlier writes in the batch remain intact.
@@ -85,18 +85,18 @@ public:
     [[nodiscard]] auto write(const Mesh& destination, const Geometry& geometry) -> Result<void>;
     /// @brief Snapshots a full base-level 2D texture upload into owned staging.
     /// @param destination 2D texture from the same Engine with transfer-destination and sampled usage.
-    /// @param bytes Source texels in a supported PixelFormat, with rows separated by rowPitchBytes.
-    /// @param rowPitchBytes Source byte stride between pixel rows; zero means tightly packed.
+    /// @param bytes Source texels in a supported PixelFormat, with rows separated by sourceRowStrideBytes.
+    /// @param sourceRowStrideBytes Source byte stride between pixel rows; zero means tightly packed.
     /// @return Success or a validation/allocation/cache error. Failed writes leave earlier writes intact.
     /// Generate policy uploads derive the full chain from this base level. Supplied policy uploads this as level zero;
     /// add the remaining full levels with the region overload before submitting. Use the region overload for
     /// cubemaps. A texture can be uploaded only once.
     [[nodiscard]] auto write(const Texture& destination,
                              std::span<const std::byte> bytes,
-                             std::uint64_t rowPitchBytes = 0) -> Result<void>;
+                             std::uint64_t sourceRowStrideBytes = 0) -> Result<void>;
     /// @brief Snapshots one texture region or full mip level into owned staging.
     /// @param destination Texture from the same Engine with transfer-destination and sampled usage.
-    /// @param bytes Source begins at the first copied texel; each row uses rowPitchBytes.
+    /// @param bytes Source begins at the first copied texel; each row uses sourceRowStrideBytes.
     /// @param region Destination rectangle, mip level, array layer and source row stride in bytes. Cubemap writes
     /// require a full face. Supplied cubemaps need every face and mip; GenerateSpecularEnvironment needs six base
     /// faces and generates the roughness mips internally. Supplied 2D chains need every level before submission.

@@ -459,7 +459,7 @@ TEST_F(SceneRenderingSystem, BuildsHeadlessSnapshotAndRetainsDeletedObjectMesh)
     EXPECT_FLOAT_EQ(view->meshes.front().material.metallic, 0.75F);
     EXPECT_FLOAT_EQ(view->meshes.front().material.roughness, 0.25F);
     ASSERT_TRUE(moved.destroyEntity(*object));
-    mesh->reset();
+    *mesh = panda::Mesh {};
     EXPECT_TRUE(view->meshes.front().mesh.isValid());
     const auto empty = moved.createRenderView(1.5F);
     ASSERT_TRUE(empty);
@@ -574,7 +574,7 @@ TEST_F(SceneRenderingSystem, RejectsDuplicateAndMismatchedSceneAssets)
     EXPECT_EQ(wrongType.error().code, panda::ErrorCode::InvalidArgument);
 
     const auto uploadOnlyMesh = engine.getResourceManager().createMesh(
-        {.vertexCount = 3, .vertexStride = 16, .indices = std::nullopt, .attributes = {}});
+        {.vertexCount = 3, .vertexStrideBytes = 16, .indices = std::nullopt, .attributes = {}});
     ASSERT_TRUE(uploadOnlyMesh) << uploadOnlyMesh.error().message;
     const auto incompatibleLayoutAssets = panda::scene::detail::SceneAssets {
         {.id = panda::scene::detail::AssetId {12}, .resource = *uploadOnlyMesh}

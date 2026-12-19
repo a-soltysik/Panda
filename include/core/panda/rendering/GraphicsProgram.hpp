@@ -3,7 +3,9 @@
 /// @file
 /// Engine-bound ownership of a validated graphics shader program.
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <panda/base/Error.hpp>
@@ -13,6 +15,17 @@
 namespace vk::raii
 {
 class Device;
+}
+
+namespace panda
+{
+class GraphicsProgram;
+}
+
+namespace std
+{
+template <>
+struct hash<panda::GraphicsProgram>;
 }
 
 namespace panda
@@ -68,9 +81,12 @@ public:
 
     /// @brief Process-local resource ID shared by copies of this handle. Empty handles return zero.
     [[nodiscard]] auto getId() const noexcept -> std::uint64_t;
+    /// @brief Compares whether two handles retain the same program identity, including across reloads.
+    [[nodiscard]] auto operator==(const GraphicsProgram& other) const noexcept -> bool;
 
 private:
     friend class ResourceManager;
+    friend struct std::hash<panda::GraphicsProgram>;
     friend class core::vulkan::renderer::MeshPipelineCache;
     friend class core::vulkan::renderer::ApplicationShaderBindings;
     struct State;
@@ -84,5 +100,18 @@ private:
 
     std::shared_ptr<Identity> _identity;
     std::uint64_t _id {0};
+};
+}
+
+namespace std
+{
+template <>
+/// @brief Hashes GraphicsProgram handles for unordered containers.
+struct hash<panda::GraphicsProgram>
+{
+    /// @brief Computes a hash consistent with GraphicsProgram equality.
+    /// @param program GraphicsProgram handle to hash.
+    /// @return Hash value for the program identity.
+    [[nodiscard]] auto operator()(const panda::GraphicsProgram& program) const noexcept -> std::size_t;
 };
 }

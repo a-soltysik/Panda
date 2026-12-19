@@ -99,14 +99,14 @@ sequenceDiagram
 
 ## Notes
 
-**Regions and subresources.** `TextureUploadRegion::offset` is a signed
+**Regions and subresources.** `TextureUploadRegion::offsetTexels` is a signed
 `glm::ivec2`; `extent` is a `glm::uvec2`. Both are in texels, with x horizontal
 and y vertical. `mipLevel` selects the mip, and `arrayLayer` selects the image
 layer. Cubemap faces use Vulkan layer order: +X, -X, +Y, -Y, +Z, -Z. The
 full-image overload writes the full base level of a 2D texture. Only a 2D
 `SingleLevel` texture accepts partial rectangles; mipmapped levels and cubemap
 faces must each be supplied in one full-level write. Empty, negative or
-out-of-bounds regions are rejected. `rowPitchBytes` is the byte stride between
+out-of-bounds regions are rejected. `sourceRowStrideBytes` is the byte stride between
 source pixel rows; zero means tightly packed. A nonzero pitch must fit the copied
 row and be a multiple of the pixel size, and the source span must contain every
 copied row.

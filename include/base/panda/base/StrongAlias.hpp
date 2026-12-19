@@ -3,6 +3,7 @@
 /// @file
 /// Template for distinct, explicitly constructed value types.
 
+#include <compare>
 #include <type_traits>
 #include <utility>
 
@@ -27,8 +28,8 @@ public:
         return _value;
     }
 
-    /// @brief Compares aliases with the same value type and tag.
-    auto operator==(const StrongAlias&) const -> bool = default;
+    /// @brief Compares aliases with the same value type and tag by their values.
+    auto operator<=>(const StrongAlias&) const = default;
 
 private:
     Value _value;

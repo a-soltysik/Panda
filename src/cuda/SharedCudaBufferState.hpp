@@ -26,7 +26,7 @@ public:
     ~SharedCudaBufferState();
 
     [[nodiscard]] auto getBuffer() const -> panda::Buffer;
-    [[nodiscard]] auto getSize() const noexcept -> std::uint64_t;
+    [[nodiscard]] auto getSizeBytes() const noexcept -> std::uint64_t;
     [[nodiscard]] auto submitWork(ExternalBufferRelease& release, const CudaWorkCallback& work)
         -> Result<CudaWorkSubmission>;
     [[nodiscard]] auto import() -> Result<void>;

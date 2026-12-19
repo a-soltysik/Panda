@@ -46,7 +46,7 @@ public:
     /// @brief Reports whether this buffer has a paired timeline semaphore for GPU handoff.
     [[nodiscard]] auto hasSemaphore() const noexcept -> bool;
     /// @brief Returns the logical buffer size.
-    [[nodiscard]] auto getSize() const noexcept -> std::uint64_t;
+    [[nodiscard]] auto getSizeBytes() const noexcept -> std::uint64_t;
     /// @brief Returns the dedicated allocation size required by external import.
     [[nodiscard]] auto getAllocationSize() const noexcept -> std::uint64_t;
     /// @brief Returns the identity of the Vulkan device that owns this allocation.

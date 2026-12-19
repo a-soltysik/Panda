@@ -76,13 +76,13 @@ auto getTextureBlock(vk::Format format) -> Result<TextureBlock>
 auto validateTextureRegion(vk::Extent2D textureExtent, const TextureUploadRegion& region, const TextureBlock& block)
     -> Result<void>
 {
-    if (region.extent.x == 0 || region.extent.y == 0 || region.offset.x < 0 || region.offset.y < 0)
+    if (region.extent.x == 0 || region.extent.y == 0 || region.offsetTexels.x < 0 || region.offsetTexels.y < 0)
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Texture upload region must be nonempty and nonnegative")};
     }
-    const auto x = static_cast<std::uint64_t>(region.offset.x);
-    const auto y = static_cast<std::uint64_t>(region.offset.y);
+    const auto x = static_cast<std::uint64_t>(region.offsetTexels.x);
+    const auto y = static_cast<std::uint64_t>(region.offsetTexels.y);
     if (x > textureExtent.width || y > textureExtent.height || region.extent.x > textureExtent.width - x ||
         region.extent.y > textureExtent.height - y)
     {
@@ -104,7 +104,7 @@ auto makeTextureCopyLayout(const TextureBlock& block, const TextureUploadRegion&
     const auto blockColumns = (static_cast<std::uint64_t>(region.extent.x) + block.width - 1) / block.width;
     const auto blockRows = (static_cast<std::uint64_t>(region.extent.y) + block.height - 1) / block.height;
     const auto rowBytes = blockColumns * block.size;
-    const auto rowPitch = region.rowPitchBytes == 0 ? rowBytes : region.rowPitchBytes;
+    const auto rowPitch = region.sourceRowStrideBytes == 0 ? rowBytes : region.sourceRowStrideBytes;
     if (rowPitch < rowBytes || rowPitch % block.size != 0)
     {
         return std::unexpected {
@@ -118,11 +118,12 @@ auto makeTextureCopyLayout(const TextureBlock& block, const TextureUploadRegion&
             makeError(ErrorCode::InvalidArgument, "Texture source row pitch overflows Vulkan limits")};
     }
     const auto rowLength = blocksPerRow * block.width;
-    return TextureCopyLayout {.rowLength = region.rowPitchBytes == 0 ? 0U : static_cast<std::uint32_t>(rowLength),
-                              .rowBytes = rowBytes,
-                              .rowPitch = rowPitch,
-                              .blockRows = blockRows,
-                              .bufferOffsetAlignment = block.bufferOffsetAlignment};
+    return TextureCopyLayout {
+        .rowLength = region.sourceRowStrideBytes == 0 ? 0U : static_cast<std::uint32_t>(rowLength),
+        .rowBytes = rowBytes,
+        .rowPitch = rowPitch,
+        .blockRows = blockRows,
+        .bufferOffsetAlignment = block.bufferOffsetAlignment};
 }
 
 auto validateTextureSourceSize(const TextureCopyLayout& layout, std::size_t size) -> Result<void>
@@ -200,7 +201,7 @@ auto validateTextureMipRegion(const TextureResource& destination, const TextureU
     }
     const auto mipExtent = getMipExtent(destination.getExtent(), region.mipLevel);
     const auto fullLevel =
-        region.offset == glm::ivec2 {} && region.extent == glm::uvec2 {mipExtent.width, mipExtent.height};
+        region.offsetTexels == glm::ivec2 {} && region.extent == glm::uvec2 {mipExtent.width, mipExtent.height};
     const auto mipPolicy = destination.getMipPolicy();
     if ((mipPolicy == TextureMipPolicy::SingleLevel && region.mipLevel != 0) ||
         ((mipPolicy != TextureMipPolicy::SingleLevel || destination.getPublicType() == TextureType::CubeMap) &&

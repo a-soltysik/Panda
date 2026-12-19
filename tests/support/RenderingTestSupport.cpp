@@ -157,14 +157,14 @@ auto createCompactTriangle(const panda::Engine& context) -> panda::Result<panda:
 {
     return context.getResourceManager().createMesh({
         .vertexCount = 3,
-        .vertexStride = 28,
+        .vertexStrideBytes = 28,
         .indices = std::nullopt,
         .attributes = {{.semantic = panda::VertexAttributeSemantic::Position,
                         .format = panda::VertexAttributeFormat::Float3,
-                        .offset = 0},
+                        .offsetBytes = 0},
                        {.semantic = panda::VertexAttributeSemantic::Color,
                         .format = panda::VertexAttributeFormat::Float4,
-                        .offset = 12}}
+                        .offsetBytes = 12}}
     });
 }
 
@@ -440,16 +440,16 @@ auto createNormalMapFallbackMesh(const panda::Engine& context, bool hasUv) -> pa
         {.semantic = panda::VertexAttributeSemantic::Position, .format = panda::VertexAttributeFormat::Float3},
         {.semantic = panda::VertexAttributeSemantic::Normal,
          .format = panda::VertexAttributeFormat::Float3,
-         .offset = 12}
+         .offsetBytes = 12}
     };
     if (hasUv)
     {
         attributes.push_back({.semantic = panda::VertexAttributeSemantic::TexCoord0,
                               .format = panda::VertexAttributeFormat::Float2,
-                              .offset = 24});
+                              .offsetBytes = 24});
     }
     auto mesh = context.getResourceManager().createMesh(
-        {.vertexCount = 3, .vertexStride = hasUv ? 32U : 24U, .indices = std::nullopt, .attributes = attributes});
+        {.vertexCount = 3, .vertexStrideBytes = hasUv ? 32U : 24U, .indices = std::nullopt, .attributes = attributes});
     if (!mesh)
     {
         return std::unexpected {mesh.error()};

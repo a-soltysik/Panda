@@ -70,7 +70,7 @@ jobs:
         shell: bash
         run: |
           if command -v ccache >/dev/null 2>&1; then
-            ccache --show-stats
+            ccache --show-stats --verbose
           fi
 
   api-docs:
@@ -95,7 +95,7 @@ jobs:
         shell: bash
         run: |
           if command -v ccache >/dev/null 2>&1; then
-            ccache --show-stats
+            ccache --show-stats --verbose
           fi
       - name: Upload API documentation
         uses: actions/upload-artifact@v4
@@ -138,7 +138,7 @@ jobs:
         shell: bash
         run: |
           if command -v ccache >/dev/null 2>&1; then
-            ccache --show-stats
+            ccache --show-stats --verbose
           fi
 
   cuda-analysis:
@@ -168,6 +168,13 @@ jobs:
         run: cmake --preset ${{ matrix.preset }}
       - name: Analyze CUDA host and device sources
         run: cmake --build --preset ${{ matrix.preset }}
+      - name: Show compiler cache statistics
+        if: always()
+        shell: bash
+        run: |
+          if command -v ccache >/dev/null 2>&1; then
+            ccache --show-stats --verbose
+          fi
       - name: Upload configuration failure details
         if: failure()
         uses: actions/upload-artifact@v4
