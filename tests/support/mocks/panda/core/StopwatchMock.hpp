@@ -12,9 +12,9 @@ class StopwatchMock
 {
 public:
     MOCK_METHOD(void, start, (), ());
-    MOCK_METHOD(panda::Stopwatch::Duration, elapsed, (), (const));
-    MOCK_METHOD(float, elapsedSeconds, (), (const));
-    MOCK_METHOD(float, deltaSeconds, (), ());
+    MOCK_METHOD(panda::Stopwatch::Duration, getElapsed, (), (const));
+    MOCK_METHOD(float, getElapsedSeconds, (), (const));
+    MOCK_METHOD(float, takeDeltaSeconds, (), ());
 };
 
 // NOLINTEND(modernize-use-trailing-return-type)

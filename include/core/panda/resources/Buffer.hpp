@@ -4,8 +4,21 @@
 /// Shared ownership of fixed-size buffers.
 
 #include <bit>
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
+
+namespace panda
+{
+class Buffer;
+}
+
+namespace std
+{
+template <>
+struct hash<panda::Buffer>;
+}
 
 namespace panda
 {
@@ -35,7 +48,7 @@ enum class BufferUsage : std::uint8_t
 struct BufferDesc
 {
     /// Fixed payload size in bytes; must be nonzero.
-    std::uint64_t size {0};
+    std::uint64_t sizeBytes {0};
     /// Nonzero combination of supported buffer operations.
     BufferUsage usage {BufferUsage::None};
 };
@@ -62,15 +75,16 @@ public:
     /// @brief Reports whether this handle retains a resource.
     [[nodiscard]] auto isValid() const noexcept -> bool;
     /// @brief Returns payload bytes, or zero for an empty handle.
-    [[nodiscard]] auto getSize() const noexcept -> std::uint64_t;
-    /// @brief Releases this owner and leaves the handle empty; does not wait for GPU work.
-    void reset() noexcept;
+    [[nodiscard]] auto getSizeBytes() const noexcept -> std::uint64_t;
+    /// @brief Compares whether two handles retain the same buffer resource.
+    [[nodiscard]] auto operator==(const Buffer& other) const noexcept -> bool;
 
 private:
     friend class ResourceManager;
     friend class ExternalBufferRelease;
     friend class detail::BufferResource;
     friend class detail::ExternalBufferInterop;
+    friend struct std::hash<panda::Buffer>;
     explicit Buffer(std::shared_ptr<detail::BufferResource> resource);
     std::shared_ptr<detail::BufferResource> _resource;
 };
@@ -95,4 +109,17 @@ constexpr auto operator|=(BufferUsage& left, BufferUsage right) noexcept -> Buff
     left = left | right;
     return left;
 }
+}
+
+namespace std
+{
+template <>
+/// @brief Hashes Buffer handles for unordered containers.
+struct hash<panda::Buffer>
+{
+    /// @brief Computes a hash consistent with Buffer equality.
+    /// @param buffer Buffer handle to hash.
+    /// @return Hash value for the buffer resource identity.
+    [[nodiscard]] auto operator()(const panda::Buffer& buffer) const noexcept -> std::size_t;
+};
 }

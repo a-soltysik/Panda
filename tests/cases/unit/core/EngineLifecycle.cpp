@@ -1034,7 +1034,7 @@ TEST_F(EngineLifecycleTest, ExportedBufferUsesTheEngineDeviceUuid)
         panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Optional});
     ASSERT_TRUE(engine);
     auto exported =
-        engine->getExternalBufferManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+        engine->getExternalBufferManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
 
     ASSERT_TRUE(exported);
     EXPECT_EQ(engine->getDeviceInfo().deviceUuid.at(0), 1U);
@@ -1049,7 +1049,7 @@ TEST_F(EngineLifecycleTest, RejectsExternalBufferOperationsWhenExportIsUnavailab
     ASSERT_TRUE(context);
 
     auto& externalBuffers = context->getExternalBufferManager();
-    const auto created = externalBuffers.createBuffer({.size = 1, .usage = ::panda::BufferUsage::Storage});
+    const auto created = externalBuffers.createBuffer({.sizeBytes = 1, .usage = ::panda::BufferUsage::Storage});
     ASSERT_FALSE(created);
     EXPECT_EQ(created.error().code, panda::ErrorCode::Unsupported);
     const auto released = externalBuffers.releaseToExternal(panda::Buffer {});
@@ -1087,7 +1087,7 @@ TEST_F(EngineLifecycleTest, RejectsEmptyHandoffsWhenMemoryExportIsAvailable)
     EXPECT_EQ(acquired.error().code, panda::ErrorCode::InvalidArgument);
 
     const auto ordinary =
-        context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(ordinary);
     const auto ordinaryRelease = externalBuffers.releaseToExternal(*ordinary);
     ASSERT_FALSE(ordinaryRelease);
@@ -1204,9 +1204,9 @@ TEST_F(EngineLifecycleTest, BorrowedServicesRemainStableAcrossEngineMoves)
     }
 
     expectSameServices(*movedEngine, *services);
-    auto buffer = services->resourceManager->createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+    auto buffer = services->resourceManager->createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(buffer);
-    buffer->reset();
+    *buffer = panda::Buffer {};
     const auto batch = services->submissionManager->createUploadBatch();
     EXPECT_FALSE(services->offscreenRenderer->beginFrame({}).and_then([](auto&& frameScope) {
         return frameScope.render(panda::RenderView {});

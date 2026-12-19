@@ -69,7 +69,7 @@ auto createCudaBackend(panda::Engine& engine) -> std::unique_ptr<ComputeBackend>
     auto session = panda::expect(panda::cuda::CudaSession::create(engine.getDeviceInfo().deviceUuid),
                                  "Create matching CUDA session");
     auto external = panda::expect(engine.getExternalBufferManager().createBuffer(
-                                      {.size = sizeof(ParticleData) * particleCount,
+                                      {.sizeBytes = sizeof(ParticleData) * particleCount,
                                        .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
                                   "Create shared instance buffer");
     panda::expect(external.hasSemaphore(), "CUDA compute needs an exported timeline semaphore");

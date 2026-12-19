@@ -340,10 +340,10 @@ auto SceneState::generateObjectId() -> ObjectId
     auto candidate = _nextObjectId;
     while (_objectSlots.contains(candidate))
     {
-        ++_nextObjectId._value;
+        _nextObjectId = ObjectId {_nextObjectId.getValue() + 1U};
         candidate = _nextObjectId;
     }
-    ++_nextObjectId._value;
+    _nextObjectId = ObjectId {_nextObjectId.getValue() + 1U};
     return candidate;
 }
 
@@ -754,7 +754,7 @@ auto SceneState::setMesh(const Entity& entity, std::optional<MeshComponent> mesh
     {
         return std::unexpected {index.error()};
     }
-    if (mesh && (!mesh->mesh.isValid() || mesh->mesh.getVertexStride() != standardMeshVertexStrideBytes ||
+    if (mesh && (!mesh->mesh.isValid() || mesh->mesh.getVertexStrideBytes() != standardMeshVertexStrideBytes ||
                  !isFinite(mesh->tint) || glm::any(glm::lessThan(mesh->tint, glm::vec4 {0.0F}))))
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene mesh or tint is invalid")};

@@ -112,7 +112,7 @@ void recordCopy(vk::CommandBuffer command, const TextureUpload& texture)
                                                         .mipLevel = texture.region.mipLevel,
                                                         .baseArrayLayer = texture.region.arrayLayer,
                                                         .layerCount = 1},
-        .imageOffset = vk::Offset3D {.x = texture.region.offset.x, .y = texture.region.offset.y, .z = 0},
+        .imageOffset = vk::Offset3D {.x = texture.region.offsetTexels.x, .y = texture.region.offsetTexels.y, .z = 0},
         .imageExtent = vk::Extent3D {.width = texture.region.extent.x, .height = texture.region.extent.y, .depth = 1}
     };
     command.copyBufferToImage(texture.staging->getNative(),

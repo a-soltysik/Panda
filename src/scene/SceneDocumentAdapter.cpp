@@ -449,7 +449,7 @@ auto validateObjects(const SceneDocument& document, const MaterialKeys& material
     auto hasActiveCamera = !document.activeCameraId.has_value();
     for (const auto& object : document.objects)
     {
-        const auto path = "objects[" + std::to_string(object.id.value()) + "]";
+        const auto path = "objects[" + std::to_string(object.id.getValue()) + "]";
         if (!parents.emplace(object.id, object.parentId).second)
         {
             return std::unexpected {invalidAt(path + ".id", "duplicate ObjectId")};
@@ -730,7 +730,7 @@ auto exportMesh(const std::optional<MeshComponent>& mesh, ObjectId objectId, Ass
     {
         return std::optional<SceneMeshDocument> {};
     }
-    const auto path = "objects[" + std::to_string(objectId.value()) + "].mesh";
+    const auto path = "objects[" + std::to_string(objectId.getValue()) + "].mesh";
     return assets.identify(mesh->mesh, path).transform([&](AssetId id) {
         return std::optional {
             SceneMeshDocument {.assetId = id, .tint = mesh->tint, .materialId = mesh->materialId}

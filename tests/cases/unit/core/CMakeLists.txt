@@ -131,6 +131,10 @@ panda_add_test(panda_unit_mesh unit
     SOURCES Mesh.cpp
     LIBRARIES Panda::Panda)
 
+panda_add_test(panda_unit_resource_handles unit
+    SOURCES ResourceHandles.cpp
+    LIBRARIES Panda::Panda)
+
 panda_add_test(panda_unit_upload_manager unit
     VULKAN_INTERNAL
     INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/src/core/vulkan/resources"

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/diagnostics/Logger.hpp>
@@ -17,6 +18,46 @@
 #include <vector>
 
 #include "LogCapture.hpp"
+
+namespace
+{
+template <typename Handle>
+void expectSameHandleIdentity(const Handle& left, const Handle& right)
+{
+    EXPECT_EQ(left, right);
+    EXPECT_EQ(std::hash<Handle> {}(left), std::hash<Handle> {}(right));
+}
+
+auto verifyTextureHandleIdentity(panda::Texture& handle) -> bool
+{
+    if (!handle.isValid())
+    {
+        return false;
+    }
+    auto copy = handle;
+    expectSameHandleIdentity(copy, handle);
+    if (!copy.isValid())
+    {
+        return false;
+    }
+    handle = panda::Texture {};
+    expectSameHandleIdentity(handle, panda::Texture {});
+    if (handle.isValid())
+    {
+        return false;
+    }
+    const auto identity = copy;
+    auto moved = std::move(copy);
+    if (!moved.isValid())
+    {
+        return false;
+    }
+    expectSameHandleIdentity(moved, identity);
+    moved = panda::Texture {};
+    expectSameHandleIdentity(moved, panda::Texture {});
+    return !moved.isValid();
+}
+}
 
 TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutValidationErrors)
 {
@@ -51,10 +92,10 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
         const auto bottom = std::vector<std::byte>(std::size_t {32} * 8 * 4, std::byte {0x6a});
         const auto topRegion = panda::TextureUploadRegion {
             .extent = glm::uvec2 {32, 8},
-            .rowPitchBytes = 136
+            .sourceRowStrideBytes = 136
         };
         const auto bottomRegion = panda::TextureUploadRegion {
-            .offset = glm::ivec2 {0,  8},
+            .offsetTexels = glm::ivec2 {0,  8},
             .extent = glm::uvec2 {32, 8}
         };
         const auto topUpload = batch.write(*created, top, topRegion);
@@ -67,12 +108,7 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
         ASSERT_TRUE(waited) << waited.error().message;
         ASSERT_EQ(*waited, panda::WaitStatus::Completed);
 
-        auto copy = *created;
-        created->reset();
-        ASSERT_TRUE(copy.isValid());
-        auto moved = std::move(copy);
-        EXPECT_TRUE(moved.isValid());
-        moved.reset();
+        EXPECT_TRUE(verifyTextureHandleIdentity(*created));
 
         auto fullTexture = context->getResourceManager().createTexture(description);
         ASSERT_TRUE(fullTexture) << fullTexture.error().message;
@@ -86,7 +122,8 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
             context->getSubmissionManager().waitCompletion(*fullSubmitted, std::chrono::seconds {10});
         ASSERT_TRUE(fullWaited) << fullWaited.error().message;
         ASSERT_EQ(*fullWaited, panda::WaitStatus::Completed);
-        fullTexture->reset();
+        *fullTexture = panda::Texture {};
+        EXPECT_EQ(*fullTexture, panda::Texture {});
     }
     const auto error = std::ranges::find_if(records.entries, [](const auto& entry) {
         return entry.level == panda::log::Level::Error;

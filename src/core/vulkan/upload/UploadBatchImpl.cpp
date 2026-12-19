@@ -527,7 +527,7 @@ auto UploadBatchImpl::createGeneratedEnvironmentFace(const std::shared_ptr<Textu
     {
         return std::unexpected {layout.error()};
     }
-    return makeEnvironmentFacePixels(bytes, extent.width, extent.height, region.rowPitchBytes);
+    return makeEnvironmentFacePixels(bytes, extent.width, extent.height, region.sourceRowStrideBytes);
 }
 
 auto UploadBatchImpl::appendGeneratedEnvironmentFace(const std::shared_ptr<TextureResource>& destination,
@@ -646,7 +646,7 @@ auto UploadBatchImpl::appendGeneratedTextureMips(const TextureMipWriteRequest& r
                                                                  .width = extent.width,
                                                                  .height = extent.height,
                                                                  .baseLevel = request.bytes,
-                                                                 .rowPitchBytes = request.region.rowPitchBytes});
+                                                                 .rowPitchBytes = request.region.sourceRowStrideBytes});
     if (!mipChain)
     {
         cancelReservation(request.destination, _id, request.reserved);

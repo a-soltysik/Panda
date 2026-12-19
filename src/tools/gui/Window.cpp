@@ -10,7 +10,6 @@
 #include <imgui.h>
 #include <vulkan/vulkan_core.h>
 
-#include <bit>
 #include <cstdint>
 #include <expected>
 #include <glm/ext/vector_uint2.hpp>
@@ -175,7 +174,7 @@ auto runActiveFrame(const Window& window,
                     glm::uvec2 extent,
                     WindowLoopClock& clock) -> Result<bool>
 {
-    const auto deltaSeconds = clock.resetDelta ? 0.0F : clock.stopwatch.deltaSeconds();
+    const auto deltaSeconds = clock.resetDelta ? 0.0F : clock.stopwatch.takeDeltaSeconds();
     clock.resetDelta = false;
     const auto action =
         invokeFrameCallback(callback, Window::FrameInfo {.framebufferExtent = extent, .deltaSeconds = deltaSeconds});
@@ -485,7 +484,7 @@ auto Window::runLoop(const FrameCallback& callback) const -> Result<void>
 auto Window::getId() const -> Id
 {
     expect(checkUsable(), "Window identity requires the owning main thread");
-    return std::bit_cast<Id>(_window);
+    return Id {reinterpret_cast<std::uintptr_t>(_window)};
 }
 
 auto Window::initializeImGuiPlatform(ImGuiContext& context) const -> Result<void>

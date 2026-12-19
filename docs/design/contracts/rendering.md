@@ -307,7 +307,7 @@ Keep three concepts, not a class hierarchy:
 - `GraphicsProgram`: an owning, context-bound, shared program identity whose
   current revision is immutable (vertex/fragment SPIR-V and an explicit shadow
   selection). Reload replaces that identity's current revision; submitted frames
-  retain the old one.
+  retain the old one. Copies remain equal and keep the same hash across reloads.
 - `Material`: a shared editable description using a built-in or custom program,
   standard parameters/textures and render state. Clone for private changes.
 - `ShaderResources`: an immutable owning binding snapshot for application
@@ -524,7 +524,8 @@ linear tint. Select compatible pipelines for single-mesh and instanced draws bef
 standard CPU geometry helper stores `MeshVertex` records with a 64-byte stride:
 position at offset 0, normal at 12, UV at 24, tangent at 32 and linear vertex
 color at 48 (white by default). This convenience format is not required for
-every mesh. `MeshDesc` can declare a different stride and a subset of attributes.
+every mesh. `MeshDesc::vertexStrideBytes` can declare a different stride and a subset
+of attributes.
 A nonempty layout requires Position; semantics must be unique, use their defined
 float format, fit within the stride and not overlap. An empty layout creates
 upload-only storage.

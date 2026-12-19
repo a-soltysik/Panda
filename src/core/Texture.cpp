@@ -70,10 +70,6 @@ auto Texture::getMipLevels() const noexcept -> std::uint32_t
     return _resource ? _resource->getMipLevels() : 0U;
 }
 
-void Texture::reset() noexcept
-{
-    _resource.reset();
-}
 }
 
 namespace std

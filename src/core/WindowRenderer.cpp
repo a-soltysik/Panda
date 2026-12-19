@@ -30,7 +30,7 @@ void recordWindowCpuFrameDuration(detail::PerformanceManagerImpl* performance,
 {
     if (performance != nullptr && submittedPerformanceSlot)
     {
-        const auto duration = stopwatch.elapsedAs<std::chrono::nanoseconds>();
+        const auto duration = stopwatch.getElapsedAs<std::chrono::nanoseconds>();
         performance->recordCpuFrameDuration(*submittedPerformanceSlot, duration);
     }
 }

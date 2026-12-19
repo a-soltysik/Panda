@@ -35,15 +35,15 @@ static_assert(sizeof(MeshVertex) == standardMeshVertexStrideBytes);
 /// @brief Attributes describing the standard mesh vertex byte layout.
 inline constexpr auto standardMeshVertexAttributes = std::array {
     VertexAttribute {
-                     .semantic = VertexAttributeSemantic::Position,  .format = VertexAttributeFormat::Float3, .offset = 0 },
+                     .semantic = VertexAttributeSemantic::Position,  .format = VertexAttributeFormat::Float3, .offsetBytes = 0 },
     VertexAttribute {
-                     .semantic = VertexAttributeSemantic::Normal,    .format = VertexAttributeFormat::Float3, .offset = 12},
+                     .semantic = VertexAttributeSemantic::Normal,    .format = VertexAttributeFormat::Float3, .offsetBytes = 12},
     VertexAttribute {
-                     .semantic = VertexAttributeSemantic::TexCoord0, .format = VertexAttributeFormat::Float2, .offset = 24},
+                     .semantic = VertexAttributeSemantic::TexCoord0, .format = VertexAttributeFormat::Float2, .offsetBytes = 24},
     VertexAttribute {
-                     .semantic = VertexAttributeSemantic::Tangent,   .format = VertexAttributeFormat::Float4, .offset = 32},
+                     .semantic = VertexAttributeSemantic::Tangent,   .format = VertexAttributeFormat::Float4, .offsetBytes = 32},
     VertexAttribute {
-                     .semantic = VertexAttributeSemantic::Color,     .format = VertexAttributeFormat::Float4, .offset = 48}
+                     .semantic = VertexAttributeSemantic::Color,     .format = VertexAttributeFormat::Float4, .offsetBytes = 48}
 };
 
 /// @brief Owned CPU geometry in the standard mesh format.

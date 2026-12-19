@@ -18,6 +18,11 @@ synchronization and failure boundaries.
 - A scene owns its entities and components. An entity reference contains scene
   identity and a generation-aware identifier; copying it does not keep an entity alive.
 - GPU resource handles own shared resource state but do not extend Engine lifetime.
+- Copies of `Mesh`, `Texture`, `Buffer`, `OffscreenTarget`, `GraphicsProgram` and
+  `ComputeProgram` compare and hash by resource identity. Empty handles compare equal
+  only within their own type. Resource IDs exposed by handles are process-local and
+  return zero for an empty handle; equality does not use resource contents or only a
+  device UUID. Reloading a `GraphicsProgram` keeps its identity.
 - Frame preparation/submission retains the resources it needs until their final GPU
   use completes. Removing an entity changes future frames, not already submitted work.
 
@@ -176,7 +181,7 @@ Failure releases unpublished temporary state. Replacement is
 transactional: prepare the replacement before publication, and keep the previous
 state when preparation fails.
 
-Public `BufferDesc` selects size and usage; every public `Buffer` uses device-local
+Public `BufferDesc::sizeBytes` selects payload size and usage; every public `Buffer` uses device-local
 memory and exposes no mapping or direct CPU readback. Upload staging and readback
 buffers use private backend memory policies.
 

@@ -160,7 +160,7 @@ void run(const panda::tools::Window& window,
             stopwatch.start();
             continue;
         }
-        const auto frameElapsedSeconds = elapsedSeconds + stopwatch.elapsedSeconds();
+        const auto frameElapsedSeconds = elapsedSeconds + stopwatch.getElapsedSeconds();
         animate(scene, arms, frameElapsedSeconds);
         auto view = panda::expect(scene.createRenderView(static_cast<float>(extent.x) / static_cast<float>(extent.y)),
                                   "Create Scene snapshot");

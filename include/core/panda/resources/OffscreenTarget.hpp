@@ -3,8 +3,21 @@
 /// @file
 /// Explicit single-sample SDR render targets.
 
+#include <cstddef>
+#include <functional>
 #include <glm/vec2.hpp>
 #include <memory>
+
+namespace panda
+{
+class OffscreenTarget;
+}
+
+namespace std
+{
+template <>
+struct hash<panda::OffscreenTarget>;
+}
 
 namespace panda
 {
@@ -44,13 +57,27 @@ public:
     [[nodiscard]] auto isValid() const noexcept -> bool;
     /// @brief Returns the target extent in pixels (x is width, y is height), or zero for an empty handle.
     [[nodiscard]] auto getExtent() const noexcept -> glm::uvec2;
-    /// @brief Releases this owner and leaves the handle empty; submitted work retains its use.
-    void reset() noexcept;
+    /// @brief Compares whether two handles retain the same target resource.
+    [[nodiscard]] auto operator==(const OffscreenTarget& other) const noexcept -> bool;
 
 private:
     friend class ResourceManager;
     friend class detail::OffscreenTargetResource;
+    friend struct std::hash<panda::OffscreenTarget>;
     explicit OffscreenTarget(std::shared_ptr<detail::OffscreenTargetResource> resource);
     std::shared_ptr<detail::OffscreenTargetResource> _resource;
+};
+}
+
+namespace std
+{
+template <>
+/// @brief Hashes OffscreenTarget handles for unordered containers.
+struct hash<panda::OffscreenTarget>
+{
+    /// @brief Computes a hash consistent with OffscreenTarget equality.
+    /// @param target OffscreenTarget handle to hash.
+    /// @return Hash value for the target resource identity.
+    [[nodiscard]] auto operator()(const panda::OffscreenTarget& target) const noexcept -> std::size_t;
 };
 }

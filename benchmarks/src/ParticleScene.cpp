@@ -119,7 +119,7 @@ auto createParticleBuffer(const panda::Engine& engine, std::uint32_t count) -> s
 {
     const auto particles = makeParticleInstances(count);
     auto buffer = engine.getResourceManager().createBuffer(
-        {.size = particles.size() * sizeof(ParticleInstance),
+        {.sizeBytes = particles.size() * sizeof(ParticleInstance),
          .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination});
     if (!buffer)
     {

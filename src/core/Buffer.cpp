@@ -2,7 +2,9 @@
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 // clang-format on
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <panda/resources/Buffer.hpp>
 #include <utility>
@@ -28,13 +30,21 @@ auto Buffer::isValid() const noexcept -> bool
     return _resource != nullptr;
 }
 
-auto Buffer::getSize() const noexcept -> std::uint64_t
+auto Buffer::getSizeBytes() const noexcept -> std::uint64_t
 {
     return _resource ? _resource->getSize() : 0;
 }
 
-void Buffer::reset() noexcept
+auto Buffer::operator==(const Buffer& other) const noexcept -> bool
 {
-    _resource.reset();
+    return _resource == other._resource;
+}
+}
+
+namespace std
+{
+auto hash<panda::Buffer>::operator()(const panda::Buffer& buffer) const noexcept -> std::size_t
+{
+    return hash<const void*> {}(buffer._resource.get());
 }
 }

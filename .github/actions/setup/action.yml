@@ -63,6 +63,7 @@ runs:
       shell: bash
       run: |
         echo "CCACHE_DIR=$GITHUB_WORKSPACE/.cache/ccache" >> "$GITHUB_ENV"
+        echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
         echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
         echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
         echo "CMAKE_CUDA_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
@@ -72,13 +73,17 @@ runs:
       run: |
         $ErrorActionPreference = 'Stop'
         Add-Content -LiteralPath $env:GITHUB_ENV -Value "CCACHE_DIR=$(Join-Path $env:GITHUB_WORKSPACE '.cache/ccache')"
+        Add-Content -LiteralPath $env:GITHUB_ENV -Value 'CCACHE_COMPILERCHECK=content'
         Add-Content -LiteralPath $env:GITHUB_ENV -Value 'CMAKE_C_COMPILER_LAUNCHER=ccache'
         Add-Content -LiteralPath $env:GITHUB_ENV -Value 'CMAKE_CXX_COMPILER_LAUNCHER=ccache'
         Add-Content -LiteralPath $env:GITHUB_ENV -Value 'CMAKE_CUDA_COMPILER_LAUNCHER=ccache'
-    - name: Compiler cache version
+    - name: Initialize compiler cache statistics
       if: inputs.ccache == 'true'
       shell: bash
-      run: ccache --version
+      run: |
+        ccache --version
+        ccache --show-config
+        ccache --zero-stats
     - name: Analysis tool versions
       if: inputs.analysis == 'true'
       shell: bash

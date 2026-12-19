@@ -28,7 +28,7 @@ TEST(ExternalBufferSystem, CreatesDedicatedBufferAndOwnsPlatformHandle)
     ASSERT_TRUE(context) << context.error().message;
 
     auto created =
-        context->getExternalBufferManager().createBuffer({.size = 1024, .usage = ::panda::BufferUsage::Storage});
+        context->getExternalBufferManager().createBuffer({.sizeBytes = 1024, .usage = ::panda::BufferUsage::Storage});
     if (!created && created.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << created.error().message;
@@ -36,8 +36,8 @@ TEST(ExternalBufferSystem, CreatesDedicatedBufferAndOwnsPlatformHandle)
     ASSERT_TRUE(created) << created.error().message;
     EXPECT_TRUE(created->isValid());
     EXPECT_TRUE(created->getBuffer().isValid());
-    EXPECT_EQ(created->getSize(), 1024);
-    EXPECT_GE(created->getAllocationSize(), created->getSize());
+    EXPECT_EQ(created->getSizeBytes(), 1024);
+    EXPECT_GE(created->getAllocationSize(), created->getSizeBytes());
     EXPECT_TRUE(created->getMemoryHandle().isValid());
     EXPECT_EQ(created->hasSemaphore(), context->getFeatures().externalSemaphoreExportEnabled);
     EXPECT_EQ(created->getSemaphoreHandle().isValid(), created->hasSemaphore());
@@ -86,14 +86,14 @@ TEST(ExternalBufferSystem, RejectsOrdinaryAndForeignEngineBuffers)
         GTEST_SKIP() << "Both Engines must select the same Vulkan device";
     }
 
-    auto ordinary = owner->getResourceManager().createBuffer({.size = 64, .usage = ::panda::BufferUsage::Storage});
+    auto ordinary = owner->getResourceManager().createBuffer({.sizeBytes = 64, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(ordinary) << ordinary.error().message;
     const auto ordinaryRelease = owner->getExternalBufferManager().releaseToExternal(*ordinary);
     ASSERT_FALSE(ordinaryRelease);
     EXPECT_EQ(ordinaryRelease.error().code, panda::ErrorCode::InvalidArgument);
 
-    auto external =
-        foreignOwner->getExternalBufferManager().createBuffer({.size = 64, .usage = ::panda::BufferUsage::Storage});
+    auto external = foreignOwner->getExternalBufferManager().createBuffer(
+        {.sizeBytes = 64, .usage = ::panda::BufferUsage::Storage});
     if (!external && external.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << external.error().message;
@@ -130,7 +130,7 @@ TEST(ExternalBufferSystem, ReleaseSignalsTimelineAndPreventsVulkanUploadsUntilAc
 
     auto& externalBuffers = context->getExternalBufferManager();
     auto buffer = externalBuffers.createBuffer(
-        {.size = 1024, .usage = ::panda::BufferUsage::Storage | ::panda::BufferUsage::TransferDestination});
+        {.sizeBytes = 1024, .usage = ::panda::BufferUsage::Storage | ::panda::BufferUsage::TransferDestination});
     if (!buffer && buffer.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << buffer.error().message;

@@ -90,8 +90,8 @@ void reportCleanupFailure(std::int32_t status, std::string_view message) noexcep
 
 auto validateExternalBuffer(const ExternalBuffer& buffer, const DeviceUuid& deviceUuid) -> Result<void>
 {
-    if (!buffer.isValid() || !buffer.getMemoryHandle().isValid() || buffer.getAllocationSize() < buffer.getSize() ||
-        buffer.getSize() == 0)
+    if (!buffer.isValid() || !buffer.getMemoryHandle().isValid() ||
+        buffer.getAllocationSize() < buffer.getSizeBytes() || buffer.getSizeBytes() == 0)
     {
         return std::unexpected {panda::makeError(ErrorCode::InvalidArgument, "Invalid external buffer")};
     }
@@ -109,7 +109,7 @@ auto importNativeBuffer(const NativeSession& nativeSession,
 {
     const auto imported = detail::importExternalBuffer(
         nativeSession,
-        {.handle = handle.get(), .allocationSize = buffer.getAllocationSize(), .bufferSize = buffer.getSize()});
+        {.handle = handle.get(), .allocationSize = buffer.getAllocationSize(), .bufferSize = buffer.getSizeBytes()});
 #ifdef __linux__
     if (imported.imported)
     {

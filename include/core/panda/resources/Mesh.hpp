@@ -55,7 +55,7 @@ struct MeshDesc
     /// Number of vertices; must be nonzero.
     std::uint32_t vertexCount {0};
     /// Number of bytes between the starts of consecutive vertices; must be nonzero.
-    std::uint32_t vertexStride {0};
+    std::uint32_t vertexStrideBytes {0};
     /// Index storage; absence creates a non-indexed mesh.
     std::optional<MeshIndexDesc> indices;
     /// Optional attributes in each vertex. An empty list creates upload-only storage.
@@ -91,20 +91,18 @@ public:
     /// @brief Returns the vertex count, or zero for an empty handle.
     [[nodiscard]] auto getVertexCount() const noexcept -> std::uint32_t;
     /// @brief Returns the vertex stride in bytes, or zero for an empty handle.
-    [[nodiscard]] auto getVertexStride() const noexcept -> std::uint32_t;
+    [[nodiscard]] auto getVertexStrideBytes() const noexcept -> std::uint32_t;
     /// @brief Returns a view of this mesh's declared attributes, or an empty view for an upload-only/invalid mesh.
     /// The view remains valid while any copy of this mesh retains its resource.
     [[nodiscard]] auto getVertexAttributes() const noexcept -> std::span<const VertexAttribute>;
     /// @brief Returns the vertex storage size in bytes, or zero for an empty handle.
-    [[nodiscard]] auto getVertexSize() const noexcept -> std::uint64_t;
+    [[nodiscard]] auto getVertexSizeBytes() const noexcept -> std::uint64_t;
     /// @brief Returns the index count, or zero for an empty or non-indexed mesh.
     [[nodiscard]] auto getIndexCount() const noexcept -> std::uint32_t;
     /// @brief Returns the index type, or absence for an empty or non-indexed mesh.
     [[nodiscard]] auto getIndexType() const noexcept -> std::optional<MeshIndexType>;
     /// @brief Returns index storage size in bytes, or zero for an empty or non-indexed mesh.
-    [[nodiscard]] auto getIndexSize() const noexcept -> std::uint64_t;
-    /// @brief Releases this owner and leaves the handle empty; does not wait for GPU work.
-    void reset() noexcept;
+    [[nodiscard]] auto getIndexSizeBytes() const noexcept -> std::uint64_t;
 
 private:
     friend class ResourceManager;

@@ -44,11 +44,11 @@ auto UploadBatch::isValid() const noexcept -> bool
     return _impl != nullptr;
 }
 
-auto UploadBatch::write(const Buffer& destination, std::uint64_t offset, std::span<const std::byte> bytes)
+auto UploadBatch::write(const Buffer& destination, std::uint64_t offsetBytes, std::span<const std::byte> bytes)
     -> Result<void>
 {
     expect(_impl != nullptr, "Cannot use an empty or moved-from UploadBatch");
-    return _impl->write(detail::BufferResource::getResource(destination), offset, bytes);
+    return _impl->write(detail::BufferResource::getResource(destination), offsetBytes, bytes);
 }
 
 auto UploadBatch::write(const Mesh& destination,
@@ -66,7 +66,7 @@ auto UploadBatch::write(const Mesh& destination, const Geometry& geometry) -> Re
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Geometry indices have no value")};
     }
-    if (destination.getVertexStride() != standardMeshVertexStrideBytes ||
+    if (destination.getVertexStrideBytes() != standardMeshVertexStrideBytes ||
         !std::ranges::equal(destination.getVertexAttributes(), standardMeshVertexAttributes))
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Mesh does not match standard geometry")};
@@ -91,8 +91,9 @@ auto UploadBatch::write(const Mesh& destination, const Geometry& geometry) -> Re
         geometry.indices);
 }
 
-auto UploadBatch::write(const Texture& destination, std::span<const std::byte> bytes, std::uint64_t rowPitchBytes)
-    -> Result<void>
+auto UploadBatch::write(const Texture& destination,
+                        std::span<const std::byte> bytes,
+                        std::uint64_t sourceRowStrideBytes) -> Result<void>
 {
     expect(_impl != nullptr, "Cannot use an empty or moved-from UploadBatch");
     if (destination.getType() == TextureType::CubeMap)
@@ -101,7 +102,9 @@ auto UploadBatch::write(const Texture& destination, std::span<const std::byte> b
             makeError(ErrorCode::InvalidArgument, "Cubemap uploads must specify a face with TextureUploadRegion")};
     }
     const auto extent = destination.getExtent();
-    return write(destination, bytes, TextureUploadRegion {.extent = extent, .rowPitchBytes = rowPitchBytes});
+    return write(destination,
+                 bytes,
+                 TextureUploadRegion {.extent = extent, .sourceRowStrideBytes = sourceRowStrideBytes});
 }
 
 auto UploadBatch::write(const Texture& destination, std::span<const std::byte> bytes, const TextureUploadRegion& region)

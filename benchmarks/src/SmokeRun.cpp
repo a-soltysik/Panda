@@ -63,7 +63,7 @@ auto SmokeRun::execute() -> std::expected<void, Failure>
     auto execution = executeSafely();
     _stopwatch.start();
     _backend.teardown();
-    _run.teardownDuration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
+    _run.teardownDuration = _stopwatch.getElapsedAs<std::chrono::nanoseconds>();
     return execution;
 }
 
@@ -101,12 +101,12 @@ auto SmokeRun::initializeTimed() -> std::expected<void, Failure>
     try
     {
         auto result = initialize();
-        _run.startupDuration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
+        _run.startupDuration = _stopwatch.getElapsedAs<std::chrono::nanoseconds>();
         return result;
     }
     catch (...)
     {
-        _run.startupDuration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
+        _run.startupDuration = _stopwatch.getElapsedAs<std::chrono::nanoseconds>();
         throw;
     }
 }
@@ -163,7 +163,7 @@ auto SmokeRun::executePhase(std::chrono::seconds duration, bool measuring) -> st
     {
         _firstMeasurementFrame = _submittedFrameCount;
     }
-    while (_stopwatch.elapsed() < duration)
+    while (_stopwatch.getElapsed() < duration)
     {
         if (const auto iteration = executeIteration(measuring); !iteration)
         {
@@ -176,7 +176,7 @@ auto SmokeRun::executePhase(std::chrono::seconds duration, bool measuring) -> st
 
 void SmokeRun::recordPhaseDuration(bool measuring)
 {
-    const auto duration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
+    const auto duration = _stopwatch.getElapsedAs<std::chrono::nanoseconds>();
     if (measuring)
     {
         _run.measurementWallDuration = duration;
@@ -306,7 +306,7 @@ auto SmokeRun::waitForLastFrame() -> std::expected<void, Failure>
 {
     _stopwatch.start();
     const auto waited = _backend.waitForLastFrame(std::chrono::seconds {30});
-    _run.completionWaitDuration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
+    _run.completionWaitDuration = _stopwatch.getElapsedAs<std::chrono::nanoseconds>();
     return waited;
 }
 
@@ -314,7 +314,7 @@ auto SmokeRun::drainSamples() -> std::expected<void, Failure>
 {
     _stopwatch.start();
     const auto remaining = _backend.takeAvailableSamples();
-    _run.sampleDrainDuration = _stopwatch.elapsedAs<std::chrono::nanoseconds>();
+    _run.sampleDrainDuration = _stopwatch.getElapsedAs<std::chrono::nanoseconds>();
     if (!remaining)
     {
         return std::unexpected {remaining.error()};

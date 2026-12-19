@@ -14,11 +14,11 @@ TEST(ImplementationSubstitutionIntegration, ReplacesOneArchiveMemberAndKeepsOthe
 {
     auto versionMock = panda::test::ScopedMock<panda::test::VersionMock> {};
     constexpr auto selectedVersion = std::string_view {"test-selected-version"};
-    EXPECT_CALL(versionMock, version()).WillOnce(testing::Return(selectedVersion));
+    EXPECT_CALL(versionMock, getVersion()).WillOnce(testing::Return(selectedVersion));
     auto records = panda::test::LogRecords {};
     const auto registration = panda::test::ProcessSinkRegistration {records};
 
-    const auto version = panda::version();
+    const auto version = panda::getVersion();
     EXPECT_EQ(version, selectedVersion);
     panda::log::info("Selected version: {}", version);
 

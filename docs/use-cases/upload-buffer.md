@@ -3,7 +3,7 @@
 ## Goal and boundary
 
 An application copies a nonempty byte range into an existing buffer by creating
-an `UploadBatch`, calling `UploadBatch::write(Buffer, offset, bytes)`, then
+an `UploadBatch`, calling `UploadBatch::write(Buffer, offsetBytes, bytes)`, then
 submitting the batch. This implemented flow ends when the Engine's queue accepts
 the copies and returns a `CompletionPoint`; that point does **not** mean the GPU
 has finished them.

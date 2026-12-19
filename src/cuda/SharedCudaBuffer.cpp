@@ -33,9 +33,9 @@ auto SharedCudaBuffer::getBuffer() const -> panda::Buffer
     return _state != nullptr ? _state->getBuffer() : panda::Buffer {};
 }
 
-auto SharedCudaBuffer::getSize() const noexcept -> std::uint64_t
+auto SharedCudaBuffer::getSizeBytes() const noexcept -> std::uint64_t
 {
-    return _state != nullptr ? _state->getSize() : 0;
+    return _state != nullptr ? _state->getSizeBytes() : 0;
 }
 
 auto SharedCudaBuffer::isValid() const noexcept -> bool

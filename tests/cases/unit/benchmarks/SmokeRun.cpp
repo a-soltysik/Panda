@@ -63,7 +63,7 @@ protected:
         EXPECT_CALL(stopwatchMock, start()).Times(AnyNumber()).WillRepeatedly([this] {
             intervalStart = currentTime;
         });
-        EXPECT_CALL(stopwatchMock, elapsed()).Times(AnyNumber()).WillRepeatedly([this] {
+        EXPECT_CALL(stopwatchMock, getElapsed()).Times(AnyNumber()).WillRepeatedly([this] {
             return currentTime - intervalStart;
         });
     }

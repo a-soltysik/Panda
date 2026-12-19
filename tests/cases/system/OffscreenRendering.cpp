@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
@@ -506,10 +507,11 @@ auto explicitShadowResourceProgram(const panda::Engine& engine) -> panda::Result
 auto storageValue(const panda::Engine& engine, float value) -> panda::Buffer
 {
     const auto payload = std::array {value, 0.0F, 0.0F, 0.0F};
-    const auto buffer = panda::expect(
-        engine.getResourceManager().createBuffer(
-            {.size = sizeof(payload), .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
-        "Create test storage buffer");
+    const auto buffer =
+        panda::expect(engine.getResourceManager().createBuffer(
+                          {.sizeBytes = sizeof(payload),
+                           .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
+                      "Create test storage buffer");
     auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(buffer, 0, std::as_bytes(std::span {payload})), "Upload test storage value");
     std::ignore = panda::expect(upload.submit(), "Submit storage upload");
@@ -560,7 +562,7 @@ auto proceduralColorResources(const panda::Engine& engine) -> panda::Result<pand
         glm::vec4 {0.01F, 0.02F, 0.8F,  1.0F}
     };
     auto buffer = engine.getResourceManager().createBuffer(
-        {.size = sizeof(colors), .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination});
+        {.sizeBytes = sizeof(colors), .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination});
     if (!buffer)
     {
         return std::unexpected {buffer.error()};
@@ -594,7 +596,7 @@ auto renderApplicationTexture(const panda::Engine& engine,
         return std::unexpected {frame.error()};
     }
     view.meshes.front().material.shaderResources = {};
-    texture.reset();
+    texture = panda::Texture {};
     return panda::test::rendering::readRenderedImage(engine.getSubmissionManager(),
                                                      renderer,
                                                      target,
@@ -759,7 +761,10 @@ TEST_F(OffscreenRenderBackendSystem, ReloadsGraphicsProgramCopiesAndKeepsLastRev
     auto& engine = activeEngine();
     auto program = applicationTextureProgram(engine);
     ASSERT_TRUE(program) << program.error().message;
-    const auto programCopy = *program;
+    auto programCopy = *program;
+    EXPECT_EQ(programCopy, *program);
+    const auto programHash = std::hash<panda::GraphicsProgram> {}(programCopy);
+    EXPECT_EQ(programHash, std::hash<panda::GraphicsProgram> {}(*program));
     const auto mesh = createBlendQuad(engine);
     ASSERT_TRUE(mesh) << mesh.error().message;
     const auto target = engine.getResourceManager().createOffscreenTarget({
@@ -775,11 +780,19 @@ TEST_F(OffscreenRenderBackendSystem, ReloadsGraphicsProgramCopiesAndKeepsLastRev
                                    .environment = {},
                                    .skybox = {},
                                    .proceduralDraws = {}};
+    auto movedProgram = std::move(programCopy);
+    EXPECT_EQ(movedProgram, *program);
+    EXPECT_EQ(std::hash<panda::GraphicsProgram> {}(movedProgram), programHash);
+    // The public owner deliberately supports querying its moved-from state.
+    // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move,hicpp-invalid-access-moved)
+    EXPECT_FALSE(programCopy.isValid());
 
     const auto reload = engine.getResourceManager().reloadGraphicsProgram(
         *program,
         applicationTextureDescription("fixtures/shaders/application_texture_reloaded.frag"));
     ASSERT_TRUE(reload) << reload.error().message;
+    EXPECT_EQ(movedProgram, *program);
+    EXPECT_EQ(std::hash<panda::GraphicsProgram> {}(movedProgram), programHash);
 
     auto redTexture = createApplicationTexture(engine, {255, 8, 4, 255});
     ASSERT_TRUE(redTexture) << redTexture.error().message;
@@ -798,6 +811,11 @@ TEST_F(OffscreenRenderBackendSystem, ReloadsGraphicsProgramCopiesAndKeepsLastRev
     const auto retained = renderApplicationTexture(engine, *target, view, *retainedTexture);
     ASSERT_TRUE(retained) << retained.error().message;
     EXPECT_GT(retained->at(2), retained->at(0));
+    movedProgram = panda::GraphicsProgram {};
+    EXPECT_FALSE(movedProgram.isValid());
+    EXPECT_EQ(movedProgram, panda::GraphicsProgram {});
+    EXPECT_EQ(std::hash<panda::GraphicsProgram> {}(movedProgram),
+              std::hash<panda::GraphicsProgram> {}(panda::GraphicsProgram {}));
 }
 
 TEST_F(OffscreenRenderBackendSystem, RejectsForeignProgramAndMissingShadowVariant)
@@ -951,7 +969,7 @@ TEST_F(OffscreenRenderBackendSystem, RejectsInvalidSampleCountsAndMeshVertexLayo
 
     view.requestedSampleCount = panda::SampleCount::One;
     const auto uploadOnlyMesh = engine.getResourceManager().createMesh(
-        {.vertexCount = 3, .vertexStride = 12, .indices = std::nullopt, .attributes = {}});
+        {.vertexCount = 3, .vertexStrideBytes = 12, .indices = std::nullopt, .attributes = {}});
     ASSERT_TRUE(uploadOnlyMesh) << uploadOnlyMesh.error().message;
     view.meshes.push_back(panda::MeshDraw {.mesh = *uploadOnlyMesh,
                                            .material = panda::Material {},
@@ -965,11 +983,11 @@ TEST_F(OffscreenRenderBackendSystem, RejectsInvalidSampleCountsAndMeshVertexLayo
 
     const auto positionOnlyMesh =
         engine.getResourceManager().createMesh({.vertexCount = 3,
-                                                .vertexStride = 12,
+                                                .vertexStrideBytes = 12,
                                                 .indices = std::nullopt,
                                                 .attributes = {{.semantic = panda::VertexAttributeSemantic::Position,
                                                                 .format = panda::VertexAttributeFormat::Float3,
-                                                                .offset = 0}}});
+                                                                .offsetBytes = 0}}});
     ASSERT_TRUE(positionOnlyMesh) << positionOnlyMesh.error().message;
     view.meshes.front().mesh = *positionOnlyMesh;
     const auto missingNormal = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
@@ -1560,9 +1578,9 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     ASSERT_TRUE(retainedFrame) << retainedFrame.error().message;
     view.environment.reset();
     view.skybox.reset();
-    environment->diffuseIrradiance.reset();
-    environment->specularRadiance.reset();
-    skybox->reset();
+    environment->diffuseIrradiance = panda::Texture {};
+    environment->specularRadiance = panda::Texture {};
+    *skybox = panda::Texture {};
     EXPECT_FALSE(weakSkybox.expired());
     const auto retainedStatus =
         activeEngine().getSubmissionManager().waitCompletion(retainedFrame->submission->completion,
@@ -1891,6 +1909,13 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
     auto copiedTarget = *target;
     auto assignedTarget = panda::OffscreenTarget {};
     assignedTarget = copiedTarget;
+    EXPECT_EQ(copiedTarget, *target);
+    EXPECT_EQ(std::hash<panda::OffscreenTarget> {}(copiedTarget), std::hash<panda::OffscreenTarget> {}(*target));
+    auto movedTarget = std::move(copiedTarget);
+    EXPECT_EQ(movedTarget, assignedTarget);
+    // The public owner deliberately supports querying its moved-from state.
+    // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move,hicpp-invalid-access-moved)
+    EXPECT_FALSE(copiedTarget.isValid());
     const auto frame = activeEngine().getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(panda::RenderView {});
     });
@@ -1902,10 +1927,16 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
                                                   foreignFrame->submission->completion);
     ASSERT_FALSE(foreignCompletionReadback);
     EXPECT_EQ(foreignCompletionReadback.error().code, panda::ErrorCode::InvalidArgument);
-    target->reset();
+    *target = panda::OffscreenTarget {};
+    EXPECT_EQ(*target, panda::OffscreenTarget {});
     EXPECT_FALSE(weak.expired());
-    copiedTarget.reset();
-    assignedTarget.reset();
+    movedTarget = panda::OffscreenTarget {};
+    EXPECT_FALSE(movedTarget.isValid());
+    EXPECT_EQ(movedTarget, panda::OffscreenTarget {});
+    EXPECT_EQ(std::hash<panda::OffscreenTarget> {}(movedTarget),
+              std::hash<panda::OffscreenTarget> {}(panda::OffscreenTarget {}));
+    assignedTarget = panda::OffscreenTarget {};
+    EXPECT_EQ(assignedTarget, panda::OffscreenTarget {});
     EXPECT_FALSE(weak.expired());
     const auto waited =
         activeEngine().getSubmissionManager().waitCompletion(frame->submission->completion, std::chrono::seconds {10});

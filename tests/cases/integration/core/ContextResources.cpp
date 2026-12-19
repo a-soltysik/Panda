@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -940,11 +941,11 @@ TEST_F(ContextResourcesIntegration, EmptyBufferAndInvalidDescriptionsNeverCreate
     ASSERT_TRUE(context);
     auto empty = panda::Buffer {};
     EXPECT_FALSE(empty.isValid());
-    EXPECT_EQ(empty.getSize(), 0);
-    empty.reset();
+    EXPECT_EQ(empty.getSizeBytes(), 0);
+    empty = panda::Buffer {};
     for (const auto description : std::array {
              panda::BufferDesc {},
-             panda::BufferDesc {.size = 1, .usage = {}},
+             panda::BufferDesc {.sizeBytes = 1, .usage = {}},
              panda::BufferDesc {.usage = ::panda::BufferUsage::Storage}
     })
     {
@@ -953,7 +954,7 @@ TEST_F(ContextResourcesIntegration, EmptyBufferAndInvalidDescriptionsNeverCreate
         EXPECT_EQ(buffer.error().code, panda::ErrorCode::InvalidArgument);
     }
     const auto unsupported = context->getResourceManager().createBuffer(
-        {.size = 1, .usage = std::bit_cast<::panda::BufferUsage>(std::uint8_t {0x80})});
+        {.sizeBytes = 1, .usage = std::bit_cast<::panda::BufferUsage>(std::uint8_t {0x80})});
     ASSERT_FALSE(unsupported);
     EXPECT_EQ(unsupported.error().code, panda::ErrorCode::Unsupported);
 }
@@ -1095,7 +1096,7 @@ TEST_F(ContextResourcesIntegration, EmptyAndInvalidTexturesNeverCreateNativeImag
     EXPECT_EQ(empty.getExtent().y, 0U);
     EXPECT_EQ(empty.getFormat(), ::panda::PixelFormat::Undefined);
     EXPECT_EQ(empty.getUsage(), panda::TextureUsage::None);
-    empty.reset();
+    empty = panda::Texture {};
     const auto validUsage = ::panda::TextureUsage::Sampled;
     const auto descriptions = std::array {
         panda::TextureDesc {},
@@ -1133,17 +1134,17 @@ TEST_F(ContextResourcesIntegration, EmptyAndInvalidMeshesNeverCreateNativeBuffer
     auto empty = panda::Mesh {};
     EXPECT_FALSE(empty.isValid());
     EXPECT_EQ(empty.getVertexCount(), 0);
-    EXPECT_EQ(empty.getVertexStride(), 0);
-    EXPECT_EQ(empty.getVertexSize(), 0);
+    EXPECT_EQ(empty.getVertexStrideBytes(), 0);
+    EXPECT_EQ(empty.getVertexSizeBytes(), 0);
     EXPECT_EQ(empty.getIndexCount(), 0);
     EXPECT_FALSE(empty.getIndexType());
-    EXPECT_EQ(empty.getIndexSize(), 0);
-    empty.reset();
+    EXPECT_EQ(empty.getIndexSizeBytes(), 0);
+    empty = panda::Mesh {};
     const auto descriptions = std::array {
         panda::MeshDesc {},
-        panda::MeshDesc {.vertexCount = 3, .vertexStride = 0, .indices = std::nullopt, .attributes = {}},
+        panda::MeshDesc {.vertexCount = 3, .vertexStrideBytes = 0, .indices = std::nullopt, .attributes = {}},
         panda::MeshDesc {.vertexCount = 3,
-                         .vertexStride = 12,
+                         .vertexStrideBytes = 12,
                          .indices = panda::MeshIndexDesc {.count = 0, .type = panda::MeshIndexType::UInt16},
                          .attributes = {}}
     };
@@ -1179,31 +1180,45 @@ TEST_F(ContextResourcesIntegration, CreatesIndexedAndNonIndexedMeshesWithSharedS
 
     auto indexedResult = context->getResourceManager().createMesh({
         .vertexCount = 3,
-        .vertexStride = 12,
+        .vertexStrideBytes = 12,
         .indices = panda::MeshIndexDesc {.count = 3, .type = panda::MeshIndexType::UInt16},
         .attributes = {}
     });
     ASSERT_TRUE(indexedResult);
     auto indexed = *indexedResult;
-    indexedResult->reset();
-    EXPECT_TRUE(indexed.isValid());
-    EXPECT_EQ(indexed.getVertexCount(), 3);
-    EXPECT_EQ(indexed.getVertexStride(), 12);
-    EXPECT_EQ(indexed.getVertexSize(), 36);
-    EXPECT_EQ(indexed.getIndexCount(), 3);
-    EXPECT_EQ(indexed.getIndexType(), panda::MeshIndexType::UInt16);
-    EXPECT_EQ(indexed.getIndexSize(), 6);
+    auto indexedCopy = indexed;
+    EXPECT_EQ(indexed, indexedCopy);
+    EXPECT_EQ(std::hash<panda::Mesh> {}(indexed), std::hash<panda::Mesh> {}(indexedCopy));
+    *indexedResult = panda::Mesh {};
+    auto movedIndexed = std::move(indexed);
+    // The public owner deliberately supports querying its moved-from state.
+    // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move,hicpp-invalid-access-moved)
+    EXPECT_FALSE(indexed.isValid());
+    EXPECT_EQ(movedIndexed, indexedCopy);
+    EXPECT_EQ(std::hash<panda::Mesh> {}(movedIndexed), std::hash<panda::Mesh> {}(indexedCopy));
+    EXPECT_TRUE(movedIndexed.isValid());
+    EXPECT_EQ(movedIndexed.getVertexCount(), 3);
+    EXPECT_EQ(movedIndexed.getVertexStrideBytes(), 12);
+    EXPECT_EQ(movedIndexed.getVertexSizeBytes(), 36);
+    EXPECT_EQ(movedIndexed.getIndexCount(), 3);
+    EXPECT_EQ(movedIndexed.getIndexType(), panda::MeshIndexType::UInt16);
+    EXPECT_EQ(movedIndexed.getIndexSizeBytes(), 6);
 
     auto nonIndexedResult = context->getResourceManager().createMesh(
-        {.vertexCount = 4, .vertexStride = 8, .indices = std::nullopt, .attributes = {}});
+        {.vertexCount = 4, .vertexStrideBytes = 8, .indices = std::nullopt, .attributes = {}});
     ASSERT_TRUE(nonIndexedResult);
     auto nonIndexed = std::move(*nonIndexedResult);
-    EXPECT_EQ(nonIndexed.getVertexSize(), 32);
+    EXPECT_EQ(nonIndexed.getVertexSizeBytes(), 32);
     EXPECT_EQ(nonIndexed.getIndexCount(), 0);
     EXPECT_FALSE(nonIndexed.getIndexType());
-    EXPECT_EQ(nonIndexed.getIndexSize(), 0);
-    indexed.reset();
-    nonIndexed.reset();
+    EXPECT_EQ(nonIndexed.getIndexSizeBytes(), 0);
+    movedIndexed = panda::Mesh {};
+    EXPECT_FALSE(movedIndexed.isValid());
+    EXPECT_EQ(movedIndexed, panda::Mesh {});
+    EXPECT_EQ(std::hash<panda::Mesh> {}(movedIndexed), std::hash<panda::Mesh> {}(panda::Mesh {}));
+    indexedCopy = panda::Mesh {};
+    EXPECT_EQ(indexedCopy, panda::Mesh {});
+    nonIndexed = panda::Mesh {};
 }
 
 TEST_F(ContextResourcesIntegration, CreatesAndValidatesSixteenBitStandardGeometry)
@@ -1221,7 +1236,7 @@ TEST_F(ContextResourcesIntegration, CreatesAndValidatesSixteenBitStandardGeometr
     };
     const auto mesh = context->getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh);
-    EXPECT_EQ(mesh->getVertexStride(), panda::standardMeshVertexStrideBytes);
+    EXPECT_EQ(mesh->getVertexStrideBytes(), panda::standardMeshVertexStrideBytes);
     EXPECT_EQ(mesh->getIndexType(), panda::MeshIndexType::UInt16);
 
     auto batch = context->getSubmissionManager().createUploadBatch();
@@ -1254,7 +1269,7 @@ TEST_F(ContextResourcesIntegration, CreatesThirtyTwoBitStandardGeometryMesh)
     const auto mesh = context->getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh);
     EXPECT_EQ(mesh->getIndexType(), panda::MeshIndexType::UInt32);
-    EXPECT_EQ(mesh->getIndexSize(), 12);
+    EXPECT_EQ(mesh->getIndexSizeBytes(), 12);
 }
 
 TEST_F(ContextResourcesIntegration, CreatesNonIndexedStandardGeometryMesh)
@@ -1269,7 +1284,7 @@ TEST_F(ContextResourcesIntegration, CreatesNonIndexedStandardGeometryMesh)
         panda::Geometry {.vertices = std::vector<panda::MeshVertex>(1), .indices = std::vector<std::uint16_t> {}};
     const auto mesh = context->getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh);
-    EXPECT_EQ(mesh->getVertexSize(), panda::standardMeshVertexStrideBytes);
+    EXPECT_EQ(mesh->getVertexSizeBytes(), panda::standardMeshVertexStrideBytes);
     EXPECT_EQ(mesh->getIndexCount(), 0);
     EXPECT_FALSE(mesh->getIndexType());
 
@@ -1322,10 +1337,12 @@ TEST_F(ContextResourcesIntegration, SharedTexturesBindAndReleaseTheOptimalImage)
     EXPECT_EQ(texture->getFormat(), description.format);
     EXPECT_EQ(texture->getUsage(), description.usage);
     auto copy = *texture;
-    texture->reset();
+    EXPECT_EQ(copy, *texture);
+    EXPECT_EQ(std::hash<panda::Texture> {}(copy), std::hash<panda::Texture> {}(*texture));
+    *texture = panda::Texture {};
     EXPECT_TRUE(copy.isValid());
     EXPECT_EQ(copy.getExtent().x, description.extent.x);
-    copy.reset();
+    copy = panda::Texture {};
 }
 
 TEST_F(ContextResourcesIntegration, FailedImageCreationDoesNotAdoptItsUndefinedOutput)
@@ -1409,16 +1426,19 @@ TEST_F(ContextResourcesIntegration, SharedBuffersRetainNativeStateAndReuseReleas
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    auto buffer = context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+    auto buffer = context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(buffer);
     auto copy = *buffer;
-    buffer->reset();
+    EXPECT_EQ(copy, *buffer);
+    EXPECT_EQ(std::hash<panda::Buffer> {}(copy), std::hash<panda::Buffer> {}(*buffer));
+    *buffer = panda::Buffer {};
     EXPECT_TRUE(copy.isValid());
-    EXPECT_EQ(copy.getSize(), 65);
-    copy.reset();
-    auto replacement = context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+    EXPECT_EQ(copy.getSizeBytes(), 65);
+    copy = panda::Buffer {};
+    auto replacement =
+        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(replacement);
-    EXPECT_EQ(replacement->getSize(), 65);
+    EXPECT_EQ(replacement->getSizeBytes(), 65);
 }
 
 TEST_F(ContextResourcesIntegration, LiveBuffersRemainBoundAcrossEngineAndHandleMoves)
@@ -1436,18 +1456,18 @@ TEST_F(ContextResourcesIntegration, LiveBuffersRemainBoundAcrossEngineAndHandleM
     auto created = panda::Engine::create();
     ASSERT_TRUE(created);
     const auto& resourceManager = created->getResourceManager();
-    auto buffer = resourceManager.createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+    auto buffer = resourceManager.createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(buffer);
     auto context = std::move(*created);
     auto moved = std::move(*buffer);
     EXPECT_FALSE(buffer->isValid());
-    EXPECT_EQ(buffer->getSize(), 0);
+    EXPECT_EQ(buffer->getSizeBytes(), 0);
     EXPECT_TRUE(context.isValid());
-    EXPECT_EQ(moved.getSize(), 65);
-    moved.reset();
-    auto replacement = resourceManager.createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+    EXPECT_EQ(moved.getSizeBytes(), 65);
+    moved = panda::Buffer {};
+    auto replacement = resourceManager.createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(replacement);
-    replacement->reset();
+    *replacement = panda::Buffer {};
 }
 
 TEST_F(ContextResourcesIntegration, FailedBufferCreationDoesNotAdoptUndefinedNativeOutput)
@@ -1462,7 +1482,7 @@ TEST_F(ContextResourcesIntegration, FailedBufferCreationDoesNotAdoptUndefinedNat
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
     const auto buffer =
-        context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_FALSE(buffer);
     EXPECT_EQ(buffer.error().code, panda::ErrorCode::ResourceExhausted);
     EXPECT_EQ(buffer.error().native.value_or(panda::NativeError {.api = {}, .code = 0}).code, exhausted);
@@ -1483,11 +1503,12 @@ TEST_F(ContextResourcesIntegration, FailedBindingReleasesTheRangeAndPreservesThe
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
     const auto failed =
-        context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_FALSE(failed);
     EXPECT_EQ(failed.error().code, panda::ErrorCode::ResourceExhausted);
     EXPECT_EQ(failed.error().native.value_or(panda::NativeError {.api = {}, .code = 0}).code, exhausted);
-    const auto retry = context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+    const auto retry =
+        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(retry);
 }
 
@@ -1502,9 +1523,9 @@ TEST_F(ContextResourcesIntegration, RequiredDedicatedBufferIsDestroyedBeforeItsE
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    auto buffer = context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+    auto buffer = context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(buffer);
-    buffer->reset();
+    *buffer = panda::Buffer {};
     EXPECT_FALSE(buffer->isValid());
 }
 
@@ -1523,17 +1544,18 @@ TEST_F(ContextResourcesIntegration, LastSharedOwnerControlsNativeDestruction)
     EXPECT_CALL(resetComplete, Call()).After(memoryCleanup);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    auto original = context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+    auto original =
+        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(original);
     auto retained = *original;
-    original->reset();
-    EXPECT_EQ(original->getSize(), 0);
-    EXPECT_EQ(retained.getSize(), 65);
+    *original = panda::Buffer {};
+    EXPECT_EQ(original->getSizeBytes(), 0);
+    EXPECT_EQ(retained.getSizeBytes(), 65);
     lastRelease.Call();
-    retained.reset();
+    retained = panda::Buffer {};
     resetComplete.Call();
     EXPECT_FALSE(retained.isValid());
-    EXPECT_EQ(retained.getSize(), 0);
+    EXPECT_EQ(retained.getSizeBytes(), 0);
 }
 
 TEST_F(ContextResourcesIntegration, DedicatedBindingFailureDestroysBufferBeforeFreeingItsAllocation)
@@ -1548,7 +1570,7 @@ TEST_F(ContextResourcesIntegration, DedicatedBindingFailureDestroysBufferBeforeF
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
     const auto failed =
-        context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_FALSE(failed);
     EXPECT_EQ(failed.error().code, panda::ErrorCode::ResourceExhausted);
     ASSERT_TRUE(failed.error().native);
@@ -1566,7 +1588,7 @@ TEST_F(ContextResourcesIntegration, AllocationFailureDestroysTheUnboundBuffer)
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
     const auto failed =
-        context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_FALSE(failed);
     EXPECT_EQ(failed.error().code, panda::ErrorCode::ResourceExhausted);
 }
@@ -1585,17 +1607,17 @@ TEST_F(ContextResourcesIntegration, CopyAndMoveAssignmentReleaseOnlyTheReplacedO
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    auto source = context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
-    auto target = context->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+    auto source = context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    auto target = context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(source);
     ASSERT_TRUE(target);
     *target = *source;
-    source->reset();
+    *source = panda::Buffer {};
     auto assigned = panda::Buffer {};
     assigned = std::move(*target);
     EXPECT_FALSE(target->isValid());
     EXPECT_TRUE(assigned.isValid());
-    EXPECT_EQ(assigned.getSize(), 65);
+    EXPECT_EQ(assigned.getSizeBytes(), 65);
 }
 
 using ContextResourcesIntegrationDeathTest = ContextResourcesIntegration;
@@ -1613,10 +1635,11 @@ TEST_F(ContextResourcesIntegrationDeathTest, EngineRejectsDestructionBeforeTheLa
         return std::make_unique<panda::Engine>(std::move(owner));
     });
     ASSERT_TRUE(context);
-    auto buffer = (*context)->getResourceManager().createBuffer({.size = 65, .usage = ::panda::BufferUsage::Storage});
+    auto buffer =
+        (*context)->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
     ASSERT_TRUE(buffer);
     EXPECT_DEATH(context->reset(), "Engine destroyed with live Buffer, Texture, Mesh or OffscreenTarget owners");
-    buffer->reset();
+    *buffer = panda::Buffer {};
 }
 
 TEST_F(ContextResourcesIntegration, DeviceCreationFailurePreservesNativeErrorWithoutAdoptingTheOutput)
@@ -1926,6 +1949,6 @@ TEST_F(ContextResourcesIntegration, HeadlessOffscreenSubmissionProducesPairedTim
     ASSERT_TRUE(samples) << samples.error().message;
     ASSERT_EQ(samples->size(), 1U);
     EXPECT_EQ(samples->front().gpuExecutionDuration.count(), 100);
-    target->reset();
+    *target = panda::OffscreenTarget {};
     engine.reset();
 }

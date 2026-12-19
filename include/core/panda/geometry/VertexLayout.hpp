@@ -42,7 +42,7 @@ struct VertexAttribute
     /// Stored floating-point component count.
     VertexAttributeFormat format {VertexAttributeFormat::Float3};
     /// Byte offset from the beginning of a vertex.
-    std::uint32_t offset {0};
+    std::uint32_t offsetBytes {0};
     /// @brief Compares all attribute fields.
     friend auto operator==(const VertexAttribute&, const VertexAttribute&) -> bool = default;
 };

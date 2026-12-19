@@ -84,7 +84,7 @@ void exerciseBuffer(panda::Engine& context,
                     Observations& observed)
 {
     auto external = context.getExternalBufferManager().createBuffer(
-        {.size = 4,
+        {.sizeBytes = 4,
          .usage = ::panda::BufferUsage::Storage | ::panda::BufferUsage::TransferSource |
                   ::panda::BufferUsage::TransferDestination});
     ASSERT_TRUE(external) << external.error().message;

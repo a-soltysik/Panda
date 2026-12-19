@@ -8,17 +8,17 @@ void Stopwatch::start()
     _start = std::chrono::steady_clock::now();
 }
 
-auto Stopwatch::elapsed() const -> Duration
+auto Stopwatch::getElapsed() const -> Duration
 {
     return std::chrono::steady_clock::now() - _start;
 }
 
-auto Stopwatch::elapsedSeconds() const -> float
+auto Stopwatch::getElapsedSeconds() const -> float
 {
-    return elapsedAs<std::chrono::duration<float>>().count();
+    return getElapsedAs<std::chrono::duration<float>>().count();
 }
 
-auto Stopwatch::deltaSeconds() -> float
+auto Stopwatch::takeDeltaSeconds() -> float
 {
     const auto current = std::chrono::steady_clock::now();
     const auto duration = std::chrono::duration<float> {current - _start}.count();

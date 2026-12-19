@@ -10,12 +10,12 @@ TEST(Mesh, EmptyHandleReportsNoStorage)
     EXPECT_FALSE(mesh.isValid());
     EXPECT_EQ(mesh.getId(), 0U);
     EXPECT_EQ(mesh.getVertexCount(), 0);
-    EXPECT_EQ(mesh.getVertexStride(), 0);
+    EXPECT_EQ(mesh.getVertexStrideBytes(), 0);
     EXPECT_TRUE(mesh.getVertexAttributes().empty());
-    EXPECT_EQ(mesh.getVertexSize(), 0);
+    EXPECT_EQ(mesh.getVertexSizeBytes(), 0);
     EXPECT_EQ(mesh.getIndexCount(), 0);
     EXPECT_FALSE(mesh.getIndexType());
-    EXPECT_EQ(mesh.getIndexSize(), 0);
+    EXPECT_EQ(mesh.getIndexSizeBytes(), 0);
 }
 
 TEST(Mesh, CopyAndMoveOperationsPreserveEmptyHandleSemantics)

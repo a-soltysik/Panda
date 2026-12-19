@@ -111,7 +111,7 @@ auto addNode(Instantiation& build,
 
 auto registerMaterials(Instantiation& build) -> Result<void>
 {
-    for (const auto& material : build.asset.materials)
+    for (const auto& material : build.asset.getMaterials())
     {
         const auto id = build.scene.createMaterial(material.material);
         if (!id)

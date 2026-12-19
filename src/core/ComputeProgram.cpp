@@ -3,9 +3,11 @@
 // clang-format on
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <format>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <panda/base/Error.hpp>
@@ -195,5 +197,18 @@ auto ComputeProgram::isValid() const noexcept -> bool
 auto ComputeProgram::getId() const noexcept -> std::uint64_t
 {
     return isValid() ? _id : 0;
+}
+
+auto ComputeProgram::operator==(const ComputeProgram& other) const noexcept -> bool
+{
+    return _state == other._state;
+}
+}
+
+namespace std
+{
+auto hash<panda::ComputeProgram>::operator()(const panda::ComputeProgram& program) const noexcept -> std::size_t
+{
+    return hash<const void*> {}(program._state.get());
 }
 }

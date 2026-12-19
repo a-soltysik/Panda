@@ -50,7 +50,7 @@ auto Mesh::getVertexCount() const noexcept -> std::uint32_t
     return _resource ? _resource->getLayout().getVertexCount() : 0;
 }
 
-auto Mesh::getVertexStride() const noexcept -> std::uint32_t
+auto Mesh::getVertexStrideBytes() const noexcept -> std::uint32_t
 {
     return _resource ? _resource->getLayout().getVertexStride() : 0;
 }
@@ -60,7 +60,7 @@ auto Mesh::getVertexAttributes() const noexcept -> std::span<const VertexAttribu
     return _resource ? std::span {_resource->getLayout().getVertexAttributes()} : std::span<const VertexAttribute> {};
 }
 
-auto Mesh::getVertexSize() const noexcept -> std::uint64_t
+auto Mesh::getVertexSizeBytes() const noexcept -> std::uint64_t
 {
     return _resource ? _resource->getLayout().getVertexSize() : 0;
 }
@@ -76,15 +76,11 @@ auto Mesh::getIndexType() const noexcept -> std::optional<MeshIndexType>
                                                             : std::nullopt;
 }
 
-auto Mesh::getIndexSize() const noexcept -> std::uint64_t
+auto Mesh::getIndexSizeBytes() const noexcept -> std::uint64_t
 {
     return _resource ? _resource->getLayout().getIndexSize() : 0;
 }
 
-void Mesh::reset() noexcept
-{
-    _resource.reset();
-}
 }
 
 namespace std

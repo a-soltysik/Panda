@@ -29,7 +29,7 @@ constexpr auto tableTopHeight = 0.7994F;
 
 void reportImportWarnings(const import::ImportedAsset& asset)
 {
-    for (const auto& warning : asset.warnings)
+    for (const auto& warning : asset.getWarnings())
     {
         log::warning(
             "Model import: {}",

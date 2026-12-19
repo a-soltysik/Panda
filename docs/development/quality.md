@@ -237,13 +237,17 @@ installed analysis tool versions. MSVC uses the runner's installed toolchain.
 Jobs build their own dependencies
 and executables; build directories and target outputs are not shared between jobs.
 CI installs ccache through setup-cpp and uses it through CMake's compiler launcher.
+Assimp's global compiler and linker launchers are disabled to keep compilation
+under Panda's launcher configuration.
 CI and local presets use `.cache/ccache`, which the setup action restores, saves
 and reports; preset environment settings must not redirect compilation outside
 the archived directory.
 It saves compiler outputs in separate caches keyed by runner OS, compiler and build
 configuration and the setup action hash. MSVC CI uses
 embedded `/Z7` debug information, which retains symbols and allows those compilations
-to be cached. Jobs print cache statistics after their checks. These entries are
+to be cached. CI hashes compiler binary contents to tolerate timestamp changes
+between runners. Jobs print the cache configuration and reset statistics after
+restoration, then report detailed statistics after their checks. These entries are
 compiler results, not reusable build trees; ccache validates compiler inputs and
 options before returning an output. CPM sources and its versioned script persist in
 `.cache/cpm`; `actions/cache` restores them using an OS/dependency-definition key and

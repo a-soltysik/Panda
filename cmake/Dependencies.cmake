@@ -82,6 +82,7 @@ if (PANDA_BUILD_IMPORT)
                 GITHUB_REPOSITORY assimp/assimp
                 SYSTEM YES
                 OPTIONS
+                "ASSIMP_BUILD_USE_CCACHE OFF"
                 "ASSIMP_WARNINGS_AS_ERRORS OFF"
                 "ASSIMP_BUILD_TESTS OFF"
                 "ASSIMP_BUILD_SAMPLES OFF"

@@ -231,7 +231,7 @@ TEST_F(HeadlessRendererSystem, RetainsTextureAfterApplicationReleasesItUntilFram
             return frameScope.render(view);
         });
         ASSERT_TRUE(frame.has_value()) << frame.error().message;
-        texture->reset();
+        *texture = panda::Texture {};
         view.meshes.clear();
         rendering::verifyCompletion(context, frame->submission->completion);
     }
@@ -362,14 +362,14 @@ TEST_F(HeadlessRendererSystem, RendersBlendedAndMaskedAlphaFaceModesAndReflected
 
         auto uvlessLitMesh = context.getResourceManager().createMesh({
             .vertexCount = 3,
-            .vertexStride = 24,
+            .vertexStrideBytes = 24,
             .indices = std::nullopt,
             .attributes = {{.semantic = panda::VertexAttributeSemantic::Position,
                             .format = panda::VertexAttributeFormat::Float3,
-                            .offset = 0},
+                            .offsetBytes = 0},
                            {.semantic = panda::VertexAttributeSemantic::Normal,
                             .format = panda::VertexAttributeFormat::Float3,
-                            .offset = 12}}
+                            .offsetBytes = 12}}
         });
         ASSERT_TRUE(uvlessLitMesh.has_value()) << uvlessLitMesh.error().message;
         rendering::expectInvalidEmissiveMap(context, *target, view->camera, *uvlessLitMesh, meshes->baseColorMap);

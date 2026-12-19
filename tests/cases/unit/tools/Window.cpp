@@ -17,6 +17,7 @@
 #include <string>
 #include <thread>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 #include <vulkan/vulkan.hpp>
@@ -28,6 +29,7 @@
 namespace
 {
 using panda::tools::Window;
+static_assert(!std::is_convertible_v<Window::Id, std::uintptr_t>);
 using testing::_;
 using testing::DoAll;
 using testing::HasSubstr;

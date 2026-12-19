@@ -6,8 +6,8 @@
 
 namespace panda
 {
-auto version() noexcept -> std::string_view
+auto getVersion() noexcept -> std::string_view
 {
-    return test::ScopedMock<test::VersionMock>::getActiveMock().version();
+    return test::ScopedMock<test::VersionMock>::getActiveMock().getVersion();
 }
 }

@@ -119,7 +119,7 @@ auto usesTextureCoordinates(const Material& material, bool hasNormalMap) -> bool
 
 auto vertexAttributeOffset(const VertexAttribute* attribute) -> std::uint32_t
 {
-    return attribute != nullptr ? attribute->offset : 0U;
+    return attribute != nullptr ? attribute->offsetBytes : 0U;
 }
 
 auto shadowAttributeOffset(const VertexAttribute* attribute, bool used) -> std::uint32_t
@@ -811,7 +811,7 @@ auto MeshPipelineCache::makeMeshPipelineKey(const MeshDraw& draw, bool hasEnviro
             .hasTextureCoordinates = hasTextureCoordinates,
             .hasNormalMap = hasNormalMap,
             .instanced = !program && !draw.instances.empty(),
-            .vertexStride = draw.mesh.getVertexStride(),
+            .vertexStride = draw.mesh.getVertexStrideBytes(),
             .positionOffset = vertexAttributeOffset(findVertexAttribute(draw.mesh, VertexAttributeSemantic::Position)),
             .normalOffset = vertexAttributeOffset(normal),
             .texCoordOffset = vertexAttributeOffset(texCoord),
@@ -847,7 +847,7 @@ auto MeshPipelineCache::makeShadowPipelineKey(const MeshDraw& draw) -> ShadowPip
     const auto hasColor = color != nullptr && (customProgram != nullptr || draw.material.alphaMode == AlphaMode::Mask);
     const auto hasBaseColorTexture =
         draw.material.alphaMode == AlphaMode::Mask && draw.material.baseColorTexture.isValid();
-    return {.vertexStride = draw.mesh.getVertexStride(),
+    return {.vertexStride = draw.mesh.getVertexStrideBytes(),
             .positionOffset = vertexAttributeOffset(position),
             .texCoordOffset = shadowAttributeOffset(texCoord, hasBaseColorTexture),
             .colorOffset = shadowAttributeOffset(color, hasColor),

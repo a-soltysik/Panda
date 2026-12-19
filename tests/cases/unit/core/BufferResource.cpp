@@ -44,7 +44,7 @@ constexpr auto exhausted = static_cast<VkResult>(vk::Result::eErrorOutOfDeviceMe
 
 auto validDescription() -> panda::BufferDesc
 {
-    return {.size = 80, .usage = panda::BufferUsage::Storage};
+    return {.sizeBytes = 80, .usage = panda::BufferUsage::Storage};
 }
 
 auto unsupportedBufferUsage() -> panda::BufferUsage
@@ -156,8 +156,8 @@ TEST(ResourceMappings, MapsOnlyPublicBufferUsages)
 
 TEST_F(BufferResourceTest, RejectsInvalidDescriptionsBeforeCallingDependencies)
 {
-    const auto empty = BufferResource::create(device, *pool, {.size = 0, .usage = panda::BufferUsage::Storage});
-    const auto zeroUsage = BufferResource::create(device, *pool, {.size = 80, .usage = {}});
+    const auto empty = BufferResource::create(device, *pool, {.sizeBytes = 0, .usage = panda::BufferUsage::Storage});
+    const auto zeroUsage = BufferResource::create(device, *pool, {.sizeBytes = 80, .usage = {}});
 
     ASSERT_FALSE(empty);
     ASSERT_FALSE(zeroUsage);
@@ -181,7 +181,8 @@ TEST_F(BufferResourceTest, RejectsUnknownPrivateMemoryIntentBeforeCallingDepende
 TEST_F(BufferResourceTest, RejectsUnknownPublicUsageBeforeCallingDependencies)
 {
     EXPECT_CALL(vulkan, vkCreateBuffer(_, _, _, _)).Times(0);
-    const auto unsupported = BufferResource::create(device, *pool, {.size = 80, .usage = unsupportedBufferUsage()});
+    const auto unsupported =
+        BufferResource::create(device, *pool, {.sizeBytes = 80, .usage = unsupportedBufferUsage()});
 
     ASSERT_FALSE(unsupported);
     EXPECT_EQ(unsupported.error().code, panda::ErrorCode::Unsupported);

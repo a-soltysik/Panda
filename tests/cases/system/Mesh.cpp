@@ -37,7 +37,7 @@ auto indexedDescription() -> panda::MeshDesc
 {
     return {
         .vertexCount = static_cast<std::uint32_t>(vertices.size()),
-        .vertexStride = static_cast<std::uint32_t>(sizeof(vertices.front())),
+        .vertexStrideBytes = static_cast<std::uint32_t>(sizeof(vertices.front())),
         .indices = panda::MeshIndexDesc {.count = static_cast<std::uint32_t>(indices.size()),
                                          .type = panda::MeshIndexType::UInt16},
         .attributes = {}
@@ -47,7 +47,7 @@ auto indexedDescription() -> panda::MeshDesc
 auto nonIndexedDescription() -> panda::MeshDesc
 {
     return {.vertexCount = static_cast<std::uint32_t>(vertices.size()),
-            .vertexStride = static_cast<std::uint32_t>(sizeof(vertices.front())),
+            .vertexStrideBytes = static_cast<std::uint32_t>(sizeof(vertices.front())),
             .indices = std::nullopt,
             .attributes = {}};
 }
@@ -86,7 +86,7 @@ protected:
         ASSERT_TRUE(batch.write(mesh, vertexBytes, indicesToUpload));
         const auto submitted = batch.submit();
         ASSERT_TRUE(submitted) << submitted.error().message;
-        mesh.reset();
+        mesh = panda::Mesh {};
         const auto waited = activeEngine().getSubmissionManager().waitCompletion(*submitted, std::chrono::seconds {10});
         ASSERT_TRUE(waited) << waited.error().message;
         EXPECT_EQ(*waited, panda::WaitStatus::Completed);
@@ -108,11 +108,11 @@ TEST_F(MeshSystem, UploadsIndexedMeshAndRetainsItsBuffersThroughCompletion)
     ASSERT_TRUE(created) << created.error().message;
     auto mesh = std::move(*created);
     EXPECT_EQ(mesh.getVertexCount(), indexedDescription().vertexCount);
-    EXPECT_EQ(mesh.getVertexStride(), indexedDescription().vertexStride);
-    EXPECT_EQ(mesh.getVertexSize(), vertexBytes.size());
+    EXPECT_EQ(mesh.getVertexStrideBytes(), indexedDescription().vertexStrideBytes);
+    EXPECT_EQ(mesh.getVertexSizeBytes(), vertexBytes.size());
     EXPECT_EQ(mesh.getIndexCount(), indices.size());
     EXPECT_EQ(mesh.getIndexType(), std::optional {panda::MeshIndexType::UInt16});
-    EXPECT_EQ(mesh.getIndexSize(), indexBytes.size());
+    EXPECT_EQ(mesh.getIndexSizeBytes(), indexBytes.size());
 
     uploadAndWait(mesh, indexBytes);
 
@@ -125,10 +125,10 @@ TEST_F(MeshSystem, UploadsNonIndexedMeshWithoutIndexBytes)
     ASSERT_TRUE(created) << created.error().message;
     auto mesh = std::move(*created);
     EXPECT_EQ(mesh.getVertexCount(), nonIndexedDescription().vertexCount);
-    EXPECT_EQ(mesh.getVertexSize(), vertexBytes.size());
+    EXPECT_EQ(mesh.getVertexSizeBytes(), vertexBytes.size());
     EXPECT_EQ(mesh.getIndexCount(), 0);
     EXPECT_FALSE(mesh.getIndexType());
-    EXPECT_EQ(mesh.getIndexSize(), 0);
+    EXPECT_EQ(mesh.getIndexSizeBytes(), 0);
 
     uploadAndWait(mesh);
 
@@ -174,7 +174,7 @@ TEST_F(MeshSystem, RejectsGeometryWithMismatchedIndexType)
     const auto& cubeIndices = std::get<std::vector<std::uint16_t>>(geometry.indices);
     const auto description = panda::MeshDesc {
         .vertexCount = static_cast<std::uint32_t>(geometry.vertices.size()),
-        .vertexStride = sizeof(panda::MeshVertex),
+        .vertexStrideBytes = sizeof(panda::MeshVertex),
         .indices = panda::MeshIndexDesc {.count = static_cast<std::uint32_t>(cubeIndices.size()),
                                          .type = panda::MeshIndexType::UInt32},
         .attributes = {}
@@ -216,7 +216,7 @@ TEST_F(MeshSystem, RejectsThirtyTwoBitGeometryForSixteenBitMeshOfSameByteSize)
     geometry.indices = std::vector<std::uint32_t> {0, 1, 2};
     const auto description = panda::MeshDesc {
         .vertexCount = 3,
-        .vertexStride = sizeof(panda::MeshVertex),
+        .vertexStrideBytes = sizeof(panda::MeshVertex),
         .indices = panda::MeshIndexDesc {.count = 6, .type = panda::MeshIndexType::UInt16},
         .attributes = {}
     };
