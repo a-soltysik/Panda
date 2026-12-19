@@ -42,6 +42,8 @@ struct PhysicsWorldState final
     std::thread::id ownerThread {std::this_thread::get_id()};
     glm::vec3 gravity {defaultGravity};
     float fixedTimeStep {defaultFixedTimeStep};
+    double pendingSeconds {};
+    std::size_t maximumStepsPerUpdate {5};
     std::size_t maximumBodyCount {defaultMaximumBodyCount};
     std::size_t bodyCount {};
     std::vector<BodySlot> slots;

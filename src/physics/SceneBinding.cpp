@@ -104,8 +104,7 @@ auto SceneBinding::create(PhysicsWorld& world, panda::scene::Scene& scene) -> Re
 {
     expect(world.isValid(), "Cannot bind a moved-from PhysicsWorld");
     expect(scene.isValid(), "Cannot bind a moved-from Scene");
-    const auto fixedTimeStep = world.getFixedTimeStep();
-    if (!fixedTimeStep)
+    if (const auto fixedTimeStep = world.getFixedTimeStep(); !fixedTimeStep)
     {
         return std::unexpected(fixedTimeStep.error());
     }
@@ -137,13 +136,7 @@ auto SceneBinding::isValid() const noexcept -> bool
 
 auto SceneBinding::checkWorld() const -> Result<void>
 {
-    if (_world == nullptr || _scene == nullptr)
-    {
-        expect(false, "Cannot use a moved-from SceneBinding");
-        std::unreachable();
-    }
-    expect(_world->isValid(), "SceneBinding refers to a moved-from PhysicsWorld");
-    expect(_scene->isValid(), "SceneBinding refers to a moved-from Scene");
+    expect(isValid(), "Cannot use a moved-from SceneBinding");
     const auto fixedTimeStep = _world->getFixedTimeStep();
     if (!fixedTimeStep)
     {
@@ -332,24 +325,27 @@ auto SceneBinding::reconfigureStaticPose(const Body& body) -> Result<void>
     return {};
 }
 
+auto SceneBinding::preparePoses() -> Result<void>
+{
+    return collectLivePoses().and_then([&](const auto& updates) {
+        return setKinematicTargets(updates);
+    });
+}
+
 auto SceneBinding::step() -> Result<void>
 {
     if (auto checked = checkWorld(); !checked)
     {
-        return checked;
+        return std::unexpected(checked.error());
     }
-    auto updates = collectLivePoses();
-    if (!updates)
+    if (auto prepared = preparePoses(); !prepared)
     {
-        return std::unexpected(updates.error());
+        return std::unexpected(prepared.error());
     }
-    if (auto targets = setKinematicTargets(*updates); !targets)
+    auto result = _world->step();
+    if (!result)
     {
-        return std::unexpected(targets.error());
-    }
-    if (auto result = _world->step(); !result)
-    {
-        return std::unexpected(result.error());
+        return result;
     }
     return publishPoses();
 }

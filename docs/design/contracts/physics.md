@@ -42,12 +42,27 @@ and physics alternately overwrite the same authoritative state within one step.
 
 Use a configurable fixed simulation time step, defaulting to 1/60 second, and
 default gravity (0,-9.81,0) m/s², independent of rendering frequency. The application
-controls stepping and catch-up policy. The optional `FixedStepAccumulator` accepts
-elapsed seconds, runs a callback up to its configured per-update limit, and retains both
-fractional time and backlog instead of dropping it. Reset it when the application
-intentionally pauses simulation. Its interval must match the world's fixed step.
-More substeps may reduce tunneling but are not a CCD guarantee. Cross-platform
-bitwise determinism is not promised.
+calls `PhysicsWorld::update(elapsed, prepareStep)` with finite nonnegative
+`std::chrono::duration<double>` time. Its default period is seconds. The world stores pending
+seconds as a double. The solver interval is a `std::chrono::duration<float>` set by
+`setFixedTimeStep` between updates.
+Changing it preserves pending seconds. Each update runs at most five ticks by
+default, configurable with `setMaximumStepsPerUpdate`. The optional synchronous
+callback performs one complete world step, directly or through an application
+adapter such as `SceneBinding`. It receives no time argument. Applications that
+need the fixed interval can query `getFixedTimeStep`.
+The world has no scene registration or scene dependency. A callback error before
+commit leaves the tick pending. A committed tick is consumed even if the callback
+reports a post-commit publication error. Exceptions become `BackendFailure`.
+Earlier ticks and callback edits remain in effect. Recursive stepping and clock
+changes during an update return `InvalidArgument`.
+
+`PhysicsWorld::step()` advances one tick independently of the backlog. Both paths
+advance the simulation only on commit. An update consumes the interval when the
+callback commits a step, even if later Scene publication fails and returns an
+error. Repair any partially synchronized scene before continuing. More substeps
+may reduce tunneling
+but are not a CCD guarantee. Cross-platform bitwise determinism is not promised.
 
 Optional debug visualization shows collider shapes through the tools/primitives
 layer without making tools a physics dependency.
@@ -55,15 +70,12 @@ layer without making tools a physics dependency.
 The module has no Vulkan or CUDA dependency. A move-only world provides
 generation-aware body handles and checked main-thread operations to add and remove
 bodies, apply forces and impulses, set kinematic targets, teleport and step.
-Contact data is read-only and valid until the next step or mutation. The application
-may call `step` directly or use `FixedStepAccumulator` to schedule callbacks. The
-accumulator limits work per update without discarding elapsed time, so sustained slowdown leaves simulation behind wall time until it
-catches up. It accumulates only elapsed values passed to `advance`; during a pause,
-the application stops calling it and restarts its clock baseline before resuming.
-Any backlog from before the pause remains. At render rates above the physics rate,
+Contact data is borrowed until the next non-const world call or destruction.
+During a pause, restart the clock baseline before resuming. Use
+`resetPendingTime()` to discard backlog without changing current body state.
+At render rates above the physics rate,
 some frames reuse the latest Scene pose; no interpolation is performed. Reject
-nonpositive or nonfinite dt, mass, radius or half extents, and invalid poses. No
-hidden frame-time accumulator or presentation-rate coupling exists.
+nonpositive or nonfinite dt, mass, radius or half extents, and invalid poses. Only `update` accumulates time. Rendering never advances physics.
 
 Shape dimensions are physical meters independent of a visual mesh. Dynamic sphere
 has positive mass, linear velocity and fixed orientation. Static sphere/box/plane and
@@ -81,16 +93,15 @@ application-owned integration can read body state, set poses and step the world
 without linking `Panda::Scene`. The optional `Panda::PhysicsScene` target provides
 `SceneBinding` for root, identity-scale Scene entities. Its bound Scene and
 PhysicsWorld must outlive the binding and must not move while it exists. The
-application owns the update loop and advances each world at its chosen fixed-step
-rate.
-An explicit update sequence samples kinematic targets from application calls,
-steps physics, then publishes dynamic/kinematic poses to their visual
-entities through checked Scene setters. Static pose is fixed until explicit
+binding stores non-owning references, so keeping both owners alive is the
+application's responsibility. The application calls `SceneBinding::step` from its
+update callback when it wants the adapter to sample and publish poses. Publication
+stops at the first error. Static pose is fixed until explicit
 reconfiguration. The adapter detects missing/deleted entities and detaches with a
 diagnostic; it does not recreate them. Scene gizmos request teleports/targets through
 the PhysicsWorld rather than writing an authoritative dynamic pose directly.
 
-Dynamic teleport clears velocity by default; `KeepVelocity` is explicit. Kinematic
+Dynamic teleport clears velocity by default; `TeleportVelocity::Keep` is explicit. Kinematic
 target displacement and shortest-arc quaternion rotation over fixedDt determine
 surface velocity at contacts. `teleport` marks a discontinuity and produces zero
 kinematic velocity for that step. Reject targets with nonrepresentable orientation

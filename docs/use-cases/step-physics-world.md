@@ -13,9 +13,10 @@ collision detection; see the [physics contract](../design/contracts/physics.md) 
 
 1. A live `PhysicsWorld` is used from the thread that created it. Integration
    operations are serialized on that thread.
-2. `SceneBinding` requires live `Scene` and `PhysicsWorld` objects that outlive it
-   and are not moved while the binding exists. A custom integration calls the
-   public `PhysicsWorld` operations directly.
+2. `SceneBinding` requires live `Scene` and `PhysicsWorld` objects that outlive it.
+   Neither owner moves while the binding exists. The binding stores non-owning
+   references. A custom integration calls the public `PhysicsWorld` operations
+   directly.
 
 ## Main flow
 
@@ -29,48 +30,47 @@ collision detection; see the [physics contract](../design/contracts/physics.md) 
    `PhysicsWorld` operations. A custom scene integration can use those same
    operations without linking `Panda::Scene`; a standalone world can call
    `PhysicsWorld::step` directly.
-3. **Choose fixed updates.** The application creates a `FixedStepAccumulator` with
-   the world's fixed interval and an explicit per-update step limit. It passes
-   elapsed seconds from a monotonic clock to `advance`, with `SceneBinding::step` as
-   the callback. The helper runs up to the limit and retains any remaining time.
-   For each selected tick, the adapter checks bound entity transforms, detaches
-   deleted entities with a warning and samples kinematic target poses.
-4. **Integrate and solve.** `SceneBinding` submits kinematic targets and calls
-   `PhysicsWorld::step`. The world integrates dynamic spheres with symplectic Euler,
+3. **Run due ticks.** The application passes elapsed time as a chrono duration and a callback to
+   `PhysicsWorld::update`. The world calls it once per due tick within the work
+   limit. Its callback receives no time argument. It updates application inputs and
+   calls `PhysicsWorld::step` directly or calls `SceneBinding::step` to validate
+   entities, submit kinematic targets and publish poses. Applications that need
+   the fixed interval can query `getFixedTimeStep`.
+4. **Integrate and solve.** The selected step operation integrates dynamic spheres with symplectic Euler,
    rejects noninteracting pairs through filters and AABBs, then computes sphere-sphere,
    sphere-box or sphere-plane contacts. Four sequential impulse iterations apply
    restitution and bounded friction; bounded positional correction reduces overlap.
-5. **Publish state.** The adapter writes dynamic and kinematic poses back through
-   checked Scene setters. Static colliders stay fixed. The application can then
-   create a render view from the updated Scene and read the step's contacts before
-   another world mutation.
+5. **Finish the update.** The world consumes an interval after the callback commits
+   one step. If Scene publication then fails, the world still consumes that interval
+   and returns the error. The application can read contacts and prepare a render view
+   after a successful update.
 
 ```mermaid
 sequenceDiagram
     participant A as Application
-    participant F as FixedStepAccumulator
+    participant W as PhysicsWorld
     participant B as SceneBinding
     participant S as Scene
-    participant W as PhysicsWorld
-    participant R as Renderer
     A->>W: Step 1 - createBody(description)
-    A->>B: Step 2 - create(scene)
-    B->>W: Step 2 - getFixedTimeStep()
-    W-->>B: Step 2 - fixed interval
+    A->>B: Step 2 - create(world, scene)
+    B->>W: Step 2 - validate world thread
     A->>B: Step 2 - bind(body, entity)
-    A->>F: Step 3 - create(worldFixedStep, maximumSteps)
-    A->>F: Step 3 - advance(elapsedSeconds, callback)
-    F->>B: Step 3 - step() once for each due tick
-    B->>S: Step 3 - validate roots and sample kinematic poses
-    B->>W: Step 3 - setKinematicTarget(...)
-    B->>W: Step 4 - step()
-    W->>W: Step 4 - integrate, detect and solve contacts
-    W-->>B: Step 4 - step result
-    B->>W: Step 5 - getBodyState(body)
-    W-->>B: Step 5 - current body state
-    B->>S: Step 5 - publish dynamic and kinematic poses
-    A->>R: Step 5 - createRenderView(updatedScene)
-    A->>W: Read contacts before the next mutation
+    A->>W: Step 3 - update(elapsed, prepareStep)
+    loop Each due tick within the limit
+        W->>A: Step 3 - prepareStep()
+        A->>B: Step 3 - step()
+        B->>S: Step 3 - sample root poses
+        B->>W: Step 3 - setKinematicTarget(...)
+        B->>W: Step 4 - step()
+        W->>W: Step 4 - integrate, solve contacts and commit
+        B->>W: Step 5 - getBodyState(body)
+        B->>S: Step 5 - setWorldTransform(entity, transform)
+        B-->>A: Step 5 - binding step result
+        W->>W: Step 5 - subtract committed interval
+    end
+    W-->>A: Step 5 - update result
+    A->>W: Step 5 - getContacts()
+    A->>S: Step 5 - createRenderView(aspectRatio)
 ```
 
 ## Variants and errors
@@ -84,6 +84,9 @@ sequenceDiagram
 | **Variant&nbsp;1** | Step 3: a bound Scene entity was deleted                                | Emit a warning and detach its body association                       | The body remains in the world; other bodies continue          |
 | **Error&nbsp;5**   | Any world operation runs on a different thread from creation            | Return `InvalidArgument`                                             | Retry on the owning thread                                    |
 | **Variant&nbsp;2** | Step 2: the application uses a custom scene system                     | Use public `PhysicsWorld` operations and map body state to its objects | No dependency on `Panda::Scene`                                   |
+| **Error&nbsp;6** | Step 3: callback returns an error or throws before commit | Propagate the error or return `BackendFailure` for an exception | The tick remains pending. Repair inputs before retrying. |
+| **Error&nbsp;7** | Step 3: callback returns an error after `PhysicsWorld::step` commits, including a Scene setter failure | Return the error | The committed tick is consumed. Repair partial publication without replaying it. |
+| **Variant&nbsp;3** | Step 3: the application schedules ticks itself | Call `PhysicsWorld::step()` directly | Pending time is unchanged. A Scene adapter may call that operation and publish afterward. |
 
 ## Notes
 
@@ -95,18 +98,15 @@ another during a step.
 
 **Contacts.** `PhysicsWorld::getContacts` returns a read-only span in stable body-slot
 pair order. Each contact normal points from `bodyA` to `bodyB`; the span remains valid
-until the next step or any world mutation. Contact data is a current snapshot, not an
+until the next non-const world call or destruction. Contact data is a current snapshot, not an
 event stream.
 
 **Scope.** The first version does not simulate dynamic rotation, torques, rolling,
 stable stacks or continuous collision detection. A large fixed step can let a fast
 sphere cross a plane; the [physics example](../../examples/physics/README.md) shows
-the fixed-step helper and collider/Scene separation. At render rates above the
-physics rate, the Scene may be rendered on multiple frames without a new pose;
-there is no interpolation. If work stays above the configured catch-up limit, the
-helper retains the backlog and the simulation falls behind elapsed wall time.
-When intentionally pausing, stop calling `advance` and restart the clock baseline
-before resuming. The accumulator retains any backlog that existed before the pause.
+automatic stepping. Frames without a tick reuse the latest pose without interpolation.
+The world retains excess time when the catch-up limit is reached. Restart the clock
+baseline after a pause and call `resetPendingTime()` to discard any unwanted backlog.
 
 ## Related information
 

@@ -18,7 +18,7 @@ do not imply static linking of every OS, driver or dependency library.
 | `Panda::Tools`        | `panda/tools/camera/Navigation.hpp`, `panda/tools/debug/Draw.hpp`, `panda/tools/image/Writer.hpp` | `PANDA_BUILD_TOOLS=ON`; platform-neutral, requires Engine                                 |
 | `Panda::Window`       | `panda/tools/gui/Window.hpp`                                                                      | `PANDA_BUILD_WINDOW=ON`; requires Engine and GLFW                                         |
 | `Panda::Cuda`         | `panda/cuda/Cuda.hpp`, `CudaSession.hpp`, `SharedCudaBuffer.hpp`                                  | `PANDA_BUILD_CUDA=ON`; requires Engine and the CUDA Toolkit                               |
-| `Panda::Physics`      | `panda/physics/PhysicsWorld.hpp`, `FixedStepAccumulator.hpp`                                      | `PANDA_BUILD_PHYSICS=ON`; CPU-only and configures without Engine, Vulkan or CUDA          |
+| `Panda::Physics`      | `panda/physics/PhysicsWorld.hpp`                                      | `PANDA_BUILD_PHYSICS=ON`; CPU-only and configures without Engine, Vulkan or CUDA          |
 | `Panda::PhysicsScene` | `panda/physics/SceneBinding.hpp`                                                                  | Available when Physics and Scene are enabled; there is no separate selection option       |
 | `Panda::All`          | No umbrella header; CMake interface target                                                        | Available in a normal source build; links only production targets already enabled         |
 

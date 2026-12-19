@@ -12,13 +12,13 @@
 
 namespace panda::physics
 {
-/// @brief Applies one PhysicsWorld step to root, unit-scale Scene entities.
-/// The Scene and PhysicsWorld must outlive this binding and must not be moved while it exists.
+/// @brief Synchronizes an explicitly requested PhysicsWorld step to Scene entities.
+/// The Scene and PhysicsWorld must outlive this binding and must not move while it exists.
 /// Calls use the PhysicsWorld's creating thread.
 class SceneBinding final
 {
 public:
-    /// @brief Creates a Scene binding or returns InvalidArgument when called on the wrong PhysicsWorld thread.
+    /// @brief Creates a binding or returns InvalidArgument on the wrong PhysicsWorld thread.
     [[nodiscard]] static auto create(PhysicsWorld& world, panda::scene::Scene& scene) -> Result<SceneBinding>;
 
     SceneBinding(const SceneBinding&) = delete;
@@ -27,10 +27,9 @@ public:
     SceneBinding(SceneBinding&& other) noexcept;
     /// @brief Releases this adapter's association before taking other's.
     auto operator=(SceneBinding&& other) noexcept -> SceneBinding&;
-    /// @brief Detaches associations but leaves bodies and Scene entities alive.
     ~SceneBinding() = default;
 
-    /// @brief Reports whether this object and both current owners are valid; safe after a move.
+    /// @brief Reports whether the binding and its live owners are valid; safe after moving the binding.
     [[nodiscard]] auto isValid() const noexcept -> bool;
 
     /// @brief Binds a body to a root entity and initializes its pose from that entity.
@@ -39,7 +38,7 @@ public:
     [[nodiscard]] auto unbind(const Body& body) -> Result<void>;
     /// @brief Reconfigures an attached static body's pose from its entity.
     [[nodiscard]] auto reconfigureStaticPose(const Body& body) -> Result<void>;
-    /// @brief Samples kinematic entities, advances one fixed step and publishes dynamic and kinematic poses.
+    /// @brief Advances the world once and publishes bound poses after commit.
     [[nodiscard]] auto step() -> Result<void>;
 
 private:
@@ -65,6 +64,7 @@ private:
     [[nodiscard]] auto getStaticEntry(const Body& body) -> Result<Entry*>;
     [[nodiscard]] auto collectLivePoses() -> Result<std::vector<PoseUpdate>>;
     [[nodiscard]] auto setKinematicTargets(const std::vector<PoseUpdate>& updates) -> Result<void>;
+    [[nodiscard]] auto preparePoses() -> Result<void>;
     [[nodiscard]] auto publishPoses() -> Result<void>;
 
     PhysicsWorld* _world {};

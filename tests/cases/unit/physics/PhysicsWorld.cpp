@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cmath>
+#include <expected>
 #include <glm/ext/quaternion_trigonometric.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
@@ -8,7 +10,9 @@
 #include <limits>
 #include <panda/base/Error.hpp>
 #include <panda/physics/PhysicsWorld.hpp>
+#include <stdexcept>
 #include <thread>
+#include <vector>
 
 namespace
 {
@@ -46,11 +50,89 @@ auto pendulumHeadPose(float angle) -> panda::physics::Pose
 }
 }
 
+TEST(PhysicsWorld, PreservesSecondsAcrossCatchUpLimitsAndIntervalChanges)
+{
+    auto world = PhysicsWorld {};
+    ASSERT_TRUE(world.setMaximumStepsPerUpdate(2));
+    ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {125}));
+    auto times = std::vector<double> {};
+    ASSERT_TRUE(world.update(std::chrono::duration<double> {0.5625}, [&]() -> panda::Result<void> {
+        times.push_back(static_cast<double>(world.getFixedTimeStep()->count()));
+        return world.step();
+    }));
+    EXPECT_EQ(times, (std::vector {0.125, 0.125}));
+    ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {250}));
+    ASSERT_TRUE(world.update(std::chrono::milliseconds {0}, [&]() -> panda::Result<void> {
+        times.push_back(static_cast<double>(world.getFixedTimeStep()->count()));
+        return world.step();
+    }));
+    EXPECT_EQ(times, (std::vector {0.125, 0.125, 0.25}));
+    ASSERT_TRUE(world.resetPendingTime());
+    ASSERT_TRUE(world.update(std::chrono::duration<double> {0.1875}));
+}
+
+TEST(PhysicsWorld, RetriesOnlyUncommittedTimeAfterCallbackFailure)
+{
+    auto world = PhysicsWorld {};
+    ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {125}));
+    ASSERT_TRUE(world.setMaximumStepsPerUpdate(1));
+    EXPECT_FALSE(world.setMaximumStepsPerUpdate(0));
+    EXPECT_FALSE(world.update(std::chrono::seconds {-1}));
+    EXPECT_FALSE(world.update(std::chrono::duration<double> {std::numeric_limits<double>::quiet_NaN()}));
+    EXPECT_FALSE(world.update(std::chrono::duration<double> {std::numeric_limits<double>::infinity()}));
+    auto failFirstTick = true;
+    const auto failed = world.update(std::chrono::milliseconds {250}, [&]() -> panda::Result<void> {
+        EXPECT_FALSE(world.update(std::chrono::milliseconds {0}));
+        EXPECT_FALSE(world.setFixedTimeStep(std::chrono::milliseconds {500}));
+        if (failFirstTick)
+        {
+            failFirstTick = false;
+            throw std::runtime_error {"Step failed"};
+        }
+        return world.step();
+    });
+    ASSERT_FALSE(failed);
+    EXPECT_EQ(failed.error().code, panda::ErrorCode::BackendFailure);
+    EXPECT_FALSE(world.update(std::chrono::milliseconds {0}, []() -> panda::Result<void> {
+        return {};
+    }));
+    EXPECT_FALSE(world.update(std::chrono::milliseconds {0}, []() -> panda::Result<void> {
+        return std::unexpected(panda::makeError(panda::ErrorCode::InvalidArgument, "Input rejected"));
+    }));
+    auto times = std::vector<double> {};
+    ASSERT_TRUE(world.update(std::chrono::milliseconds {0}, [&]() -> panda::Result<void> {
+        times.push_back(static_cast<double>(world.getFixedTimeStep()->count()));
+        return world.step();
+    }));
+    ASSERT_TRUE(world.update(std::chrono::milliseconds {0}));
+    EXPECT_EQ(times, (std::vector {0.125}));
+}
+
+TEST(PhysicsWorld, ConsumesCommittedTimeWhenPublicationFails)
+{
+    auto world = PhysicsWorld {};
+    ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {125}));
+    const auto result = world.update(std::chrono::milliseconds {125}, [&]() -> panda::Result<void> {
+        auto step = world.step();
+        if (!step)
+        {
+            return step;
+        }
+        return std::unexpected(panda::makeError(panda::ErrorCode::BackendFailure, "Expected post-commit failure"));
+    });
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, panda::ErrorCode::BackendFailure);
+    EXPECT_TRUE(world.update(std::chrono::milliseconds {0}, []() -> panda::Result<void> {
+        ADD_FAILURE();
+        return {};
+    }));
+}
+
 TEST(PhysicsWorld, IntegratesGravityForceAndImpulseWithOneFixedStep)
 {
     auto world = PhysicsWorld {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
-    ASSERT_TRUE(world.setFixedTimeStep(0.1F));
+    ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {100}));
     const auto body = createBody(world, {.mass = 2.0F});
 
     ASSERT_TRUE(world.applyForce(body, {0.0F, 20.0F, 0.0F}));
@@ -76,8 +158,8 @@ TEST(PhysicsWorld, RejectsInvalidDescriptionsAndCapsBodyCount)
     EXPECT_FALSE(world.createBody({.shape = PlaneShape {.normal = {0.0F, 2.0F, 0.0F}}}));
     EXPECT_FALSE(world.createBody({.mass = 0.0F}));
     EXPECT_FALSE(world.createBody({.pose = {.position = {std::numeric_limits<float>::infinity(), 0.0F, 0.0F}}}));
-    EXPECT_FALSE(world.setFixedTimeStep(0.0F));
-    EXPECT_FALSE(world.setFixedTimeStep(std::numeric_limits<float>::quiet_NaN()));
+    EXPECT_FALSE(world.setFixedTimeStep(std::chrono::milliseconds {0}));
+    EXPECT_FALSE(world.setFixedTimeStep(std::chrono::duration<float> {std::numeric_limits<float>::quiet_NaN()}));
     EXPECT_FALSE(world.setGravity({0.0F, std::numeric_limits<float>::infinity(), 0.0F}));
     ASSERT_TRUE(world.setMaximumBodyCount(1));
     const auto body = createBody(world, {});
@@ -139,7 +221,7 @@ TEST(PhysicsWorld, ReportsSpherePlaneContactWithAtoBNormal)
 {
     auto world = PhysicsWorld {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
-    ASSERT_TRUE(world.setFixedTimeStep(0.01F));
+    ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {10}));
     const auto sphere = createBody(world,
                                    {
                                        .pose = {.position = {0.0F, 0.4F, 0.0F}},
@@ -194,7 +276,7 @@ TEST(PhysicsWorld, AppliesRestitutionAndFrictionWithinTheirBounds)
 {
     auto world = PhysicsWorld {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
-    ASSERT_TRUE(world.setFixedTimeStep(0.01F));
+    ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {10}));
     const auto plane =
         createBody(world, {.type = BodyType::Static, .shape = PlaneShape {}, .restitution = 0.7F, .friction = 1.0F});
     const auto sphere = createBody(world,
@@ -219,7 +301,7 @@ TEST(PhysicsWorld, ClampsRestitutionAndFrictionInputs)
 {
     auto world = PhysicsWorld {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
-    ASSERT_TRUE(world.setFixedTimeStep(0.01F));
+    ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {10}));
     static_cast<void>(
         createBody(world, {.type = BodyType::Static, .shape = PlaneShape {}, .restitution = -1.0F, .friction = -1.0F}));
     const auto sphere = createBody(world,
@@ -239,7 +321,7 @@ TEST(PhysicsWorld, SamplesRotatingKinematicBoxSurfaceVelocity)
 {
     auto world = PhysicsWorld {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
-    ASSERT_TRUE(world.setFixedTimeStep(0.1F));
+    ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {100}));
     const auto box =
         createBody(world, {.type = BodyType::Kinematic, .shape = BoxShape {.halfExtents = {1.0F, 0.1F, 0.1F}}});
     const auto sphere = createBody(world,
@@ -264,7 +346,7 @@ TEST(PhysicsWorld, PendulumHammerHeadPushesSphereAcrossThePool)
 {
     auto world = PhysicsWorld {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
-    ASSERT_TRUE(world.setFixedTimeStep(0.5F));
+    ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {500}));
     const auto head = createBody(world,
                                  {.type = BodyType::Kinematic,
                                   .shape = BoxShape {.halfExtents = {0.85F, 0.22F, 1.8F}},
@@ -314,7 +396,7 @@ TEST(PhysicsWorld, FixedStepDoesNotClaimContinuousCollisionDetection)
 {
     auto world = PhysicsWorld {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
-    ASSERT_TRUE(world.setFixedTimeStep(0.2F));
+    ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {200}));
     static_cast<void>(createBody(world, {.type = BodyType::Static, .shape = PlaneShape {}}));
     const auto sphere = createBody(world,
                                    {
