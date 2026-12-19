@@ -15,6 +15,7 @@
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -77,12 +78,6 @@ struct LabelPlacement
     glm::vec3 right;
     glm::vec3 up;
     float scale;
-};
-
-struct RenderManagers
-{
-    const ResourceManager& resources;
-    const SubmissionManager& submissions;
 };
 
 auto isFinite(float value) -> bool
@@ -223,49 +218,79 @@ auto isValidCommand(const Command& command, bool needsSize, bool needsLineThickn
 {
     return isFinite(command.start) && isFinite(command.end) && isFinite(command.color) && isFinite(command.size) &&
            (!needsSize || command.size > 0.0F) &&
-           (!needsLineThickness || (isFinite(command.lineThicknessMeters) && command.lineThicknessMeters > 0.0F)) &&
-           (command.depthTest == DepthTest::Enabled || command.depthTest == DepthTest::Disabled);
+           (!needsLineThickness || (isFinite(command.lineThicknessMeters) && command.lineThicknessMeters > 0.0F));
 }
 
-auto uploadGeometry(const RenderManagers& managers, Geometry& geometry) -> Result<Mesh>
+auto makeMeshDraw(Mesh mesh, bool depthTest) -> MeshDraw
 {
-    auto mesh = managers.resources.createMeshForGeometry(geometry);
-    if (!mesh)
-    {
-        return std::unexpected {mesh.error()};
-    }
-    auto batch = managers.submissions.createUploadBatch();
-    if (const auto written = batch.write(*mesh, geometry); !written)
-    {
-        return std::unexpected {written.error()};
-    }
-    if (const auto submitted = batch.submit(); !submitted)
-    {
-        return std::unexpected {submitted.error()};
-    }
-    return std::move(*mesh);
+    auto material = Material {};
+    material.model = MaterialModel::Unlit;
+    material.alphaMode = AlphaMode::Blend;
+    material.renderFace = RenderFace::Both;
+    return MeshDraw {.mesh = std::move(mesh),
+                     .material = std::move(material),
+                     .shaderResources = std::nullopt,
+                     .depthTest = depthTest};
 }
 
-auto appendBatch(const RenderManagers& managers, Geometry& geometry, DepthTest depthTest, RenderView& view)
-    -> Result<void>
+struct UploadContext
+{
+    const ResourceManager& resources;
+    UploadBatch& batch;
+    std::vector<MeshDraw> draws;
+};
+
+auto addGeometryToBatch(UploadContext& upload, const Geometry& geometry, bool depthTest) -> Result<void>
 {
     if (geometry.vertices.empty())
     {
         return {};
     }
-    auto mesh = uploadGeometry(managers, geometry);
+    auto mesh = upload.resources.createMeshForGeometry(geometry);
     if (!mesh)
     {
         return std::unexpected {mesh.error()};
     }
-    auto material = Material {};
-    material.model = MaterialModel::Unlit;
-    material.alphaMode = AlphaMode::Blend;
-    material.renderFace = RenderFace::Both;
-    view.meshes.push_back(MeshDraw {.mesh = std::move(*mesh),
-                                    .material = std::move(material),
-                                    .shaderResources = std::nullopt,
-                                    .depthTest = depthTest == DepthTest::Enabled});
+    if (const auto written = upload.batch.write(*mesh, geometry); !written)
+    {
+        return std::unexpected {written.error()};
+    }
+    upload.draws.push_back(makeMeshDraw(std::move(*mesh), depthTest));
+    return {};
+}
+
+auto createPendingDraws(const ResourceManager& resources,
+                        UploadBatch& batch,
+                        const Geometry& tested,
+                        const Geometry& overlay) -> Result<std::vector<MeshDraw>>
+{
+    auto upload = UploadContext {.resources = resources, .batch = batch, .draws = {}};
+    if (const auto added = addGeometryToBatch(upload, tested, true); !added)
+    {
+        return std::unexpected {added.error()};
+    }
+    if (const auto added = addGeometryToBatch(upload, overlay, false); !added)
+    {
+        return std::unexpected {added.error()};
+    }
+    return std::move(upload.draws);
+}
+
+auto submitAndAppend(UploadBatch& batch, std::vector<MeshDraw> draws, RenderView& view) -> Result<void>
+{
+    if (draws.empty())
+    {
+        return {};
+    }
+    view.meshes.reserve(view.meshes.size() + draws.size());
+    if (const auto submitted = batch.submit(); !submitted)
+    {
+        return std::unexpected {submitted.error()};
+    }
+    for (auto& draw : draws)
+    {
+        view.meshes.push_back(std::move(draw));
+    }
     return {};
 }
 }
@@ -310,9 +335,9 @@ void Draw::line(glm::vec3 start, glm::vec3 end, LineStyle style)
                          .text = {}});
 }
 
-void Draw::vector(glm::vec3 start, glm::vec3 direction, LineStyle style)
+void Draw::arrow(glm::vec3 start, glm::vec3 direction, LineStyle style)
 {
-    _commands.push_back({.kind = Kind::Vector,
+    _commands.push_back({.kind = Kind::Arrow,
                          .start = start,
                          .end = direction,
                          .color = style.color,
@@ -321,13 +346,13 @@ void Draw::vector(glm::vec3 start, glm::vec3 direction, LineStyle style)
                          .text = {}});
 }
 
-void Draw::point(glm::vec3 position, glm::vec4 color, float sizeMeters, DepthTest depthTest)
+void Draw::point(glm::vec3 position, PointStyle style)
 {
     _commands.push_back({.kind = Kind::Point,
                          .start = position,
-                         .color = color,
-                         .size = sizeMeters,
-                         .depthTest = depthTest,
+                         .color = style.color,
+                         .size = style.sizeMeters,
+                         .depthTest = style.depthTest,
                          .text = {}});
 }
 
@@ -362,7 +387,7 @@ void Draw::appendLineGeometry(Geometry& geometry, const Command& command, const 
             camera);
 }
 
-void Draw::appendVectorGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera)
+void Draw::appendArrowGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera)
 {
     const auto length = glm::length(command.end);
     if (length <= minimumVectorLength)
@@ -458,8 +483,8 @@ auto Draw::appendCommand(Geometry& geometry, const Command& command, const Camer
     case Kind::Line:
         appendLineGeometry(geometry, command, camera);
         return {};
-    case Kind::Vector:
-        appendVectorGeometry(geometry, command, camera);
+    case Kind::Arrow:
+        appendArrowGeometry(geometry, command, camera);
         return {};
     case Kind::Point:
         appendPointGeometry(geometry, command, camera);
@@ -483,12 +508,12 @@ auto Draw::appendCommands(const std::vector<Command>& commands,
         const auto needsSize =
             command.kind == Kind::Point || command.kind == Kind::Sphere || command.kind == Kind::Label;
         const auto needsLineThickness =
-            command.kind == Kind::Line || command.kind == Kind::Vector || command.kind == Kind::Sphere;
+            command.kind == Kind::Line || command.kind == Kind::Arrow || command.kind == Kind::Sphere;
         if (!isValidCommand(command, needsSize, needsLineThickness))
         {
             return std::unexpected {makeError(ErrorCode::InvalidArgument, "Debug drawing received invalid geometry")};
         }
-        auto& geometry = command.depthTest == DepthTest::Enabled ? tested : overlay;
+        auto& geometry = command.depthTest ? tested : overlay;
         if (const auto appended = appendCommand(geometry, command, camera); !appended)
         {
             return appended;
@@ -497,30 +522,40 @@ auto Draw::appendCommands(const std::vector<Command>& commands,
     return {};
 }
 
-auto Draw::appendTo(const ResourceManager& resources, const SubmissionManager& submissions, RenderView& view) const
-    -> Result<void>
+auto Draw::buildGeometry(const std::vector<Command>& commands,
+                         const RenderCamera& camera,
+                         Geometry& tested,
+                         Geometry& overlay) -> Result<void>
 {
+    const auto cameraBasis = makeCameraBasis(camera);
+    if (!cameraBasis)
+    {
+        return std::unexpected {cameraBasis.error()};
+    }
+    return appendCommands(commands, *cameraBasis, tested, overlay);
+}
+
+auto Draw::appendTo(const Engine& engine, RenderView& view) const -> Result<void>
+{
+    const auto& resources = engine.getResourceManager();
+    const auto& submissions = engine.getSubmissionManager();
     if (_commands.empty())
     {
         return {};
     }
-    const auto camera = makeCameraBasis(view.camera);
-    if (!camera)
-    {
-        return std::unexpected {camera.error()};
-    }
-    const auto managers = RenderManagers {.resources = resources, .submissions = submissions};
     auto tested = Geometry {};
     auto overlay = Geometry {};
-    if (const auto appended = appendCommands(_commands, *camera, tested, overlay); !appended)
+    if (const auto built = buildGeometry(_commands, view.camera, tested, overlay); !built)
     {
-        return appended;
+        return built;
     }
-    if (const auto added = appendBatch(managers, tested, DepthTest::Enabled, view); !added)
+    auto batch = submissions.createUploadBatch();
+    auto draws = createPendingDraws(resources, batch, tested, overlay);
+    if (!draws)
     {
-        return added;
+        return std::unexpected {draws.error()};
     }
-    return appendBatch(managers, overlay, DepthTest::Disabled, view);
+    return submitAndAppend(batch, std::move(*draws), view);
 }
 
 void Draw::clear() noexcept
@@ -528,7 +563,7 @@ void Draw::clear() noexcept
     _commands.clear();
 }
 
-auto Draw::empty() const noexcept -> bool
+auto Draw::isEmpty() const noexcept -> bool
 {
     return _commands.empty();
 }

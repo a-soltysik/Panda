@@ -298,11 +298,16 @@ no platform input unless its application supplies one.
 They do not depend on `Scene` or own an application loop. Camera navigation reads
 the active ImGui input state, respects `WantCaptureKeyboard`, `WantTextInput` and
 `WantCaptureMouse`, and returns a new pose for the application to apply. Debug
-commands cover world-space lines, vectors, points, wire spheres and labels. Line,
-vector and wire-sphere commands share a `LineStyle` with RGBA color, finite positive
-world-space thickness and depth testing; the existing thickness is the default.
-Depth testing is enabled by default. These draws are transient, do not become Scene
-entities and do not cast shadows.
+commands cover world-space lines, arrows, points, wire spheres and labels. Line,
+arrow and wire-sphere commands share a `LineStyle`; points use `PointStyle`, and
+labels use `LabelStyle`. Each style carries an RGBA color and a `bool depthTest`,
+enabled by default. Line thickness, point size and sphere radius must be finite and
+positive. Primitive calls queue commands without returning per-command errors.
+`Draw::appendTo(const Engine&, RenderView&)` validates the camera and all queued commands
+together, then publishes transient draws only after their shared upload batch is
+accepted. Invalid data or upload errors leave the existing mesh draws intact; callers inspect
+the single result from `appendTo()` and can clear or rebuild the queued commands.
+These draws do not become Scene entities and do not cast shadows.
 
 Scene editors belong to applications. An ImGui panel collects explicit edits while
 the frame is active; the application validates and applies them in its update phase

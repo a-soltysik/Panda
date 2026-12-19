@@ -1,12 +1,10 @@
 #pragma once
 
 /// @file
-/// Explicit single-sample SDR render targets and RGBA pixel readback data.
+/// Explicit single-sample SDR render targets.
 
-#include <cstdint>
 #include <glm/vec2.hpp>
 #include <memory>
-#include <vector>
 
 namespace panda
 {
@@ -22,15 +20,6 @@ struct OffscreenTargetDesc
 {
     /// Nonzero target extent in pixels; x is width and y is height.
     glm::uvec2 extent {};
-};
-
-/// @brief Tightly packed pixels copied from an offscreen target.
-struct ImageReadback
-{
-    /// Pixel extent copied from the target; x is width and y is height.
-    glm::uvec2 extent {};
-    /// Top-to-bottom rows in RGBA order. RGB channels are sRGB encoded; alpha is linear UNORM.
-    std::vector<std::uint8_t> rgba;
 };
 
 /// @brief Copyable owner of a single-sample SDR offscreen color target. Engine

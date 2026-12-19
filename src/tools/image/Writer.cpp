@@ -12,7 +12,7 @@
 #include <limits>
 #include <new>
 #include <panda/base/Error.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
+#include <panda/image/Rgba8Image.hpp>
 #include <panda/tools/image/Writer.hpp>
 #include <string_view>
 #include <vector>
@@ -60,7 +60,7 @@ void writeChunk(void* userData, void* data, int size) noexcept
     }
 }
 
-auto validate(const ImageReadback& image) -> Result<void>
+auto validate(const Rgba8ImageView& image) -> Result<void>
 {
     const auto width = static_cast<std::size_t>(image.extent.x);
     const auto height = static_cast<std::size_t>(image.extent.y);
@@ -69,8 +69,7 @@ auto validate(const ImageReadback& image) -> Result<void>
         width > static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max()) / rgbaChannels ||
         width > std::numeric_limits<std::size_t>::max() / height)
     {
-        return std::unexpected {
-            makeError(ErrorCode::InvalidArgument, "ImageReadback extent is outside encoder limits")};
+        return std::unexpected {makeError(ErrorCode::InvalidArgument, "Rgba8Image extent is outside encoder limits")};
     }
 
     const auto pixels = width * height;
@@ -78,7 +77,7 @@ auto validate(const ImageReadback& image) -> Result<void>
         image.rgba.size() != pixels * rgbaChannels)
     {
         return std::unexpected {
-            makeError(ErrorCode::InvalidArgument, "ImageReadback must contain exactly four bytes per pixel")};
+            makeError(ErrorCode::InvalidArgument, "Rgba8Image must contain exactly four bytes per pixel")};
     }
     return {};
 }
@@ -126,7 +125,7 @@ auto encodeSrgb(float value) -> std::uint8_t
     return static_cast<std::uint8_t>(std::lround(std::clamp(encoded, 0.0F, 1.0F) * byteScale));
 }
 
-auto compositeOverBlack(const ImageReadback& image) -> std::vector<std::uint8_t>
+auto compositeOverBlack(const Rgba8ImageView& image) -> std::vector<std::uint8_t>
 {
     auto pixels = std::vector<std::uint8_t>(image.rgba.size() / rgbaChannels * rgbChannels);
     const auto count = image.rgba.size() / rgbaChannels;
@@ -134,16 +133,16 @@ auto compositeOverBlack(const ImageReadback& image) -> std::vector<std::uint8_t>
     {
         const auto source = pixel * rgbaChannels;
         const auto destination = pixel * rgbChannels;
-        const auto alpha = static_cast<float>(image.rgba.at(source + 3)) / byteScale;
-        pixels.at(destination) = encodeSrgb(decodeSrgb(image.rgba.at(source)) * alpha);
-        pixels.at(destination + 1) = encodeSrgb(decodeSrgb(image.rgba.at(source + 1)) * alpha);
-        pixels.at(destination + 2) = encodeSrgb(decodeSrgb(image.rgba.at(source + 2)) * alpha);
+        const auto alpha = static_cast<float>(image.rgba[source + 3]) / byteScale;
+        pixels.at(destination) = encodeSrgb(decodeSrgb(image.rgba[source]) * alpha);
+        pixels.at(destination + 1) = encodeSrgb(decodeSrgb(image.rgba[source + 1]) * alpha);
+        pixels.at(destination + 2) = encodeSrgb(decodeSrgb(image.rgba[source + 2]) * alpha);
     }
     return pixels;
 }
 }
 
-auto writeRawRgba(const ImageReadback& image, const std::filesystem::path& path) -> Result<void>
+auto writeRawRgba(const Rgba8ImageView& image, const std::filesystem::path& path) -> Result<void>
 {
     const auto valid = validate(image);
     if (!valid)
@@ -166,7 +165,7 @@ auto writeRawRgba(const ImageReadback& image, const std::filesystem::path& path)
     return {};
 }
 
-auto writePng(const ImageReadback& image, const std::filesystem::path& path) -> Result<void>
+auto writePng(const Rgba8ImageView& image, const std::filesystem::path& path) -> Result<void>
 {
     const auto valid = validate(image);
     if (!valid)
@@ -181,7 +180,7 @@ auto writePng(const ImageReadback& image, const std::filesystem::path& path) -> 
     });
 }
 
-auto writeBmp(const ImageReadback& image, const std::filesystem::path& path) -> Result<void>
+auto writeBmp(const Rgba8ImageView& image, const std::filesystem::path& path) -> Result<void>
 {
     const auto valid = validate(image);
     if (!valid)
@@ -204,7 +203,7 @@ auto writeBmp(const ImageReadback& image, const std::filesystem::path& path) -> 
     }
 }
 
-auto writeJpeg(const ImageReadback& image, const std::filesystem::path& path, std::uint8_t quality) -> Result<void>
+auto writeJpeg(const Rgba8ImageView& image, const std::filesystem::path& path, std::uint8_t quality) -> Result<void>
 {
     if (quality == 0 || quality > maximumJpegQuality)
     {

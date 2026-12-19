@@ -56,7 +56,7 @@ render graph are outside this capability.
 pass a target to `OffscreenRenderer::beginFrame()` and render its view through the
 returned `RenderFrame`; they may read the latest completed output as tightly packed,
 top-to-bottom RGBA bytes. RGB is sRGB encoded and alpha is linear UNORM. `OffscreenTargetDesc::extent` and
-`ImageReadback::extent` are `glm::uvec2` pixel values with x as width and y as
+`Rgba8Image::extent` are `glm::uvec2` pixel values with x as width and y as
 height. A window frame may pass the same-Engine target to
 `WindowRenderer::beginFrame(captureTarget)`. Panda renders the HDR scene once,
 then writes format-correct SDR output to both the target and swapchain image.

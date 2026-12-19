@@ -98,7 +98,7 @@ void writePoster(const panda::Engine& engine, const SceneMeshes& meshes)
     panda::expect(waited == panda::WaitStatus::Completed, "Poster readback did not complete");
     auto maybeImage = panda::expect(readback.tryRead(), "Read rendered poster");
     const auto& image = panda::expect(maybeImage, "Poster readback is not ready");
-    panda::expect(panda::tools::image::writePng(image, "offscreen.png"), "Write offscreen.png");
+    panda::expect(panda::tools::image::writePng(image.getView(), "offscreen.png"), "Write offscreen.png");
     std::cout << "Wrote offscreen.png (" << image.extent.x << "x" << image.extent.y << ")\n";
 }
 }
