@@ -8,14 +8,14 @@ TEST(DebugDraw, StartsEmptyAndCanBeReused)
     const auto lineStyle = panda::tools::debug::LineStyle {
         .color = {0.2F, 0.4F, 0.6F, 1.0F},
         .thicknessMeters = 0.025F,
-        .depthTest = panda::tools::debug::DepthTest::Disabled
+        .depthTest = false
     };
-    EXPECT_TRUE(draw.empty());
+    EXPECT_TRUE(draw.isEmpty());
     draw.line({0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, lineStyle);
-    draw.vector({0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F}, lineStyle);
+    draw.arrow({0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F}, lineStyle);
     draw.wireSphere({0.0F, 0.0F, 0.0F}, 1.0F, lineStyle);
     draw.point({1.0F, 2.0F, 3.0F});
-    EXPECT_FALSE(draw.empty());
+    EXPECT_FALSE(draw.isEmpty());
     draw.clear();
-    EXPECT_TRUE(draw.empty());
+    EXPECT_TRUE(draw.isEmpty());
 }

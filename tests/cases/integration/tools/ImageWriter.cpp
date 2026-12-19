@@ -12,7 +12,7 @@
 #include <iterator>
 #include <memory>
 #include <panda/base/Error.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
+#include <panda/image/Rgba8Image.hpp>
 #include <panda/tools/image/Writer.hpp>
 #include <span>
 #include <string>
@@ -22,7 +22,7 @@
 
 namespace
 {
-using panda::ImageReadback;
+using panda::Rgba8Image;
 using panda::tools::image::writeBmp;
 using panda::tools::image::writeJpeg;
 using panda::tools::image::writePng;
@@ -79,10 +79,10 @@ auto decode(const std::filesystem::path& path) -> DecodedImage
     return image;
 }
 
-auto translucentImage() -> ImageReadback
+auto translucentImage() -> Rgba8Image
 {
     constexpr auto pixel = std::array<std::uint8_t, 4> {128, 64, 255, 128};
-    auto image = ImageReadback {
+    auto image = Rgba8Image {
         .extent = {8, 8},
         .rgba = {}
     };
@@ -99,11 +99,11 @@ TEST(ImageWriter, WritesRawPixelsWithoutAddingMetadata)
 {
     const auto directory = panda::test::TemporaryDirectory {};
     const auto output = directory.getPath() / "output.rgba";
-    const auto image = ImageReadback {
+    const auto image = Rgba8Image {
         .extent = {1, 2},
         .rgba = {255, 0, 0, 0, 0, 255, 0, 128}
     };
-    ASSERT_TRUE(writeRawRgba(image, output));
+    ASSERT_TRUE(writeRawRgba(image.getView(), output));
     auto input = std::ifstream {output, std::ios::binary};
     const auto bytes =
         std::vector<std::uint8_t> {std::istreambuf_iterator<char> {input}, std::istreambuf_iterator<char> {}};
@@ -114,11 +114,11 @@ TEST(ImageWriter, WritesTopDownRgbaPngAndPreservesAlpha)
 {
     const auto directory = panda::test::TemporaryDirectory {};
     const auto output = directory.getPath() / "output.png";
-    const auto image = ImageReadback {
+    const auto image = Rgba8Image {
         .extent = {1, 2},
         .rgba = {255, 0, 0, 0, 0, 255, 0, 128}
     };
-    ASSERT_TRUE(writePng(image, output));
+    ASSERT_TRUE(writePng(image.getView(), output));
 
     const auto decoded = decode(output);
     ASSERT_NE(decoded.pixels, nullptr);
@@ -133,7 +133,7 @@ TEST(ImageWriter, WritesTwentyFourBitBitmapAndCompositesAlphaOverBlack)
     const auto directory = panda::test::TemporaryDirectory {};
     const auto output = directory.getPath() / "output.bmp";
     const auto image = translucentImage();
-    ASSERT_TRUE(writeBmp(image, output));
+    ASSERT_TRUE(writeBmp(image.getView(), output));
 
     auto header = std::ifstream {output, std::ios::binary};
     ASSERT_TRUE(header);
@@ -158,7 +158,7 @@ TEST(ImageWriter, WritesJpegWithValidatedQualityAndLinearAlphaComposite)
     const auto directory = panda::test::TemporaryDirectory {};
     const auto output = directory.getPath() / "output.jpg";
     const auto image = translucentImage();
-    ASSERT_TRUE(writeJpeg(image, output, maximumJpegQuality));
+    ASSERT_TRUE(writeJpeg(image.getView(), output, maximumJpegQuality));
 
     const auto decoded = decode(output);
     ASSERT_NE(decoded.pixels, nullptr);
@@ -171,15 +171,26 @@ TEST(ImageWriter, WritesJpegWithValidatedQualityAndLinearAlphaComposite)
     EXPECT_EQ(center.alpha, 255);
 }
 
+TEST(ImageWriter, WritesAllFormatsFromOneBorrowedImageView)
+{
+    const auto directory = panda::test::TemporaryDirectory {};
+    const auto image = translucentImage();
+    const auto view = image.getView();
+    ASSERT_TRUE(writeRawRgba(view, directory.getPath() / "output.rgba"));
+    ASSERT_TRUE(writePng(view, directory.getPath() / "output.png"));
+    ASSERT_TRUE(writeBmp(view, directory.getPath() / "output.bmp"));
+    ASSERT_TRUE(writeJpeg(view, directory.getPath() / "output.jpg"));
+}
+
 TEST(ImageWriter, PreservesOpaqueLowSrgbValuesInBitmap)
 {
     const auto directory = panda::test::TemporaryDirectory {};
     const auto output = directory.getPath() / "output.bmp";
-    const auto image = ImageReadback {
+    const auto image = Rgba8Image {
         .extent = {2, 1},
         .rgba = {1, 4, 0, 255, 128, 64, 255, 128}
     };
-    ASSERT_TRUE(writeBmp(image, output));
+    ASSERT_TRUE(writeBmp(image.getView(), output));
 
     const auto decoded = decode(output);
     ASSERT_NE(decoded.pixels, nullptr);
@@ -193,16 +204,16 @@ TEST(ImageWriter, ReturnsFileErrorsWithoutRequiringGpuHardware)
     const auto directory = panda::test::TemporaryDirectory {};
     const auto output = directory.getPath() / "missing" / "image.png";
     const auto image = translucentImage();
-    const auto rawResult = writeRawRgba(image, output);
+    const auto rawResult = writeRawRgba(image.getView(), output);
     ASSERT_FALSE(rawResult);
     EXPECT_EQ(rawResult.error().code, panda::ErrorCode::BackendFailure);
-    const auto pngResult = writePng(image, output);
+    const auto pngResult = writePng(image.getView(), output);
     ASSERT_FALSE(pngResult);
     EXPECT_EQ(pngResult.error().code, panda::ErrorCode::BackendFailure);
-    const auto bmpResult = writeBmp(image, output);
+    const auto bmpResult = writeBmp(image.getView(), output);
     ASSERT_FALSE(bmpResult);
     EXPECT_EQ(bmpResult.error().code, panda::ErrorCode::BackendFailure);
-    const auto jpegResult = writeJpeg(image, output);
+    const auto jpegResult = writeJpeg(image.getView(), output);
     ASSERT_FALSE(jpegResult);
     EXPECT_EQ(jpegResult.error().code, panda::ErrorCode::BackendFailure);
 }
@@ -216,16 +227,16 @@ TEST(ImageWriter, ReturnsWriteErrorsWhenTheOutputDeviceIsFull)
     }
 
     const auto image = translucentImage();
-    const auto rawResult = writeRawRgba(image, output);
+    const auto rawResult = writeRawRgba(image.getView(), output);
     ASSERT_FALSE(rawResult);
     EXPECT_EQ(rawResult.error().code, panda::ErrorCode::BackendFailure);
-    const auto pngResult = writePng(image, output);
+    const auto pngResult = writePng(image.getView(), output);
     ASSERT_FALSE(pngResult);
     EXPECT_EQ(pngResult.error().code, panda::ErrorCode::BackendFailure);
-    const auto bmpResult = writeBmp(image, output);
+    const auto bmpResult = writeBmp(image.getView(), output);
     ASSERT_FALSE(bmpResult);
     EXPECT_EQ(bmpResult.error().code, panda::ErrorCode::BackendFailure);
-    const auto jpegResult = writeJpeg(image, output);
+    const auto jpegResult = writeJpeg(image.getView(), output);
     ASSERT_FALSE(jpegResult);
     EXPECT_EQ(jpegResult.error().code, panda::ErrorCode::BackendFailure);
 }

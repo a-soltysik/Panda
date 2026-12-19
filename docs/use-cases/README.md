@@ -93,7 +93,7 @@ calculations.
 | [UC Render a view to an image](render-offscreen-view.md)                    | Submit a view to a target and optionally copy its pixels to host memory                          |
 | [UC Suspend presentation and recreate the swapchain](recreate-swapchain.md) | Handle framebuffer changes, minimized windows and failed swapchain replacement                   |
 | [UC Change runtime graphics settings](change-runtime-graphics-settings.md)   | Request per-view MSAA and window presentation mode; read effective values                       |
-| [UC Write an image file](write-image-file.md)                               | Validate an `ImageReadback` and write raw RGBA, PNG, BMP or JPEG through optional `Panda::Tools` |
+| [UC Write an image file](write-image-file.md)                               | Validate a borrowed `Rgba8ImageView` and write raw RGBA, PNG, BMP or JPEG through optional `Panda::Tools` |
 
 ### Shared subflows
 

@@ -22,6 +22,7 @@
 #include <panda/geometry/Geometry.hpp>
 #include <panda/geometry/Sphere.hpp>
 #include <panda/geometry/VertexLayout.hpp>
+#include <panda/image/Rgba8Image.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
@@ -242,7 +243,7 @@ auto hasUnsupportedError(const std::expected<Value, panda::Error>& result) -> bo
     return !result && result.error().code == panda::ErrorCode::Unsupported;
 }
 
-auto pixelAt(const panda::ImageReadback& image, std::uint32_t x, std::uint32_t y) -> std::array<std::uint8_t, 4>
+auto pixelAt(const panda::Rgba8Image& image, std::uint32_t x, std::uint32_t y) -> std::array<std::uint8_t, 4>
 {
     const auto offset = ((static_cast<std::size_t>(y) * image.extent.x) + x) * 4U;
     return {image.rgba.at(offset), image.rgba.at(offset + 1), image.rgba.at(offset + 2), image.rgba.at(offset + 3)};
@@ -276,7 +277,7 @@ auto renderEveryFilteringPreset(const panda::Engine& engine,
     return {};
 }
 
-auto centerPixel(const panda::ImageReadback& image) -> std::array<std::uint8_t, 4>
+auto centerPixel(const panda::Rgba8Image& image) -> std::array<std::uint8_t, 4>
 {
     return pixelAt(image, image.extent.x / 2, image.extent.y / 2);
 }
@@ -298,7 +299,7 @@ auto makeSkyboxCamera(glm::vec3 position, glm::vec3 target, float farPlane = 20.
 auto renderOffscreenPixels(const panda::SubmissionManager& submissions,
                            const panda::OffscreenRenderer& renderer,
                            const panda::RenderView& view,
-                           const panda::OffscreenTarget& target) -> panda::Result<panda::ImageReadback>
+                           const panda::OffscreenTarget& target) -> panda::Result<panda::Rgba8Image>
 {
     const auto frame = renderer.beginFrame(target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
@@ -331,7 +332,7 @@ auto makeSpecularEnvironmentView(const panda::RenderCamera& camera,
     return view;
 }
 
-auto adjacentFacePixelsDiffer(const panda::ImageReadback& first, const panda::ImageReadback& second) -> bool
+auto adjacentFacePixelsDiffer(const panda::Rgba8Image& first, const panda::Rgba8Image& second) -> bool
 {
     constexpr auto positions = std::array {
         glm::uvec2 {106U, 26U},
@@ -1438,7 +1439,7 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     const auto& renderer = activeEngine().getOffscreenRenderer();
     const auto renderMaterial = [&](const panda::EnvironmentLighting& lighting,
                                     float metallic,
-                                    float roughness) -> panda::Result<panda::ImageReadback> {
+                                    float roughness) -> panda::Result<panda::Rgba8Image> {
         view.environment = lighting;
         auto draw = panda::MeshDraw {.mesh = *sphere, .shaderResources = {}};
         draw.material.model = panda::MaterialModel::Lit;

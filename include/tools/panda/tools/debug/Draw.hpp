@@ -14,20 +14,12 @@
 
 namespace panda
 {
-class ResourceManager;
-class SubmissionManager;
+class Engine;
 struct Geometry;
 }
 
 namespace panda::tools::debug
 {
-/// @brief Whether a debug primitive is occluded by scene geometry.
-enum class DepthTest : std::uint8_t
-{
-    Enabled,  ///< Scene depth can hide the primitive.
-    Disabled  ///< Draw the primitive over scene geometry.
-};
-
 /// @brief Color, world-space thickness and depth behavior for line-based debug shapes.
 struct LineStyle
 {
@@ -36,7 +28,18 @@ struct LineStyle
     /// Full line thickness in world-space meters; must be finite and positive.
     float thicknessMeters {0.008F};
     /// Whether scene depth can hide the line geometry.
-    DepthTest depthTest {DepthTest::Enabled};
+    bool depthTest {true};
+};
+
+/// @brief Color, size and depth behavior for a point marker.
+struct PointStyle
+{
+    /// RGBA vertex color used by the unlit point geometry.
+    glm::vec4 color {1.0F};
+    /// Full marker width and height in world-space meters; must be finite and positive.
+    float sizeMeters {0.06F};
+    /// Whether scene depth can hide the marker.
+    bool depthTest {true};
 };
 
 /// @brief Appearance and occlusion settings for a spatial debug label.
@@ -47,11 +50,12 @@ struct LabelStyle
     /// Requested label height in world-space meters.
     float heightMeters {0.12F};
     /// Whether scene depth can hide the label.
-    DepthTest depthTest {DepthTest::Enabled};
+    bool depthTest {true};
 };
 
 /// @brief Collects world-space helpers and appends them as transient draws to a RenderView.
-/// The class does not own or inspect a Scene. Call appendTo once per view that should contain the helpers.
+/// Primitive input is validated together by appendTo(); individual primitive calls do not report errors.
+/// The class does not own or inspect a Scene.
 class Draw final
 {
 public:
@@ -65,17 +69,12 @@ public:
     /// @param start World-space arrow origin.
     /// @param direction World-space displacement from the origin to the arrow tip.
     /// @param style Color, thickness and depth-test settings.
-    void vector(glm::vec3 start, glm::vec3 direction, LineStyle style = {});
+    void arrow(glm::vec3 start, glm::vec3 direction, LineStyle style = {});
 
     /// @brief Adds a camera-facing cross marker at a world-space position.
     /// @param position World-space marker center.
-    /// @param color RGBA vertex color.
-    /// @param sizeMeters Full marker width and height in world-space meters.
-    /// @param depthTest Whether scene depth can hide the marker.
-    void point(glm::vec3 position,
-               glm::vec4 color = glm::vec4 {1.0F},
-               float sizeMeters = 0.06F,
-               DepthTest depthTest = DepthTest::Enabled);
+    /// @param style Color, marker size and depth-test settings.
+    void point(glm::vec3 position, PointStyle style = {});
 
     /// @brief Adds a wire sphere made from three perpendicular great circles.
     /// @param center World-space sphere center.
@@ -87,24 +86,22 @@ public:
     /// @param topLeft World-space position of the label's top-left corner.
     /// @param text Printable ASCII text; copied into this Draw object.
     /// @param style Color, world-space height and depth-test settings.
-    /// @note Non-ASCII text is rejected when the Draw object is appended to a view.
+    /// @note Non-printable ASCII text is reported by appendTo(); this call only queues a copy.
     void label(glm::vec3 topLeft, std::string_view text, LabelStyle style = {});
 
     /// @brief Uploads generated meshes and appends them as unlit, shadowless draws to the view.
-    /// @param resources Resource manager from the Engine that owns the render view.
-    /// @param submissions Submission manager from that Engine; the frame render follows these uploads on its queue.
+    /// @param engine Engine that owns generated resources and accepts their upload.
     /// @param view Render view that receives the generated draws; the Engine must own all of its existing handles.
-    /// @return Success or a geometry, allocation, upload or submission error.
-    [[nodiscard]] auto appendTo(const ResourceManager& resources,
-                                const SubmissionManager& submissions,
-                                RenderView& view) const -> Result<void>;
+    /// @return Success or invalid camera/primitive data, allocation, upload or submission error. Failure leaves the
+    /// existing draw contents intact and keeps the queued primitives available for clearing or rebuilding.
+    [[nodiscard]] auto appendTo(const Engine& engine, RenderView& view) const -> Result<void>;
 
     /// @brief Removes all queued debug primitives.
     void clear() noexcept;
 
     /// @brief Reports whether this object has no queued primitives.
-    /// @return True when appendTo() would add no geometry.
-    [[nodiscard]] auto empty() const noexcept -> bool;
+    /// @return True when no primitive commands are queued.
+    [[nodiscard]] auto isEmpty() const noexcept -> bool;
 
 private:
     struct CameraBasis
@@ -117,7 +114,7 @@ private:
     enum class Kind : std::uint8_t
     {
         Line,
-        Vector,
+        Arrow,
         Point,
         Sphere,
         Label
@@ -131,11 +128,15 @@ private:
         glm::vec4 color {1.0F};
         float size {};
         float lineThicknessMeters {LineStyle {}.thicknessMeters};
-        DepthTest depthTest {DepthTest::Enabled};
+        bool depthTest {true};
         std::string text;
     };
 
     [[nodiscard]] static auto makeCameraBasis(const RenderCamera& camera) -> Result<CameraBasis>;
+    [[nodiscard]] static auto buildGeometry(const std::vector<Command>& commands,
+                                            const RenderCamera& camera,
+                                            Geometry& tested,
+                                            Geometry& overlay) -> Result<void>;
     [[nodiscard]] static auto appendCommands(const std::vector<Command>& commands,
                                              const CameraBasis& camera,
                                              Geometry& tested,
@@ -143,7 +144,7 @@ private:
     [[nodiscard]] static auto appendCommand(Geometry& geometry, const Command& command, const CameraBasis& camera)
         -> Result<void>;
     static void appendLineGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera);
-    static void appendVectorGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera);
+    static void appendArrowGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera);
     static void appendPointGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera);
     static void appendSphereGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera);
     [[nodiscard]] static auto appendLabelGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera)

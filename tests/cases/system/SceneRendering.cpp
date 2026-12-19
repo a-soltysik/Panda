@@ -838,13 +838,12 @@ TEST_F(SceneRenderingSystem, RejectsInvalidLineThicknessForLineBasedDebugShapes)
     auto vector = panda::tools::debug::Draw {};
     auto sphere = panda::tools::debug::Draw {};
     line.line({}, {1.0F, 0.0F, 0.0F}, style);
-    vector.vector({}, {1.0F, 0.0F, 0.0F}, style);
+    vector.arrow({}, {1.0F, 0.0F, 0.0F}, style);
     sphere.wireSphere({}, 1.0F, style);
     const auto drawings = std::array {&line, &vector, &sphere};
     for (const auto* drawing : drawings)
     {
-        const auto appended =
-            drawing->appendTo(activeEngine().getResourceManager(), activeEngine().getSubmissionManager(), view);
+        const auto appended = drawing->appendTo(activeEngine(), view);
         ASSERT_FALSE(appended);
         EXPECT_EQ(appended.error().code, panda::ErrorCode::InvalidArgument);
         EXPECT_TRUE(view.meshes.empty());
@@ -863,21 +862,20 @@ TEST_F(SceneRenderingSystem, RendersAllSpatialDebugShapesWithTheirDepthModes)
     const auto overlay = panda::tools::debug::LineStyle {
         .color = {0.1F, 0.8F, 1.0F, 1.0F},
         .thicknessMeters = 0.01F,
-        .depthTest = panda::tools::debug::DepthTest::Disabled
+        .depthTest = false
     };
     draw.line({-0.8F, 0.0F, 0.5F}, {0.8F, 0.0F, 0.5F}, visible);
     draw.line({-0.8F, 0.6F, 0.5F}, {0.8F, 0.6F, 0.5F}, overlay);
     draw.line({0.0F, -0.5F, 0.0F}, {0.0F, 0.5F, 0.0F}, visible);
     draw.line({}, {}, visible);
-    draw.vector({-0.5F, -0.5F, 0.5F}, {0.4F, 0.2F, 0.0F}, visible);
-    draw.vector({}, {1.0F, 0.0F, 0.0F}, visible);
-    draw.point({0.0F, 0.0F, 0.5F}, glm::vec4 {1.0F}, 0.1F);
+    draw.arrow({-0.5F, -0.5F, 0.5F}, {0.4F, 0.2F, 0.0F}, visible);
+    draw.arrow({}, {1.0F, 0.0F, 0.0F}, visible);
+    draw.point({0.0F, 0.0F, 0.5F}, {.sizeMeters = 0.1F});
     draw.wireSphere({0.4F, 0.3F, 0.5F}, 0.15F, visible);
-    draw.label({-0.5F, 0.6F, 0.5F}, "Debug", {.depthTest = panda::tools::debug::DepthTest::Disabled});
-    draw.label({}, "", {.depthTest = panda::tools::debug::DepthTest::Disabled});
+    draw.label({-0.5F, 0.6F, 0.5F}, "Debug", {.depthTest = false});
+    draw.label({}, "", {.depthTest = false});
 
-    const auto appended =
-        draw.appendTo(activeEngine().getResourceManager(), activeEngine().getSubmissionManager(), view);
+    const auto appended = draw.appendTo(activeEngine(), view);
 
     ASSERT_TRUE(appended) << appended.error().message;
     ASSERT_EQ(view.meshes.size(), 2U);
@@ -891,11 +889,10 @@ TEST_F(SceneRenderingSystem, RendersAllSpatialDebugShapesWithTheirDepthModes)
     EXPECT_EQ(*rendered->presentation, panda::PresentationStatus::NotApplicable);
 
     auto emptyGeometry = panda::tools::debug::Draw {};
-    emptyGeometry.vector({}, {});
+    emptyGeometry.arrow({}, {});
     auto emptyView = panda::RenderView {};
     emptyView.camera.viewProjection = glm::mat4 {1.0F};
-    ASSERT_TRUE(
-        emptyGeometry.appendTo(activeEngine().getResourceManager(), activeEngine().getSubmissionManager(), emptyView));
+    ASSERT_TRUE(emptyGeometry.appendTo(activeEngine(), emptyView));
     EXPECT_TRUE(emptyView.meshes.empty());
 }
 
@@ -903,21 +900,25 @@ TEST_F(SceneRenderingSystem, RejectsInvalidSpatialDebugLabelsAndCameraMatrices)
 {
     auto nonAsciiLabel = panda::tools::debug::Draw {};
     const auto invalidText = std::string {1U, static_cast<char>(0xff)};
+    nonAsciiLabel.line({}, {1.0F, 0.0F, 0.0F});
     nonAsciiLabel.label({}, invalidText);
     auto view = panda::RenderView {};
     view.camera.viewProjection = glm::mat4 {1.0F};
-    const auto invalidLabel =
-        nonAsciiLabel.appendTo(activeEngine().getResourceManager(), activeEngine().getSubmissionManager(), view);
+    view.meshes.push_back({});
+    const auto invalidLabel = nonAsciiLabel.appendTo(activeEngine(), view);
     ASSERT_FALSE(invalidLabel);
     EXPECT_EQ(invalidLabel.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_EQ(view.meshes.size(), 1U);
 
     auto draw = panda::tools::debug::Draw {};
     draw.line({}, {1.0F, 0.0F, 0.0F});
-    view.camera.viewProjection = glm::mat4 {0.0F};
-    const auto singularCamera =
-        draw.appendTo(activeEngine().getResourceManager(), activeEngine().getSubmissionManager(), view);
+    auto singularView = panda::RenderView {};
+    singularView.camera.viewProjection = glm::mat4 {0.0F};
+    singularView.meshes.push_back({});
+    const auto singularCamera = draw.appendTo(activeEngine(), singularView);
     ASSERT_FALSE(singularCamera);
     EXPECT_EQ(singularCamera.error().code, panda::ErrorCode::InvalidArgument);
+    EXPECT_EQ(singularView.meshes.size(), 1U);
 }
 
 TEST(ScenePublicApi, ExercisesObjectIdentityAndOrthographicCameraApi)

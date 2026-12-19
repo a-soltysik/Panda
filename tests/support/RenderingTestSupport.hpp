@@ -7,6 +7,7 @@
 #include <panda/Engine.hpp>
 #include <panda/base/Error.hpp>
 #include <panda/geometry/Geometry.hpp>
+#include <panda/image/Rgba8Image.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Mesh.hpp>
@@ -37,7 +38,7 @@ void verifyCompletion(const panda::Engine& context, panda::CompletionPoint point
 auto readRenderedImage(const panda::SubmissionManager& submissions,
                        const panda::OffscreenRenderer& renderer,
                        const panda::OffscreenTarget& target,
-                       panda::CompletionPoint completion) -> panda::Result<panda::ImageReadback>;
+                       panda::CompletionPoint completion) -> panda::Result<panda::Rgba8Image>;
 
 auto createTestTarget(const panda::Engine& context) -> panda::Result<panda::OffscreenTarget>;
 

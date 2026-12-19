@@ -14,6 +14,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <panda/image/Rgba8Image.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
@@ -559,7 +560,7 @@ auto OffscreenRenderBackend::submitReadbackCommands(
     return ReadbackTicket {.id = id, .completion = _submissions.getPoint(*submitted)};
 }
 
-auto OffscreenRenderBackend::tryReadback(std::uint64_t id) -> Result<std::optional<ImageReadback>>
+auto OffscreenRenderBackend::tryReadback(std::uint64_t id) -> Result<std::optional<Rgba8Image>>
 {
     if (!_pendingReadback || _pendingReadback->id != id || !_pendingReadback->requestActive)
     {
@@ -572,7 +573,7 @@ auto OffscreenRenderBackend::tryReadback(std::uint64_t id) -> Result<std::option
     }
     if (!*completed)
     {
-        return std::optional<ImageReadback> {};
+        return std::optional<Rgba8Image> {};
     }
     auto pixels = copyReadbackBytes(*_pendingReadback->buffer, _pendingReadback->extent);
     if (!pixels)
@@ -580,7 +581,7 @@ auto OffscreenRenderBackend::tryReadback(std::uint64_t id) -> Result<std::option
         return std::unexpected {pixels.error()};
     }
     _pendingReadback.reset();
-    return std::optional<ImageReadback> {std::move(*pixels)};
+    return std::optional<Rgba8Image> {std::move(*pixels)};
 }
 
 void OffscreenRenderBackend::abandonReadback(std::uint64_t id) noexcept
@@ -603,7 +604,7 @@ auto OffscreenRenderBackend::hasActiveReadbackRequest() const noexcept -> bool
 }
 
 auto OffscreenRenderBackend::copyReadbackBytes(const ::panda::detail::BufferResource& buffer, vk::Extent2D extent)
-    -> std::expected<ImageReadback, Error>
+    -> std::expected<Rgba8Image, Error>
 {
     const auto size = buffer.getSize();
     if (const auto invalidated = buffer.invalidate(0, size); !invalidated)
@@ -615,7 +616,7 @@ auto OffscreenRenderBackend::copyReadbackBytes(const ::panda::detail::BufferReso
     {
         return std::unexpected {mapped.error()};
     }
-    auto pixels = ImageReadback {
+    auto pixels = Rgba8Image {
         .extent = {extent.width, extent.height},
         .rgba = std::vector<std::uint8_t>(static_cast<std::size_t>(size))
     };

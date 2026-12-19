@@ -11,6 +11,7 @@
 #include <optional>
 #include <panda/Stopwatch.hpp>
 #include <panda/base/Error.hpp>
+#include <panda/image/Rgba8Image.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/ReadbackRequest.hpp>
 #include <panda/submission/CompletionPoint.hpp>
@@ -35,7 +36,7 @@ public:
     ReadbackRequestImpl(ReadbackRequestImpl&&) = delete;
     auto operator=(ReadbackRequestImpl&&) -> ReadbackRequestImpl& = delete;
     ~ReadbackRequestImpl();
-    [[nodiscard]] auto tryRead() -> Result<std::optional<ImageReadback>>;
+    [[nodiscard]] auto tryRead() -> Result<std::optional<Rgba8Image>>;
 
 private:
     core::vulkan::presentation::OffscreenRenderBackend& _rendering;
@@ -54,7 +55,7 @@ ReadbackRequestImpl::~ReadbackRequestImpl()
     _rendering.abandonReadback(_id);
 }
 
-auto ReadbackRequestImpl::tryRead() -> Result<std::optional<ImageReadback>>
+auto ReadbackRequestImpl::tryRead() -> Result<std::optional<Rgba8Image>>
 {
     return _rendering.tryReadback(_id);
 }
@@ -204,7 +205,7 @@ auto ReadbackRequest::getCompletionPoint() const -> CompletionPoint
     return _completion;
 }
 
-auto ReadbackRequest::tryRead() -> Result<std::optional<ImageReadback>>
+auto ReadbackRequest::tryRead() -> Result<std::optional<Rgba8Image>>
 {
     if (_consumed)
     {

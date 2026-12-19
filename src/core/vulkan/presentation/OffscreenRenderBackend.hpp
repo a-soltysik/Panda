@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <panda/base/Error.hpp>
+#include <panda/image/Rgba8Image.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderFrame.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -99,7 +100,7 @@ public:
     [[nodiscard]] auto renderWithCapture(const WindowCaptureRequest& request) -> std::expected<FrameResult, Error>;
     [[nodiscard]] auto beginReadback(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource,
                                      CompletionPoint completion) -> Result<ReadbackTicket>;
-    [[nodiscard]] auto tryReadback(std::uint64_t id) -> Result<std::optional<ImageReadback>>;
+    [[nodiscard]] auto tryReadback(std::uint64_t id) -> Result<std::optional<Rgba8Image>>;
     void abandonReadback(std::uint64_t id) noexcept;
     [[nodiscard]] auto hasActiveReadbackRequest() const noexcept -> bool;
     [[nodiscard]] auto drain() -> std::expected<void, Error>;
@@ -146,7 +147,7 @@ private:
     [[nodiscard]] auto collectAbandonedReadback() -> Result<void>;
     [[nodiscard]] auto waitPendingReadback() -> std::expected<void, Error>;
     [[nodiscard]] static auto copyReadbackBytes(const ::panda::detail::BufferResource& buffer, vk::Extent2D extent)
-        -> std::expected<ImageReadback, Error>;
+        -> std::expected<Rgba8Image, Error>;
 
     vk::PhysicalDevice _physicalDevice;
     const vk::raii::Device& _device;

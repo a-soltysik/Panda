@@ -104,15 +104,15 @@ sequenceDiagram
     S -->> A: WaitStatus::Completed
     A ->> D: Step 5 - tryRead()
     D ->> O: Receive completed pixels
-    O -->> D: ImageReadback
-    D -->> A: ImageReadback
+    O -->> D: Rgba8Image
+    D -->> A: Rgba8Image
 ```
 
 ## Notes
 
 **Output contract.** Pixels are top-to-bottom rows in RGBA order. RGB channels are
 sRGB encoded, alpha is linear UNORM, and rows have no extra padding.
-`ImageReadback::extent` uses the same x-width/y-height pixel order. Image-file
+`Rgba8Image::extent` uses the same x-width/y-height pixel order. Image-file
 encoding is a separate `Panda::Tools` operation; see
 [UC Write an image file](write-image-file.md).
 

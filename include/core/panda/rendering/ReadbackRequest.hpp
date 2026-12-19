@@ -6,7 +6,7 @@
 #include <memory>
 #include <optional>
 #include <panda/base/Error.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
+#include <panda/image/Rgba8Image.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 
 namespace panda
@@ -39,7 +39,7 @@ public:
     /// @brief Receives the copied pixels if GPU work is complete, without waiting.
     /// @return Pixels and consumes the request when ready, an empty optional while pending, or InvalidArgument
     /// after the request has been consumed.
-    [[nodiscard]] auto tryRead() -> Result<std::optional<ImageReadback>>;
+    [[nodiscard]] auto tryRead() -> Result<std::optional<Rgba8Image>>;
 
 private:
     friend class OffscreenRenderer;

@@ -1157,7 +1157,7 @@ void addLightVisual(const Object& object, const glm::mat4& world, tools::debug::
             },
             [&](const panda::PointLightSettings& light) {
                 const auto color = glm::vec4 {light.color, 1.0F};
-                draw.point(position, color);
+                draw.point(position, {.color = color});
                 draw.wireSphere(position, light.rangeMeters * lightGizmoRangeScale, {.color = color});
             },
             [&](const panda::SpotLightSettings& light) {
@@ -1226,13 +1226,13 @@ void addDebugMarker(const DebugMarker& marker, tools::debug::Draw& draw)
     switch (marker.kind)
     {
     case DebugMarker::Kind::Point:
-        draw.point(marker.position, marker.color, marker.size);
+        draw.point(marker.position, {.color = marker.color, .sizeMeters = marker.size});
         break;
     case DebugMarker::Kind::Sphere:
         draw.wireSphere(marker.position, marker.size, {.color = marker.color});
         break;
     case DebugMarker::Kind::Vector:
-        draw.vector(marker.position, marker.vector * marker.size, {.color = marker.color});
+        draw.arrow(marker.position, marker.vector * marker.size, {.color = marker.color});
         break;
     case DebugMarker::Kind::Label:
         draw.label(marker.position, marker.label, {.color = marker.color, .heightMeters = marker.size});
@@ -1306,6 +1306,6 @@ auto appendDebugVisuals(scene::Scene& scene, const Engine& engine, RenderView& v
         addCameraFrustum(view.camera, draw);
     }
     addDebugMarkers(state, draw);
-    return draw.appendTo(engine.getResourceManager(), engine.getSubmissionManager(), view);
+    return draw.appendTo(engine, view);
 }
 }

@@ -3,6 +3,7 @@ panda_add_component(panda_core
         INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/core"
         SOURCES
         Panda.cpp
+        Rgba8Image.cpp
         Stopwatch.cpp
         Camera.cpp
         Material.cpp
@@ -122,6 +123,7 @@ panda_add_component(panda_core
         panda/submission/SubmissionManager.hpp
         panda/resources/Texture.hpp
         panda/resources/OffscreenTarget.hpp
+        panda/image/Rgba8Image.hpp
         panda/submission/UploadBatch.hpp
         panda/vulkan/WindowSurface.hpp
         panda/vulkan/Error.hpp
