@@ -9,7 +9,7 @@ if(PANDA_DOCS_ONLY)
 endif()
 
 include(cmake/MsvcEnvironment.cmake)
-project(Panda VERSION 0.1.0 LANGUAGES CXX) # x-release-please-version
+project(Panda VERSION 1.0.0 LANGUAGES CXX) # x-release-please-version
 if(PROJECT_IS_TOP_LEVEL)
     set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 endif()
