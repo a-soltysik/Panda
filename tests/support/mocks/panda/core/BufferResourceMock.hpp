@@ -10,7 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <span>
 
 #include "BufferResource.hpp"
@@ -26,7 +26,9 @@ public:
     // NOLINTBEGIN(modernize-use-trailing-return-type)
     MOCK_METHOD(panda::Result<void>,
                 create,
-                (const vk::raii::Device&, panda::core::vulkan::resources::MemoryPool&, const panda::BufferDesc&),
+                (const vk::raii::Device&,
+                 panda::core::vulkan::resources::MemoryPool&,
+                 const panda::resources::BufferDesc&),
                 ());
     MOCK_METHOD(panda::Result<void>,
                 createNative,
@@ -38,7 +40,7 @@ public:
                 createExportable,
                 (const vk::raii::Device&,
                  panda::core::vulkan::resources::MemoryPool&,
-                 const panda::BufferDesc&,
+                 const panda::resources::BufferDesc&,
                  vk::ExternalMemoryHandleTypeFlagBits),
                 ());
     // cppcheck cannot parse this gMock declaration with a resource reference.

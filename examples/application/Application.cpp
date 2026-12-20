@@ -12,8 +12,8 @@
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderFrame.hpp>
 #include <panda/scene/Scene.hpp>
-#include <panda/scene/SceneFile.hpp>
-#include <panda/tools/gui/Window.hpp>
+#include <panda/scene/io/SceneFile.hpp>
+#include <panda/window/Window.hpp>
 #include <span>
 #include <utility>
 
@@ -29,11 +29,12 @@ class Application final
 {
 public:
     Application()
-        : _window(expect(tools::Window::create({1280, 720}, "Panda - Scene Studio"), "Create the window")),
+        : _window(expect(window::Window::create({1280, 720}, "Panda - Scene Studio"), "Create the window")),
           _engine(expect(
               Engine::createWithSurface(_window, {.applicationName = "Panda - Scene Studio", .enableImGui = true}),
               "Create the Engine"))
     {
+        expect(_engine.getFeatures().windowRenderingEnabled, "Window rendering is not enabled");
     }
 
     Application(const Application&) = delete;
@@ -53,7 +54,7 @@ public:
         _scene = std::move(*loadedScene);
         if (options.save)
         {
-            if (const auto saved = scene::saveScene(_scene, *options.save); !saved)
+            if (const auto saved = scene::io::saveScene(_scene, *options.save); !saved)
             {
                 std::cerr << saved.error().message << '\n';
                 return EXIT_FAILURE;
@@ -96,9 +97,9 @@ private:
         auto frame = expect(_engine.getWindowRenderer().beginFrame(), "Begin the application frame");
         auto actions = EditorActions {};
         const auto bindingWasActive = _editor.bindingCapture.has_value();
-        if (auto* const context = frame.getImGuiContext(); context != nullptr)
+        if (_engine.getFeatures().imguiEnabled)
         {
-            ImGui::SetCurrentContext(context);
+            ImGui::SetCurrentContext(&frame.getImGuiContext());
             actions = drawApplicationEditor(_scene.getSnapshot(), _editor);
         }
         update(actions, bindingWasActive, deltaSeconds);
@@ -120,20 +121,20 @@ private:
         }
     }
 
-    void render(RenderFrame& frame, glm::uvec2 extent)
+    void render(rendering::RenderFrame& frame, glm::uvec2 extent)
     {
         const auto aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y);
         auto view = expect(_scene.createRenderView(aspectRatio), "Build the application render view");
         expect(appendDebugVisuals(_scene, _engine, view, _editor), "Add application debug visuals");
         const auto rendered = expect(frame.render(view), "Render the application frame");
         const auto presentation = expect(rendered.presentation, "Request application frame presentation");
-        if (presentation == PresentationStatus::Suspended)
+        if (presentation == rendering::PresentationStatus::Suspended)
         {
             expect(_window.waitForEvents(), "Wait while presentation is suspended");
         }
     }
 
-    tools::Window _window;
+    window::Window _window;
     Engine _engine;
     scene::Scene _scene;
     EditorState _editor;

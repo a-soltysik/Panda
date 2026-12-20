@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/shaders/ShaderCode.hpp>
 
 namespace vk::raii
@@ -15,7 +15,7 @@ namespace vk::raii
 class Device;
 }
 
-namespace panda
+namespace panda::compute
 {
 class ComputeProgram;
 }
@@ -23,24 +23,28 @@ class ComputeProgram;
 namespace std
 {
 template <>
-struct hash<panda::ComputeProgram>;
+struct hash<panda::compute::ComputeProgram>;
 }
 
-namespace panda
+namespace panda::resources
 {
 class ResourceManager;
-class ComputeManager;
+}
 
-namespace detail
+namespace panda::detail
 {
 struct ComputeProgramState;
 class ComputeCommand;
 }
 
+namespace panda::compute
+{
+class ComputeManager;
+
 /// @brief Description of one compute-stage SPIR-V module.
 struct ComputeProgramDesc
 {
-    ShaderCode compute;  ///< Compute entry point and diagnostic label.
+    shaders::ShaderCode compute;  ///< Compute entry point and diagnostic label.
 };
 
 /// @brief Copyable immutable compute pipeline owner. Engine outlives every copy.
@@ -59,19 +63,19 @@ public:
     [[nodiscard]] auto operator==(const ComputeProgram& other) const noexcept -> bool;
 
 private:
-    friend class ResourceManager;
+    friend class resources::ResourceManager;
     friend class ComputeManager;
-    friend class detail::ComputeCommand;
-    friend struct std::hash<panda::ComputeProgram>;
+    friend class panda::detail::ComputeCommand;
+    friend struct std::hash<panda::compute::ComputeProgram>;
 
     [[nodiscard]] static auto create(const vk::raii::Device& device,
                                      std::uint32_t maxPushConstantsSize,
                                      const ComputeProgramDesc& description) -> Result<ComputeProgram>;
-    [[nodiscard]] auto snapshot() const noexcept -> std::shared_ptr<const detail::ComputeProgramState>;
+    [[nodiscard]] auto snapshot() const noexcept -> std::shared_ptr<const panda::detail::ComputeProgramState>;
 
-    explicit ComputeProgram(std::shared_ptr<const detail::ComputeProgramState> state);
+    explicit ComputeProgram(std::shared_ptr<const panda::detail::ComputeProgramState> state);
 
-    std::shared_ptr<const detail::ComputeProgramState> _state;
+    std::shared_ptr<const panda::detail::ComputeProgramState> _state;
     std::uint64_t _id {0};
 };
 }
@@ -80,11 +84,11 @@ namespace std
 {
 template <>
 /// @brief Hashes ComputeProgram handles for unordered containers.
-struct hash<panda::ComputeProgram>
+struct hash<panda::compute::ComputeProgram>
 {
     /// @brief Computes a hash consistent with ComputeProgram equality.
     /// @param program ComputeProgram handle to hash.
     /// @return Hash value for the compute pipeline identity.
-    [[nodiscard]] auto operator()(const panda::ComputeProgram& program) const noexcept -> std::size_t;
+    [[nodiscard]] auto operator()(const panda::compute::ComputeProgram& program) const noexcept -> std::size_t;
 };
 }

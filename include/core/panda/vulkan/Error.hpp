@@ -3,11 +3,11 @@
 /// @file
 /// Public conversion from Vulkan status values to Panda errors.
 
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <source_location>
 #include <vulkan/vulkan.hpp>
 
-namespace panda
+namespace panda::vulkan
 {
 
 /// @brief Converts a Vulkan status into an application error.

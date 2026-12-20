@@ -7,9 +7,9 @@
 #include <ios>
 #include <optional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/import/Importer.hpp>
+#include <panda/import/Import.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
 #include <string_view>
@@ -75,12 +75,12 @@ TEST_F(EnvironmentLoadingSystem, LoadsRadianceHdrIntoSkyboxAndLightingMaps)
 {
     const auto path = directory.getPath() / "environment.hdr";
     ASSERT_TRUE(writeConstantHdr(path));
-    const auto loaded = panda::import::Importer::loadEnvironment(engine(), directory.getPath(), "environment.hdr");
+    const auto loaded = panda::import::loadEnvironment(engine(), directory.getPath(), "environment.hdr");
 
     ASSERT_TRUE(loaded) << loaded.error().message;
     EXPECT_TRUE(loaded->skybox.isValid());
-    EXPECT_EQ(loaded->skybox.getType(), panda::TextureType::CubeMap);
-    EXPECT_EQ(loaded->skybox.getFormat(), panda::PixelFormat::Rgba16Float);
+    EXPECT_EQ(loaded->skybox.getType(), panda::resources::TextureType::CubeMap);
+    EXPECT_EQ(loaded->skybox.getFormat(), panda::resources::PixelFormat::Rgba16Float);
     EXPECT_EQ(loaded->skybox.getExtent(), (glm::uvec2 {1024, 1024}));
     EXPECT_EQ(loaded->skybox.getMipLevels(), 1U);
     EXPECT_EQ(loaded->lighting.diffuseIrradiance.getExtent(), (glm::uvec2 {32, 32}));
@@ -90,7 +90,7 @@ TEST_F(EnvironmentLoadingSystem, LoadsRadianceHdrIntoSkyboxAndLightingMaps)
 
 TEST_F(EnvironmentLoadingSystem, ReportsAnUnavailableSourceFile)
 {
-    const auto loaded = panda::import::Importer::loadEnvironment(engine(), directory.getPath(), "missing.hdr");
+    const auto loaded = panda::import::loadEnvironment(engine(), directory.getPath(), "missing.hdr");
 
     ASSERT_FALSE(loaded);
     EXPECT_EQ(loaded.error().code, panda::ErrorCode::InvalidArgument);
@@ -98,9 +98,8 @@ TEST_F(EnvironmentLoadingSystem, ReportsAnUnavailableSourceFile)
 
 TEST_F(EnvironmentLoadingSystem, RejectsAbsoluteSourcePaths)
 {
-    const auto loaded = panda::import::Importer::loadEnvironment(engine(),
-                                                                 directory.getPath(),
-                                                                 directory.getPath() / "environment.hdr");
+    const auto loaded =
+        panda::import::loadEnvironment(engine(), directory.getPath(), directory.getPath() / "environment.hdr");
 
     ASSERT_FALSE(loaded);
     EXPECT_EQ(loaded.error().code, panda::ErrorCode::InvalidArgument);

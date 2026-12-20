@@ -5,17 +5,17 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
-#include <panda/tools/gui/Window.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
+#include <panda/window/Window.hpp>
 #include <source_location>
 #include <string>
 #include <thread>
 #include <tuple>
 #include <utility>
 
-namespace panda::tools
+namespace panda::window
 {
 namespace
 {

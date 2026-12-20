@@ -6,15 +6,18 @@
 #include <panda/interop/ExternalTimelineValue.hpp>
 #include <panda/resources/Buffer.hpp>
 
-namespace panda
+namespace panda::interop
 {
 class ExternalBufferManager;
+}
 
-namespace cuda::detail
+namespace panda::cuda::detail
 {
 class SharedCudaBufferState;
 }
 
+namespace panda::interop
+{
 /// @brief Move-only identity and timeline values for one external-buffer release.
 /// The token retains its Buffer until a Vulkan acquire is accepted. An adapter must
 /// queue the external signal at getSignalValue() before passing it to acquire.
@@ -42,16 +45,16 @@ public:
 
 private:
     friend class ExternalBufferManager;
-    friend class cuda::detail::SharedCudaBufferState;
+    friend class panda::cuda::detail::SharedCudaBufferState;
 
-    ExternalBufferRelease(Buffer buffer, ExternalTimelineValue waitValue, ExternalTimelineValue signalValue);
-    [[nodiscard]] auto getBuffer() const noexcept -> const Buffer&;
+    ExternalBufferRelease(resources::Buffer buffer, ExternalTimelineValue waitValue, ExternalTimelineValue signalValue);
+    [[nodiscard]] auto getBuffer() const noexcept -> const resources::Buffer&;
     [[nodiscard]] auto isFaulted() const noexcept -> bool;
-    [[nodiscard]] auto isFor(const Buffer& buffer) const noexcept -> bool;
+    [[nodiscard]] auto isFor(const resources::Buffer& buffer) const noexcept -> bool;
     void markFaulted() noexcept;
     void consume() noexcept;
 
-    Buffer _buffer;
+    resources::Buffer _buffer;
     ExternalTimelineValue _waitValue {0};
     ExternalTimelineValue _signalValue {0};
     bool _faulted {false};

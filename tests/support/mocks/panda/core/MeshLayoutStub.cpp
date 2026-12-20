@@ -2,7 +2,7 @@
 #include <exception>
 #include <expected>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <utility>
 
@@ -28,7 +28,7 @@ auto invokeNoexcept(Function&& function) noexcept -> decltype(std::forward<Funct
 }
 }
 
-auto MeshLayout::create(MeshDesc description) -> Result<MeshLayout>
+auto MeshLayout::create(panda::resources::MeshDesc description) -> Result<MeshLayout>
 {
     auto plan = test::ScopedMock<test::MeshLayoutMock>::getActiveMock().create(description);
     if (!plan)
@@ -63,9 +63,9 @@ auto MeshLayout::getVertexSize() const noexcept -> std::uint64_t
     });
 }
 
-auto MeshLayout::getIndices() const noexcept -> const std::optional<MeshIndexDesc>&
+auto MeshLayout::getIndices() const noexcept -> const std::optional<panda::resources::MeshIndexDesc>&
 {
-    return invokeNoexcept([&]() -> const std::optional<MeshIndexDesc>& {
+    return invokeNoexcept([&]() -> const std::optional<panda::resources::MeshIndexDesc>& {
         return test::ScopedMock<test::MeshLayoutMock>::getActiveMock().getIndices(*this);
     });
 }

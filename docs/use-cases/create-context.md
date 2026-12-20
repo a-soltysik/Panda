@@ -137,8 +137,8 @@ a zero-sized swapchain. See [frame and window state](../design/contracts/resourc
 | A `WindowSurface` method throws while Engine initializes it                                | Return `BackendFailure` and release partial construction state; publish no Engine.                                    |
 | Required external-memory support is unavailable                                           | Return `Unsupported`; choose a compatible device or make support optional/disabled.                                   |
 | Window surface does not support the requested presentation mode                           | Return `Unsupported`; request a supported mode and retry.                                                             |
-| Optional external-memory support is unavailable                                           | Continue without external-buffer export; `getFeatures()` reports it disabled.                                         |
-| External memory works but timeline-semaphore export does not                              | Continue with memory export; `getFeatures()` reports semaphore export disabled and handoff remains unsupported.       |
+| Optional external-memory support is unavailable                                           | Continue without external-buffer export; `getFeatures()` reports it disabled, so borrowing the manager would violate its precondition. |
+| External memory works but timeline-semaphore export does not                              | Continue with memory-only export; `getFeatures()` reports semaphore export disabled, and handoff calls violate their fatal precondition. |
 | Timestamp sampling is requested but the selected queue has no timestamp support           | Continue without `PerformanceManager`; `getFeatures().performance` reports unsupported queries and inactive sampling. |
 | Timeline, device, performance-query, or presentation initialization fails                 | Return the mapped error and release partial construction state; publish no Engine.                                    |
 
@@ -160,6 +160,7 @@ On failure, the caller receives an `Error` and no partially usable Engine.
   optional `Panda::Window` target and application-provided `WindowSurface` boundary.
 - [Create and import an external buffer](create-external-buffer.md) explains optional export facilities.
 - [Collect paired CPU and GPU frame timings](collect-frame-timings.md) explains performance sampling.
+- [Minimal frame](../../examples/minimal_frame/README.md) shows a windowed Engine presenting a background view until close.
 - [Rendering contract](../design/contracts/rendering.md#rendering-path) defines presentation modes and their pacing
   behavior.
 - [Resource ownership](../design/contracts/resources.md#ownership) defines Engine and resource lifetimes.

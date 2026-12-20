@@ -2,12 +2,12 @@
 #include <functional>
 #include <glm/ext/vector_uint2.hpp>
 #include <memory>
-#include <panda/resources/OffscreenTarget.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <utility>
 
 #include "vulkan/resources/OffscreenTargetResource.hpp"
 
-namespace panda
+namespace panda::rendering
 {
 OffscreenTarget::OffscreenTarget() = default;
 OffscreenTarget::OffscreenTarget(const OffscreenTarget& other) = default;
@@ -16,7 +16,7 @@ OffscreenTarget::OffscreenTarget(OffscreenTarget&& other) noexcept = default;
 auto OffscreenTarget::operator=(OffscreenTarget&& other) noexcept -> OffscreenTarget& = default;
 OffscreenTarget::~OffscreenTarget() = default;
 
-OffscreenTarget::OffscreenTarget(std::shared_ptr<detail::OffscreenTargetResource> resource)
+OffscreenTarget::OffscreenTarget(std::shared_ptr<panda::detail::OffscreenTargetResource> resource)
     : _resource {std::move(resource)}
 {
 }
@@ -44,7 +44,8 @@ auto OffscreenTarget::operator==(const OffscreenTarget& other) const noexcept ->
 
 namespace std
 {
-auto hash<panda::OffscreenTarget>::operator()(const panda::OffscreenTarget& target) const noexcept -> std::size_t
+auto hash<panda::rendering::OffscreenTarget>::operator()(const panda::rendering::OffscreenTarget& target) const noexcept
+    -> std::size_t
 {
     return hash<const void*> {}(target._resource.get());
 }

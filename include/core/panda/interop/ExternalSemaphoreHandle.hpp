@@ -5,13 +5,13 @@
 
 #include <cstdint>
 
-namespace panda
-{
-namespace detail
+namespace panda::detail
 {
 class ExternalBufferInterop;
 }
 
+namespace panda::interop
+{
 /// @brief Native handle kind used to share an external timeline semaphore.
 enum class ExternalSemaphoreHandleType : std::uint8_t
 {
@@ -45,7 +45,7 @@ public:
     void reset() noexcept;
 
 private:
-    friend class detail::ExternalBufferInterop;
+    friend class panda::detail::ExternalBufferInterop;
     ExternalSemaphoreHandle(std::intptr_t value, ExternalSemaphoreHandleType type) noexcept;
 
     std::intptr_t _value {0};

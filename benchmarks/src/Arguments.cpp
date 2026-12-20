@@ -31,16 +31,17 @@ constexpr auto referenceMeasurementSeconds = std::int64_t {30};
 constexpr auto referenceRunCount = std::int64_t {3};
 constexpr auto particleCounts = std::array {10'000U, 100'000U, 1'000'000U};
 constexpr auto unspecifiedShadowedLightCount = std::numeric_limits<std::int64_t>::min();
-constexpr auto textureFilteringPresets = std::array<std::pair<std::string_view, panda::TextureFilteringPreset>, 7> {
-    {
-     {"nearest", panda::TextureFilteringPreset::Nearest},
-     {"bilinear", panda::TextureFilteringPreset::Bilinear},
-     {"trilinear", panda::TextureFilteringPreset::Trilinear},
-     {"anisotropic-2x", panda::TextureFilteringPreset::Anisotropic2x},
-     {"anisotropic-4x", panda::TextureFilteringPreset::Anisotropic4x},
-     {"anisotropic-8x", panda::TextureFilteringPreset::Anisotropic8x},
-     {"anisotropic-16x", panda::TextureFilteringPreset::Anisotropic16x},
-     }
+constexpr auto textureFilteringPresets =
+    std::array<std::pair<std::string_view, panda::rendering::TextureFilteringPreset>, 7> {
+        {
+         {"nearest", panda::rendering::TextureFilteringPreset::Nearest},
+         {"bilinear", panda::rendering::TextureFilteringPreset::Bilinear},
+         {"trilinear", panda::rendering::TextureFilteringPreset::Trilinear},
+         {"anisotropic-2x", panda::rendering::TextureFilteringPreset::Anisotropic2x},
+         {"anisotropic-4x", panda::rendering::TextureFilteringPreset::Anisotropic4x},
+         {"anisotropic-8x", panda::rendering::TextureFilteringPreset::Anisotropic8x},
+         {"anisotropic-16x", panda::rendering::TextureFilteringPreset::Anisotropic16x},
+         }
 };
 
 struct ParsingState
@@ -54,7 +55,7 @@ struct ParsingState
     std::int64_t measurementSeconds {3};
     std::int64_t runCount {1};
     std::string presentationMode {"fifo"};
-    std::int64_t sampleCount {static_cast<std::int64_t>(panda::SampleCount::Four)};
+    std::int64_t sampleCount {static_cast<std::int64_t>(panda::rendering::SampleCount::Four)};
     std::string textureFiltering {"anisotropic-8x"};
 };
 
@@ -254,7 +255,8 @@ auto parsePresentationMode(std::string_view mode) -> std::expected<panda::Engine
     return std::unexpected {"--present-mode must be fifo, mailbox or immediate"};
 }
 
-auto parseTextureFilteringPreset(std::string_view preset) -> std::expected<panda::TextureFilteringPreset, std::string>
+auto parseTextureFilteringPreset(std::string_view preset)
+    -> std::expected<panda::rendering::TextureFilteringPreset, std::string>
 {
     for (const auto& [name, value] : textureFilteringPresets)
     {
@@ -355,7 +357,7 @@ auto validateProfileAndPresentationMode(ParsingState& state) -> std::expected<vo
     {
         return std::unexpected {"Sample count must be 1, 2 or 4"};
     }
-    state.options.sampleCount = static_cast<panda::SampleCount>(state.sampleCount);
+    state.options.sampleCount = static_cast<panda::rendering::SampleCount>(state.sampleCount);
     const auto textureFiltering = parseTextureFilteringPreset(state.textureFiltering);
     if (!textureFiltering)
     {

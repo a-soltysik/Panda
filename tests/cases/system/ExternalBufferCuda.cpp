@@ -11,9 +11,9 @@
 #include <panda/DeviceUuid.hpp>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>
-#include <panda/cuda/CudaSession.hpp>
-#include <panda/cuda/SharedCudaBuffer.hpp>
+#include <panda/Error.hpp>
+#include <panda/cuda/Session.hpp>
+#include <panda/cuda/SharedBuffer.hpp>
 #include <panda/interop/ExternalBuffer.hpp>
 #include <panda/interop/ExternalBufferManager.hpp>
 #include <panda/resources/Buffer.hpp>
@@ -63,13 +63,14 @@ void expectCudaDeviceAndStream(panda::test::CudaRuntimeMock& cudaRuntime,
     EXPECT_CALL(cudaRuntime, cudaStreamDestroy(stream)).Times(1);
 }
 
-auto createHandoffBuffers(const panda::ExternalBufferManager& externalBuffers)
-    -> panda::Result<std::array<panda::ExternalBuffer, 3>>
+auto createHandoffBuffers(const panda::interop::ExternalBufferManager& externalBuffers)
+    -> panda::Result<std::array<panda::interop::ExternalBuffer, 3>>
 {
-    auto buffers = std::array<panda::ExternalBuffer, 3> {};
+    auto buffers = std::array<panda::interop::ExternalBuffer, 3> {};
     for (auto& buffer : buffers)
     {
-        auto created = externalBuffers.createBuffer({.sizeBytes = 1024, .usage = ::panda::BufferUsage::Storage});
+        auto created =
+            externalBuffers.createBuffer({.sizeBytes = 1024, .usage = ::panda::resources::BufferUsage::Storage});
         if (!created)
         {
             return std::unexpected {created.error()};
@@ -84,10 +85,10 @@ auto createHandoffBuffers(const panda::ExternalBufferManager& externalBuffers)
     return buffers;
 }
 
-auto importHandoffBuffers(panda::cuda::CudaSession& session, std::array<panda::ExternalBuffer, 3>& buffers)
-    -> panda::Result<std::array<panda::cuda::SharedCudaBuffer, 3>>
+auto importHandoffBuffers(panda::cuda::Session& session, std::array<panda::interop::ExternalBuffer, 3>& buffers)
+    -> panda::Result<std::array<panda::cuda::SharedBuffer, 3>>
 {
-    auto imported = std::array<panda::cuda::SharedCudaBuffer, 3> {};
+    auto imported = std::array<panda::cuda::SharedBuffer, 3> {};
     for (auto index = std::size_t {}; index < imported.size(); ++index)
     {
         auto result = session.importBuffer(std::move(buffers.at(index)));
@@ -100,11 +101,11 @@ auto importHandoffBuffers(panda::cuda::CudaSession& session, std::array<panda::E
     return imported;
 }
 
-auto releaseHandoffBuffers(panda::ExternalBufferManager& externalBuffers,
-                           const std::array<panda::cuda::SharedCudaBuffer, 3>& buffers)
-    -> panda::Result<std::array<panda::ExternalBufferRelease, 3>>
+auto releaseHandoffBuffers(panda::interop::ExternalBufferManager& externalBuffers,
+                           const std::array<panda::cuda::SharedBuffer, 3>& buffers)
+    -> panda::Result<std::array<panda::interop::ExternalBufferRelease, 3>>
 {
-    auto releases = std::array<panda::ExternalBufferRelease, 3> {};
+    auto releases = std::array<panda::interop::ExternalBufferRelease, 3> {};
     for (auto index = std::size_t {}; index < releases.size(); ++index)
     {
         auto release = externalBuffers.releaseToExternal(buffers.at(index).getBuffer());
@@ -144,9 +145,9 @@ void expectHandoffCleanup(panda::test::CudaRuntimeMock& cudaRuntime,
     }
 }
 
-void releaseImportedBuffers(std::array<panda::cuda::SharedCudaBuffer, 3>& buffers)
+void releaseImportedBuffers(std::array<panda::cuda::SharedBuffer, 3>& buffers)
 {
-    std::ranges::fill(buffers, panda::cuda::SharedCudaBuffer {});
+    std::ranges::fill(buffers, panda::cuda::SharedBuffer {});
 }
 }
 
@@ -160,8 +161,8 @@ TEST(ExternalBufferCudaSystem, ReleasesImportedMemoryWhenSemaphoreImportFails)
     }
     ASSERT_TRUE(context) << context.error().message;
 
-    auto buffer =
-        context->getExternalBufferManager().createBuffer({.sizeBytes = 1024, .usage = ::panda::BufferUsage::Storage});
+    auto buffer = context->getExternalBufferManager().createBuffer(
+        {.sizeBytes = 1024, .usage = ::panda::resources::BufferUsage::Storage});
     if (!buffer && buffer.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << buffer.error().message;
@@ -229,7 +230,7 @@ TEST(ExternalBufferCudaSystem, ReleasesImportedMemoryWhenSemaphoreImportFails)
         EXPECT_CALL(cudaRuntime, cudaFree(devicePointer)).Times(1);
         EXPECT_CALL(cudaRuntime, cudaDestroyExternalMemory(memory)).Times(1);
     }
-    auto session = panda::cuda::CudaSession::create(context->getDeviceInfo().deviceUuid);
+    auto session = panda::cuda::Session::create(context->getDeviceInfo().deviceUuid);
     ASSERT_TRUE(session) << session.error().message;
     const auto imported = session->importBuffer(std::move(*buffer));
     ASSERT_FALSE(imported);
@@ -250,8 +251,8 @@ TEST(ExternalBufferCudaSystem, RejectsDeviceUuidMismatchBeforeNativeImport)
     }
     ASSERT_TRUE(context) << context.error().message;
 
-    auto buffer =
-        context->getExternalBufferManager().createBuffer({.sizeBytes = 1024, .usage = ::panda::BufferUsage::Storage});
+    auto buffer = context->getExternalBufferManager().createBuffer(
+        {.sizeBytes = 1024, .usage = ::panda::resources::BufferUsage::Storage});
     if (!buffer && buffer.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << buffer.error().message;
@@ -265,7 +266,7 @@ TEST(ExternalBufferCudaSystem, RejectsDeviceUuidMismatchBeforeNativeImport)
     expectCudaDeviceAndStream(cudaRuntime, mismatchedUuid, stream, 2);
     EXPECT_CALL(cudaRuntime, cudaImportExternalMemory(testing::_, testing::_)).Times(0);
     EXPECT_CALL(cudaRuntime, cudaImportExternalSemaphore(testing::_, testing::_)).Times(0);
-    auto session = panda::cuda::CudaSession::create(mismatchedUuid);
+    auto session = panda::cuda::Session::create(mismatchedUuid);
     ASSERT_TRUE(session) << session.error().message;
     const auto imported = session->importBuffer(std::move(*buffer));
     ASSERT_FALSE(imported);
@@ -361,7 +362,7 @@ TEST(ExternalBufferCudaSystem, QueuesWorkBetweenTimelineWaitAndSignal)
         .Times(3);
     expectHandoffCleanup(cudaRuntime, stream, semaphores, devicePointers, memories);
 
-    auto session = panda::cuda::CudaSession::create(context->getDeviceInfo().deviceUuid);
+    auto session = panda::cuda::Session::create(context->getDeviceInfo().deviceUuid);
     ASSERT_TRUE(session) << session.error().message;
     auto importedResult = importHandoffBuffers(*session, buffers);
     ASSERT_TRUE(importedResult) << importedResult.error().message;
@@ -369,7 +370,7 @@ TEST(ExternalBufferCudaSystem, QueuesWorkBetweenTimelineWaitAndSignal)
     auto releasesResult = releaseHandoffBuffers(externalBuffers, imported);
     ASSERT_TRUE(releasesResult) << releasesResult.error().message;
     auto releases = std::move(*releasesResult);
-    auto invalidRelease = panda::ExternalBufferRelease {};
+    auto invalidRelease = panda::interop::ExternalBufferRelease {};
     auto invalid = imported.at(0).submitWork(invalidRelease, {});
     ASSERT_FALSE(invalid);
     EXPECT_EQ(invalid.error().code, panda::ErrorCode::InvalidArgument);

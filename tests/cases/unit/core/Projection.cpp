@@ -7,7 +7,8 @@
 
 TEST(Projection, PerspectiveMapsDepthAndFlipsY)
 {
-    const auto projection = panda::createPerspectiveProjection(std::numbers::pi_v<float> / 2.0F, 2.0F, 1.0F, 10.0F);
+    const auto projection =
+        panda::math::createPerspectiveProjection(std::numbers::pi_v<float> / 2.0F, 2.0F, 1.0F, 10.0F);
     ASSERT_TRUE(projection);
     const auto nearPoint = *projection * glm::vec4 {0.0F, 0.0F, -1.0F, 1.0F};
     const auto farPoint = *projection * glm::vec4 {0.0F, 0.0F, -10.0F, 1.0F};
@@ -20,7 +21,7 @@ TEST(Projection, PerspectiveMapsDepthAndFlipsY)
 
 TEST(Projection, OrthographicMapsDepthAndFlipsY)
 {
-    const auto projection = panda::createOrthographicProjection(2.0F, 2.0F, 1.0F, 10.0F);
+    const auto projection = panda::math::createOrthographicProjection(2.0F, 2.0F, 1.0F, 10.0F);
     ASSERT_TRUE(projection);
     const auto nearCorner = *projection * glm::vec4 {2.0F, 1.0F, -1.0F, 1.0F};
     const auto farPoint = *projection * glm::vec4 {0.0F, 0.0F, -10.0F, 1.0F};
@@ -34,16 +35,18 @@ TEST(Projection, RejectsInvalidOrUnrepresentableParameters)
 {
     const auto infinity = std::numeric_limits<float>::infinity();
     const auto nan = std::numeric_limits<float>::quiet_NaN();
-    EXPECT_FALSE(panda::createPerspectiveProjection(0.0F, 1.0F, 1.0F, 10.0F));
-    EXPECT_FALSE(panda::createPerspectiveProjection(std::numbers::pi_v<float>, 1.0F, 1.0F, 10.0F));
-    EXPECT_FALSE(panda::createPerspectiveProjection(1.0F, nan, 1.0F, 10.0F));
-    EXPECT_FALSE(panda::createPerspectiveProjection(1.0F, 1.0F, 1.0F, infinity));
-    EXPECT_FALSE(panda::createOrthographicProjection(-1.0F, 1.0F, 1.0F, 10.0F));
-    EXPECT_FALSE(panda::createOrthographicProjection(1.0F, 0.0F, 1.0F, 10.0F));
-    EXPECT_FALSE(panda::createOrthographicProjection(1.0F, 1.0F, 1.0F, 1.0F));
-    EXPECT_FALSE(panda::createOrthographicProjection(std::numeric_limits<float>::denorm_min(), 1.0F, 1.0F, 10.0F));
-    EXPECT_FALSE(panda::createPerspectiveProjection(std::numbers::pi_v<float> - std::numeric_limits<float>::epsilon(),
-                                                    std::numeric_limits<float>::max(),
-                                                    0.1F,
-                                                    100.0F));
+    EXPECT_FALSE(panda::math::createPerspectiveProjection(0.0F, 1.0F, 1.0F, 10.0F));
+    EXPECT_FALSE(panda::math::createPerspectiveProjection(std::numbers::pi_v<float>, 1.0F, 1.0F, 10.0F));
+    EXPECT_FALSE(panda::math::createPerspectiveProjection(1.0F, nan, 1.0F, 10.0F));
+    EXPECT_FALSE(panda::math::createPerspectiveProjection(1.0F, 1.0F, 1.0F, infinity));
+    EXPECT_FALSE(panda::math::createOrthographicProjection(-1.0F, 1.0F, 1.0F, 10.0F));
+    EXPECT_FALSE(panda::math::createOrthographicProjection(1.0F, 0.0F, 1.0F, 10.0F));
+    EXPECT_FALSE(panda::math::createOrthographicProjection(1.0F, 1.0F, 1.0F, 1.0F));
+    EXPECT_FALSE(
+        panda::math::createOrthographicProjection(std::numeric_limits<float>::denorm_min(), 1.0F, 1.0F, 10.0F));
+    EXPECT_FALSE(
+        panda::math::createPerspectiveProjection(std::numbers::pi_v<float> - std::numeric_limits<float>::epsilon(),
+                                                 std::numeric_limits<float>::max(),
+                                                 0.1F,
+                                                 100.0F));
 }

@@ -11,7 +11,7 @@
 
 #include "vulkan/resources/BufferResource.hpp"
 
-namespace panda
+namespace panda::resources
 {
 Buffer::Buffer() = default;
 Buffer::Buffer(const Buffer& other) = default;
@@ -43,7 +43,7 @@ auto Buffer::operator==(const Buffer& other) const noexcept -> bool
 
 namespace std
 {
-auto hash<panda::Buffer>::operator()(const panda::Buffer& buffer) const noexcept -> std::size_t
+auto hash<panda::resources::Buffer>::operator()(const panda::resources::Buffer& buffer) const noexcept -> std::size_t
 {
     return hash<const void*> {}(buffer._resource.get());
 }

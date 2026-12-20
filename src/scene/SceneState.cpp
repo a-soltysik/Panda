@@ -14,8 +14,8 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <panda/Error.hpp>
 #include <panda/Overloaded.hpp>
-#include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/math/Projection.hpp>
@@ -48,10 +48,23 @@ auto transformError() -> Error
     return makeError(ErrorCode::InvalidArgument, "Entity handle is stale or belongs to another Scene");
 }
 
-auto validateCamera(const PerspectiveLens& camera) -> Result<void>
+auto validateCamera(const panda::rendering::PerspectiveLens& camera) -> Result<void>
+{
+    const auto projection = panda::math::createPerspectiveProjection(camera.verticalFieldOfViewRadians,
+                                                                     1.0F,
+                                                                     camera.nearPlane,
+                                                                     camera.farPlane);
+    if (!projection)
+    {
+        return std::unexpected {projection.error()};
+    }
+    return {};
+}
+
+auto validateCamera(const panda::rendering::OrthographicLens& camera) -> Result<void>
 {
     const auto projection =
-        createPerspectiveProjection(camera.verticalFieldOfViewRadians, 1.0F, camera.nearPlane, camera.farPlane);
+        panda::math::createOrthographicProjection(camera.height, 1.0F, camera.nearPlane, camera.farPlane);
     if (!projection)
     {
         return std::unexpected {projection.error()};
@@ -59,26 +72,16 @@ auto validateCamera(const PerspectiveLens& camera) -> Result<void>
     return {};
 }
 
-auto validateCamera(const OrthographicLens& camera) -> Result<void>
-{
-    const auto projection = createOrthographicProjection(camera.height, 1.0F, camera.nearPlane, camera.farPlane);
-    if (!projection)
-    {
-        return std::unexpected {projection.error()};
-    }
-    return {};
-}
-
-auto validateCamera(const std::optional<CameraLens>& camera) -> Result<void>
+auto validateCamera(const std::optional<panda::rendering::CameraLens>& camera) -> Result<void>
 {
     if (!camera)
     {
         return {};
     }
-    return std::visit(::panda::detail::Overloaded {[](const PerspectiveLens& lens) {
+    return std::visit(::panda::detail::Overloaded {[](const panda::rendering::PerspectiveLens& lens) {
                                                        return validateCamera(lens);
                                                    },
-                                                   [](const OrthographicLens& lens) {
+                                                   [](const panda::rendering::OrthographicLens& lens) {
                                                        return validateCamera(lens);
                                                    }},
                       *camera);
@@ -101,7 +104,7 @@ auto isValidSpotCone(float inner, float outer) -> bool
            outer <= glm::half_pi<float>();
 }
 
-auto isValidShadowSettings(const std::optional<ShadowSettings>& shadow) -> bool
+auto isValidShadowSettings(const std::optional<panda::rendering::ShadowSettings>& shadow) -> bool
 {
     if (!shadow)
     {
@@ -113,44 +116,44 @@ auto isValidShadowSettings(const std::optional<ShadowSettings>& shadow) -> bool
            shadow->normalOffset >= 0.0F;
 }
 
-auto isValidLightData(const DirectionalLightSettings& light) -> bool
+auto isValidLightData(const panda::rendering::DirectionalLightSettings& light) -> bool
 {
     return isValidLightColorAndIntensity(light.color, light.intensity) && isValidShadowSettings(light.shadow) &&
            (!light.shadow || (std::isfinite(light.shadowCoverageMeters) && light.shadowCoverageMeters > 0.0F));
 }
 
-auto isValidLightData(const PointLightSettings& light) -> bool
+auto isValidLightData(const panda::rendering::PointLightSettings& light) -> bool
 {
     return isValidLightColorAndIntensity(light.color, light.intensity) && isValidLightRange(light.rangeMeters) &&
            isValidShadowSettings(light.shadow);
 }
 
-auto isValidLightData(const SpotLightSettings& light) -> bool
+auto isValidLightData(const panda::rendering::SpotLightSettings& light) -> bool
 {
     return isValidLightColorAndIntensity(light.color, light.intensity) && isValidLightRange(light.rangeMeters) &&
            isValidSpotCone(light.innerConeAngleRadians, light.outerConeAngleRadians) &&
            isValidShadowSettings(light.shadow);
 }
 
-auto isValidSceneLight(const Light& light) -> bool
+auto isValidSceneLight(const panda::scene::Light& light) -> bool
 {
-    return std::visit(::panda::detail::Overloaded {[](const DirectionalLightSettings& value) {
+    return std::visit(::panda::detail::Overloaded {[](const panda::rendering::DirectionalLightSettings& value) {
                                                        return isValidLightData(value);
                                                    },
-                                                   [](const PointLightSettings& value) {
+                                                   [](const panda::rendering::PointLightSettings& value) {
                                                        return isValidLightData(value);
                                                    },
-                                                   [](const SpotLightSettings& value) {
+                                                   [](const panda::rendering::SpotLightSettings& value) {
                                                        return isValidLightData(value);
                                                    }},
                       light);
 }
 
-auto isEnvironmentMap(const Texture& texture) -> bool
+auto isEnvironmentMap(const panda::resources::Texture& texture) -> bool
 {
-    return texture.isValid() && texture.getType() == TextureType::CubeMap &&
-           texture.getFormat() == PixelFormat::Rgba16Float &&
-           (texture.getUsage() & TextureUsage::Sampled) == TextureUsage::Sampled;
+    return texture.isValid() && texture.getType() == panda::resources::TextureType::CubeMap &&
+           texture.getFormat() == panda::resources::PixelFormat::Rgba16Float &&
+           (texture.getUsage() & panda::resources::TextureUsage::Sampled) == panda::resources::TextureUsage::Sampled;
 }
 
 auto generateDocumentId() -> DocumentId
@@ -182,8 +185,9 @@ auto SceneState::setSettings(const SceneSettings& settings) -> Result<void>
         !std::isfinite(settings.ambientIntensity) || settings.ambientIntensity < 0.0F ||
         !std::isfinite(settings.environmentIntensity) || settings.environmentIntensity < 0.0F ||
         !isFinite(settings.backgroundColor) || glm::any(glm::lessThan(settings.backgroundColor, glm::vec3 {0.0F})) ||
-        (settings.requestedSampleCount != SampleCount::One && settings.requestedSampleCount != SampleCount::Two &&
-         settings.requestedSampleCount != SampleCount::Four))
+        (settings.requestedSampleCount != panda::rendering::SampleCount::One &&
+         settings.requestedSampleCount != panda::rendering::SampleCount::Two &&
+         settings.requestedSampleCount != panda::rendering::SampleCount::Four))
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene settings are invalid")};
     }
@@ -191,7 +195,7 @@ auto SceneState::setSettings(const SceneSettings& settings) -> Result<void>
     return {};
 }
 
-auto SceneState::createMaterial(Material material) -> Result<MaterialId>
+auto SceneState::createMaterial(panda::rendering::Material material) -> Result<MaterialId>
 {
     auto candidate = _nextMaterialId.getValue();
     while (_materials.contains(candidate))
@@ -208,7 +212,7 @@ auto SceneState::createMaterial(Material material) -> Result<MaterialId>
     return materialId;
 }
 
-auto SceneState::getMaterial(MaterialId materialId) const -> Result<Material>
+auto SceneState::getMaterial(MaterialId materialId) const -> Result<panda::rendering::Material>
 {
     const auto material = _materials.find(materialId.getValue());
     if (material == _materials.end())
@@ -218,7 +222,7 @@ auto SceneState::getMaterial(MaterialId materialId) const -> Result<Material>
     return material->second;
 }
 
-auto SceneState::setMaterial(MaterialId materialId, Material material) -> Result<void>
+auto SceneState::setMaterial(MaterialId materialId, panda::rendering::Material material) -> Result<void>
 {
     const auto found = _materials.find(materialId.getValue());
     if (found == _materials.end())
@@ -310,7 +314,7 @@ auto SceneState::createEntity(ObjectId objectId, const EntityDesc& description) 
 
 auto SceneState::insertEntity(ObjectId objectId,
                               const EntityDesc& description,
-                              const std::pair<Transform, glm::mat4>& validatedTransform) -> Result<Entity>
+                              const std::pair<panda::math::Transform, glm::mat4>& validatedTransform) -> Result<Entity>
 {
     if (_objectSlots.contains(objectId))
     {
@@ -400,7 +404,7 @@ auto SceneState::findEntity(ObjectId objectId) const -> std::optional<Entity>
     return makeEntity(found->second.value());
 }
 
-auto SceneState::getLocalTransform(const Entity& entity) const -> Result<Transform>
+auto SceneState::getLocalTransform(const Entity& entity) const -> Result<panda::math::Transform>
 {
     auto slot = resolve(entity);
     if (!slot)
@@ -431,7 +435,7 @@ auto SceneState::setName(const Entity& entity, std::string name) -> Result<void>
     return {};
 }
 
-auto SceneState::setLocalTransform(const Entity& entity, const Transform& transform) -> Result<void>
+auto SceneState::setLocalTransform(const Entity& entity, const panda::math::Transform& transform) -> Result<void>
 {
     auto slotIndex = resolve(entity);
     if (!slotIndex)
@@ -474,7 +478,7 @@ auto SceneState::getWorldMatrix(const Entity& entity) -> Result<glm::mat4>
     return slotAt(*slot).worldMatrix;
 }
 
-auto SceneState::setWorldTransform(const Entity& entity, const Transform& transform) -> Result<void>
+auto SceneState::setWorldTransform(const Entity& entity, const panda::math::Transform& transform) -> Result<void>
 {
     auto slotIndex = resolve(entity);
     if (!slotIndex)
@@ -611,7 +615,7 @@ auto SceneState::resolveParent(const std::optional<Entity>& parent) const -> Res
 }
 
 auto SceneState::localAfterReparent(std::size_t child, std::optional<std::size_t> parent, ReparentMode mode)
-    -> Result<std::pair<Transform, glm::mat4>>
+    -> Result<std::pair<panda::math::Transform, glm::mat4>>
 {
     if (mode == ReparentMode::KeepLocal)
     {
@@ -626,7 +630,7 @@ auto SceneState::localAfterReparent(std::size_t child, std::optional<std::size_t
 }
 
 auto SceneState::preserveWorld(const glm::mat4& world, std::optional<std::size_t> parent)
-    -> Result<std::pair<Transform, glm::mat4>>
+    -> Result<std::pair<panda::math::Transform, glm::mat4>>
 {
     if (parent)
     {
@@ -659,7 +663,7 @@ auto SceneState::wouldCreateCycle(std::size_t child, std::optional<std::size_t> 
 
 void SceneState::attach(std::size_t childIndex,
                         std::optional<std::size_t> parentIndex,
-                        const Transform& local,
+                        const panda::math::Transform& local,
                         const glm::mat4& matrix)
 {
     auto& child = slotAt(childIndex);
@@ -754,8 +758,9 @@ auto SceneState::setMesh(const Entity& entity, std::optional<MeshComponent> mesh
     {
         return std::unexpected {index.error()};
     }
-    if (mesh && (!mesh->mesh.isValid() || mesh->mesh.getVertexStrideBytes() != standardMeshVertexStrideBytes ||
-                 !isFinite(mesh->tint) || glm::any(glm::lessThan(mesh->tint, glm::vec4 {0.0F}))))
+    if (mesh &&
+        (!mesh->mesh.isValid() || mesh->mesh.getVertexStrideBytes() != panda::geometry::standardMeshVertexStrideBytes ||
+         !isFinite(mesh->tint) || glm::any(glm::lessThan(mesh->tint, glm::vec4 {0.0F}))))
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene mesh or tint is invalid")};
     }
@@ -817,7 +822,7 @@ auto SceneState::getSnapshot() const -> SceneSnapshot
     return snapshot;
 }
 
-auto SceneState::setCamera(const Entity& entity, std::optional<CameraLens> camera) -> Result<void>
+auto SceneState::setCamera(const Entity& entity, std::optional<panda::rendering::CameraLens> camera) -> Result<void>
 {
     auto index = resolve(entity);
     if (!index)
@@ -837,7 +842,7 @@ auto SceneState::setCamera(const Entity& entity, std::optional<CameraLens> camer
     return {};
 }
 
-auto SceneState::setLight(const Entity& entity, std::optional<Light> light) -> Result<void>
+auto SceneState::setLight(const Entity& entity, std::optional<panda::scene::Light> light) -> Result<void>
 {
     auto index = resolve(entity);
     if (!index)
@@ -852,7 +857,7 @@ auto SceneState::setLight(const Entity& entity, std::optional<Light> light) -> R
     return {};
 }
 
-auto SceneState::setEnvironment(std::optional<EnvironmentLighting> environment) -> Result<void>
+auto SceneState::setEnvironment(std::optional<panda::rendering::EnvironmentLighting> environment) -> Result<void>
 {
     if (environment &&
         (!isEnvironmentMap(environment->diffuseIrradiance) || environment->diffuseIrradiance.getMipLevels() != 1 ||
@@ -866,7 +871,7 @@ auto SceneState::setEnvironment(std::optional<EnvironmentLighting> environment) 
     return {};
 }
 
-auto SceneState::setSkybox(std::optional<Texture> skybox) -> Result<void>
+auto SceneState::setSkybox(std::optional<panda::resources::Texture> skybox) -> Result<void>
 {
     if (skybox && (!isEnvironmentMap(*skybox) || skybox->getMipLevels() == 0))
     {
@@ -908,7 +913,7 @@ auto SceneState::setActiveCamera(std::optional<Entity> entity) -> Result<void>
     return {};
 }
 
-auto SceneState::createRenderView(float aspectRatio) -> Result<RenderView>
+auto SceneState::createRenderView(float aspectRatio) -> Result<panda::rendering::RenderView>
 {
     return SceneRenderViewBuilder {*this}.build(aspectRatio);
 }

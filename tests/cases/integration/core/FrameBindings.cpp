@@ -21,7 +21,7 @@
 #include <memory>
 #include <optional>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
 #include <panda/resources/Buffer.hpp>
@@ -245,7 +245,8 @@ protected:
         EXPECT_CALL(vulkan, vkDestroyCommandPool(deviceHandle, _, _)).Times(2);
         EXPECT_CALL(submissions, waitValue(0, _))
             .Times(AnyNumber())
-            .WillRepeatedly(Return(panda::Result<panda::WaitStatus> {panda::WaitStatus::Completed}));
+            .WillRepeatedly(
+                Return(panda::Result<panda::submission::WaitStatus> {panda::submission::WaitStatus::Completed}));
         return FrameExecution::create({.physicalDevice = physical,
                                        .device = device,
                                        .queueFamily = 0,
@@ -261,9 +262,9 @@ protected:
         return std::unexpected {panda::makeError(panda::ErrorCode::ResourceExhausted, "buffer write failed")};
     }
 
-    static auto makeView(std::size_t drawCount) -> panda::RenderView
+    static auto makeView(std::size_t drawCount) -> panda::rendering::RenderView
     {
-        auto view = panda::RenderView {};
+        auto view = panda::rendering::RenderView {};
         view.camera.position = {0.0F, 0.0F, 1.0F};
         view.meshes.resize(drawCount);
         return view;
@@ -421,12 +422,12 @@ protected:
 
 TEST(MeshRenderer, EncodesLinearClearForTheAttachmentFormat)
 {
-    const auto srgb =
-        panda::core::vulkan::renderer::makeClearColor(vk::Format::eB8G8R8A8Srgb, panda::RenderView {}.backgroundColor);
-    const auto redSrgb =
-        panda::core::vulkan::renderer::makeClearColor(vk::Format::eR8G8B8A8Srgb, panda::RenderView {}.backgroundColor);
-    const auto unorm =
-        panda::core::vulkan::renderer::makeClearColor(vk::Format::eB8G8R8A8Unorm, panda::RenderView {}.backgroundColor);
+    const auto srgb = panda::core::vulkan::renderer::makeClearColor(vk::Format::eB8G8R8A8Srgb,
+                                                                    panda::rendering::RenderView {}.backgroundColor);
+    const auto redSrgb = panda::core::vulkan::renderer::makeClearColor(vk::Format::eR8G8B8A8Srgb,
+                                                                       panda::rendering::RenderView {}.backgroundColor);
+    const auto unorm = panda::core::vulkan::renderer::makeClearColor(vk::Format::eB8G8R8A8Unorm,
+                                                                     panda::rendering::RenderView {}.backgroundColor);
     EXPECT_NEAR(srgb.float32.at(0), 0.025F, 0.0001F);
     EXPECT_NEAR(redSrgb.float32.at(0), 0.025F, 0.0001F);
     EXPECT_NEAR(unorm.float32.at(0), 0.1718F, 0.0001F);
@@ -436,12 +437,15 @@ TEST(MeshRenderer, EncodesLinearClearForTheAttachmentFormat)
 
 TEST(MeshRenderer, EncodesToneMappedClearForSrgbAndUnormOutputs)
 {
-    const auto blueSrgb = panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eB8G8R8A8Srgb,
-                                                                                  panda::RenderView {}.backgroundColor);
-    const auto redSrgb = panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eR8G8B8A8Srgb,
-                                                                                 panda::RenderView {}.backgroundColor);
-    const auto unorm = panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eB8G8R8A8Unorm,
-                                                                               panda::RenderView {}.backgroundColor);
+    const auto blueSrgb =
+        panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eB8G8R8A8Srgb,
+                                                                panda::rendering::RenderView {}.backgroundColor);
+    const auto redSrgb =
+        panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eR8G8B8A8Srgb,
+                                                                panda::rendering::RenderView {}.backgroundColor);
+    const auto unorm =
+        panda::core::vulkan::renderer::makeToneMappedClearColor(vk::Format::eB8G8R8A8Unorm,
+                                                                panda::rendering::RenderView {}.backgroundColor);
     EXPECT_FLOAT_EQ(blueSrgb.float32.at(0), redSrgb.float32.at(0));
     EXPECT_NEAR(unorm.float32.at(0), ::panda::detail::linearToSrgb(blueSrgb.float32.at(0)), 0.0001F);
     EXPECT_FLOAT_EQ(blueSrgb.float32.at(3), 1.0F);
@@ -673,7 +677,7 @@ TEST_F(FrameBindingsTest, FrameExecutionPropagatesResizeAndRecordingFailures)
 
     (*execution)->setLastCompletion(0, 1);
     EXPECT_CALL(submissions, waitValue(1, 10'000'000'000))
-        .WillOnce(Return(panda::Result<panda::WaitStatus> {
+        .WillOnce(Return(panda::Result<panda::submission::WaitStatus> {
             std::unexpected {panda::makeError(panda::ErrorCode::ResourceExhausted, "wait failed")}}));
     const auto resized = (*execution)->prepareOutput({.width = 192, .height = 64}, vk::Format::eB8G8R8A8Srgb, view);
     ASSERT_FALSE(resized);
@@ -701,8 +705,8 @@ TEST_F(FrameBindingsTest, PacksMaterialValuesAndWritesFallbackTextureDescriptors
     auto bindings = std::move(*created);
     auto view = makeView(1);
     auto& material = view.meshes.front().material;
-    material.model = panda::MaterialModel::Unlit;
-    material.renderFace = panda::RenderFace::Both;
+    material.model = panda::rendering::MaterialModel::Unlit;
+    material.renderFace = panda::rendering::RenderFace::Both;
     material.metallic = 1.5F;
     material.roughness = -0.5F;
     material.alphaCutoff = 0.4F;
@@ -794,7 +798,7 @@ TEST_F(FrameBindingsTest, PacksMaterialValuesAndWritesFallbackTextureDescriptors
     EXPECT_FLOAT_EQ(record.metallic, 1.0F);
     EXPECT_FLOAT_EQ(record.roughness, 0.0F);
     EXPECT_EQ(record.isLit, 0U);
-    EXPECT_EQ(record.renderFace, static_cast<std::uint32_t>(panda::RenderFace::Both));
+    EXPECT_EQ(record.renderFace, static_cast<std::uint32_t>(panda::rendering::RenderFace::Both));
     EXPECT_FLOAT_EQ(record.alphaCutoff, 0.4F);
     EXPECT_EQ(record.hasBaseColorTexture, 0U);
     EXPECT_EQ(record.hasMetallicRoughnessTexture, 0U);
@@ -815,16 +819,21 @@ TEST_F(FrameBindingsTest, CapsAnisotropyAndFallsBackWhenTheFeatureIsUnavailable)
 {
     auto unsupported = createBindings();
     ASSERT_TRUE(unsupported);
-    EXPECT_FLOAT_EQ((*unsupported)->getEffectiveAnisotropy(panda::TextureFilteringPreset::Anisotropic8x), 1.0F);
+    EXPECT_FLOAT_EQ((*unsupported)->getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset::Anisotropic8x),
+                    1.0F);
 
     samplerAnisotropy = VK_TRUE;
     auto supported = createBindings();
     ASSERT_TRUE(supported);
-    EXPECT_FLOAT_EQ((*supported)->getEffectiveAnisotropy(panda::TextureFilteringPreset::Trilinear), 1.0F);
-    EXPECT_FLOAT_EQ((*supported)->getEffectiveAnisotropy(panda::TextureFilteringPreset::Anisotropic2x), 2.0F);
-    EXPECT_FLOAT_EQ((*supported)->getEffectiveAnisotropy(panda::TextureFilteringPreset::Anisotropic4x), 4.0F);
-    EXPECT_FLOAT_EQ((*supported)->getEffectiveAnisotropy(panda::TextureFilteringPreset::Anisotropic8x), 6.0F);
-    EXPECT_FLOAT_EQ((*supported)->getEffectiveAnisotropy(panda::TextureFilteringPreset::Anisotropic16x), 6.0F);
+    EXPECT_FLOAT_EQ((*supported)->getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset::Trilinear), 1.0F);
+    EXPECT_FLOAT_EQ((*supported)->getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset::Anisotropic2x),
+                    2.0F);
+    EXPECT_FLOAT_EQ((*supported)->getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset::Anisotropic4x),
+                    4.0F);
+    EXPECT_FLOAT_EQ((*supported)->getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset::Anisotropic8x),
+                    6.0F);
+    EXPECT_FLOAT_EQ((*supported)->getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset::Anisotropic16x),
+                    6.0F);
 }
 
 TEST_F(FrameBindingsTest, MaterialBufferGrowthFailureCanBeRetried)
@@ -861,10 +870,12 @@ TEST_F(FrameBindingsTest, WritesAllDirectionalLightsToTheStorageBuffer)
     auto bindings = std::move(*created);
     auto view = makeView(1);
     view.lights = {
-        panda::DirectionalLight {.direction = {0.0F, -2.0F, 0.0F},
-                                 .settings = {.color = {1.0F, 0.5F, 0.25F}, .intensity = 3.0F, .shadow = {}}},
-        panda::DirectionalLight {.direction = {0.0F, 0.0F, -4.0F},
-                                 .settings = {.color = {0.25F, 0.5F, 1.0F}, .intensity = 2.0F, .shadow = {}}}
+        panda::rendering::DirectionalLight {
+                                            .direction = {0.0F, -2.0F, 0.0F},
+                                            .settings = {.color = {1.0F, 0.5F, 0.25F}, .intensity = 3.0F, .shadow = {}}},
+        panda::rendering::DirectionalLight {
+                                            .direction = {0.0F, 0.0F, -4.0F},
+                                            .settings = {.color = {0.25F, 0.5F, 1.0F}, .intensity = 2.0F, .shadow = {}}}
     };
     auto writes = std::vector<std::vector<std::byte>> {};
     EXPECT_CALL(buffers, writeMapped(_, 0, _))
@@ -903,18 +914,18 @@ TEST_F(FrameBindingsTest, PacksPointAndSpotLightsWithoutImplicitShadows)
     auto bindings = std::move(*created);
     auto view = makeView(1);
     view.lights = {
-        panda::PointLight {
-                           .position = {1.0F, 2.0F, 3.0F},
-                           .settings = {.color = {0.2F, 0.3F, 0.4F}, .intensity = 5.0F, .rangeMeters = 8.0F, .shadow = {}}},
-        panda::SpotLight {.position = {-1.0F, 0.0F, 2.0F},
-                           .direction = {0.0F, -2.0F, 0.0F},
-                           .settings = {.color = {0.5F, 0.6F, 0.7F},
-                                       .intensity = 6.0F,
-                                       .rangeMeters = 10.0F,
-                                       .innerConeAngleRadians = 0.2F,
-                                       .outerConeAngleRadians = 0.6F,
-                                       .shadow = {}}},
-        panda::DirectionalLight {.direction = {0.0F, -1.0F, 0.0F}, .settings = {.shadow = {}}}
+        panda::rendering::PointLight {
+                                      .position = {1.0F, 2.0F, 3.0F},
+                                      .settings = {.color = {0.2F, 0.3F, 0.4F}, .intensity = 5.0F, .rangeMeters = 8.0F, .shadow = {}}},
+        panda::rendering::SpotLight {.position = {-1.0F, 0.0F, 2.0F},
+                                      .direction = {0.0F, -2.0F, 0.0F},
+                                      .settings = {.color = {0.5F, 0.6F, 0.7F},
+                                                  .intensity = 6.0F,
+                                                  .rangeMeters = 10.0F,
+                                                  .innerConeAngleRadians = 0.2F,
+                                                  .outerConeAngleRadians = 0.6F,
+                                                  .shadow = {}}},
+        panda::rendering::DirectionalLight {.direction = {0.0F, -1.0F, 0.0F}, .settings = {.shadow = {}}}
     };
     auto writes = std::vector<std::vector<std::byte>> {};
     EXPECT_CALL(buffers, writeMapped(_, 0, _))
@@ -955,10 +966,11 @@ TEST_F(FrameBindingsTest, PacksOnlyExplicitShadowsAndAllocatesSixPointFaces)
     auto bindings = std::move(*created);
     auto view = makeView(0);
     view.lights = {
-        panda::SpotLight {.position = {0.0F, 0.0F, 0.0F},
-                          .settings = {.rangeMeters = 8.0F, .shadow = panda::ShadowSettings {}} },
-        panda::PointLight {.position = {2.0F, 1.0F, -1.0F},
-                          .settings = {.rangeMeters = 12.0F, .shadow = panda::ShadowSettings {}}}
+        panda::rendering::SpotLight {.position = {0.0F, 0.0F, 0.0F},
+                                     .settings = {.rangeMeters = 8.0F, .shadow = panda::rendering::ShadowSettings {}} },
+        panda::rendering::PointLight {
+                                     .position = {2.0F, 1.0F, -1.0F},
+                                     .settings = {.rangeMeters = 12.0F, .shadow = panda::rendering::ShadowSettings {}}}
     };
     auto writes = std::vector<std::vector<std::byte>> {};
     EXPECT_CALL(buffers, writeMapped(_, 0, _))
@@ -1111,7 +1123,7 @@ TEST_F(FrameBindingsTest, FrameBuffersRejectStorageBufferLimitViolations)
 
     auto lightBuffers = FrameBuffers {device, *pool, limits, 1};
     auto litView = makeView(0);
-    litView.lights.emplace_back(panda::DirectionalLight {});
+    litView.lights.emplace_back(panda::rendering::DirectionalLight {});
     const auto tooManyLights = lightBuffers.update(0, litView, {});
     ASSERT_FALSE(tooManyLights);
     EXPECT_EQ(tooManyLights.error().code, panda::ErrorCode::ResourceExhausted);
@@ -1214,7 +1226,8 @@ TEST_F(FrameBindingsTest, PropagatesInvalidShadowViewAndUniformWriteFailures)
     auto bindings = createBindings();
     ASSERT_TRUE(bindings);
     auto invalidView = makeView(0);
-    invalidView.lights.emplace_back(panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}});
+    invalidView.lights.emplace_back(
+        panda::rendering::DirectionalLight {.settings = {.shadow = panda::rendering::ShadowSettings {}}});
     invalidView.camera.viewProjection = glm::mat4 {0.0F};
     const auto invalid = (*bindings)->updateFrame(0, invalidView, {});
     ASSERT_FALSE(invalid);
@@ -1231,7 +1244,8 @@ TEST_F(FrameBindingsTest, PropagatesShadowRecordWriteFailure)
     auto bindings = createBindings();
     ASSERT_TRUE(bindings);
     auto view = makeView(0);
-    view.lights.emplace_back(panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}});
+    view.lights.emplace_back(
+        panda::rendering::DirectionalLight {.settings = {.shadow = panda::rendering::ShadowSettings {}}});
     EXPECT_CALL(buffers, writeMapped(_, 0, _))
         .Times(3)
         .WillOnce(Return(panda::Result<void> {}))
@@ -1277,7 +1291,7 @@ TEST_F(FrameBindingsTest, UpdatesUnlitViewWithZeroLightBudget)
     auto bindings = createBindings(0);
     ASSERT_TRUE(bindings);
     auto view = makeView(1);
-    view.meshes.front().material.model = panda::MaterialModel::Unlit;
+    view.meshes.front().material.model = panda::rendering::MaterialModel::Unlit;
     auto writes = std::vector<std::vector<std::byte>> {};
     EXPECT_CALL(buffers, writeMapped(_, 0, _))
         .Times(3)
@@ -1554,7 +1568,8 @@ TEST_F(FrameBindingsTest, MeshRendererUpdatePropagatesBindingFailure)
     auto renderer = createMeshRenderer();
     ASSERT_TRUE(renderer);
     auto view = makeView(0);
-    view.lights.emplace_back(panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}});
+    view.lights.emplace_back(
+        panda::rendering::DirectionalLight {.settings = {.shadow = panda::rendering::ShadowSettings {}}});
     view.camera.viewProjection = glm::mat4 {0.0F};
 
     const auto updated = (*renderer)->updateFrame(0, view);
@@ -1590,7 +1605,7 @@ TEST_F(FrameBindingsTest, OneSampleColorPassUsesTheHdrResolveTarget)
     EXPECT_CALL(vulkan, vkCmdBindDescriptorSets(_)).Times(1);
     EXPECT_CALL(vulkan, vkCmdEndRendering(_)).Times(2);
     const auto command = vk::CommandBuffer {fakeHandle<VkCommandBuffer>(901)};
-    const auto view = panda::RenderView {};
+    const auto view = panda::rendering::RenderView {};
 
     (*renderer)->record(command, 0, view, 0);
 }
@@ -1600,12 +1615,13 @@ TEST_F(FrameBindingsTest, RecordsEveryPointFaceWithItsOwnDynamicShadowViewOffset
     allowDescriptorUpdates();
     auto renderer = createMeshRenderer();
     ASSERT_TRUE(renderer);
-    auto view = panda::RenderView {};
+    auto view = panda::rendering::RenderView {};
     view.lights = {
-        panda::SpotLight {.position = {0.0F, 0.0F, 0.0F},
-                          .settings = {.rangeMeters = 8.0F, .shadow = panda::ShadowSettings {}} },
-        panda::PointLight {.position = {2.0F, 1.0F, -1.0F},
-                          .settings = {.rangeMeters = 12.0F, .shadow = panda::ShadowSettings {}}}
+        panda::rendering::SpotLight {.position = {0.0F, 0.0F, 0.0F},
+                                     .settings = {.rangeMeters = 8.0F, .shadow = panda::rendering::ShadowSettings {}} },
+        panda::rendering::PointLight {
+                                     .position = {2.0F, 1.0F, -1.0F},
+                                     .settings = {.rangeMeters = 12.0F, .shadow = panda::rendering::ShadowSettings {}}}
     };
     ASSERT_TRUE((*renderer)->updateFrame(0, view));
 

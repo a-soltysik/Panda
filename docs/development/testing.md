@@ -192,7 +192,7 @@ Linux:
 
 ```sh
 cmake --preset gcc-development
-cmake --build --preset gcc-development --target simple_scene
+cmake --build --preset gcc-development --target minimal_frame
 cmake --preset gcc-tests
 cmake --build --preset gcc-tests --parallel
 ctest --preset gcc-tests
@@ -252,7 +252,7 @@ panda_add_test(panda_unit_window unit
 ```
 
 For a Panda class, use its qualified name as the identity and its module as
-`API_LIBRARY`, for example `REPLACES panda::tools::Window API_LIBRARY Panda::Tools`.
+`API_LIBRARY`, for example `REPLACES panda::window::Window API_LIBRARY Panda::Tools`.
 This does not require a production target for that class. Additional mock
 dependencies belong in `LIBRARIES` or ordinary target configuration. The mock
 target records `PANDA_REPLACES`; `panda_add_test` rejects unknown mock targets,

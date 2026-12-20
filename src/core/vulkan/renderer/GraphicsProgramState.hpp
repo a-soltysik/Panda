@@ -25,26 +25,30 @@ struct ProgramVariant
     ShaderProgramLayout layout;
 };
 
-using ShadowVariant = std::variant<ShaderShadowMode, ProgramVariant>;
+using ShadowVariant = std::variant<panda::rendering::ShaderShadowMode, ProgramVariant>;
 
-[[nodiscard]] auto sameShaderProgramInterface(const ProgramVariant& firstCamera,
-                                              const ShadowVariant& firstShadow,
-                                              const ProgramVariant& secondCamera,
-                                              const ShadowVariant& secondShadow) -> bool;
+}
+
+namespace panda::rendering::detail
+{
+[[nodiscard]] auto sameShaderProgramInterface(const panda::core::vulkan::renderer::ProgramVariant& firstCamera,
+                                              const panda::core::vulkan::renderer::ShadowVariant& firstShadow,
+                                              const panda::core::vulkan::renderer::ProgramVariant& secondCamera,
+                                              const panda::core::vulkan::renderer::ShadowVariant& secondShadow) -> bool;
 }
 
 namespace panda
 {
-struct GraphicsProgram::State
+struct panda::rendering::GraphicsProgram::State
 {
     std::uint64_t revision {};
     const vk::raii::Device* device {};
-    ShaderVertexInput vertexInput {ShaderVertexInput::StandardMesh};
+    panda::rendering::ShaderVertexInput vertexInput {panda::rendering::ShaderVertexInput::StandardMesh};
     core::vulkan::renderer::ProgramVariant camera;
     core::vulkan::renderer::ShadowVariant shadow;
 };
 
-struct GraphicsProgram::Identity
+struct panda::rendering::GraphicsProgram::Identity
 {
     std::shared_ptr<const State> current;
 };

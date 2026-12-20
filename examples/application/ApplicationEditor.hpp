@@ -6,7 +6,7 @@
 #include <glm/vec4.hpp>
 #include <optional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/scene/Scene.hpp>
 #include <panda/tools/camera/Navigation.hpp>
@@ -19,11 +19,11 @@ namespace panda::application
 {
 struct SceneEdits
 {
-    std::optional<std::pair<scene::ObjectId, Transform>> transform;
-    std::optional<std::pair<scene::ObjectId, panda::CameraLens>> camera;
+    std::optional<std::pair<scene::ObjectId, math::Transform>> transform;
+    std::optional<std::pair<scene::ObjectId, panda::rendering::CameraLens>> camera;
     std::optional<std::pair<scene::ObjectId, scene::Light>> light;
     std::optional<std::pair<scene::ObjectId, bool>> visible;
-    std::optional<std::pair<scene::MaterialId, Material>> material;
+    std::optional<std::pair<scene::MaterialId, rendering::Material>> material;
     std::optional<scene::ObjectId> makeMaterialUnique;
     std::optional<scene::ObjectId> activeCamera;
 };
@@ -109,6 +109,6 @@ struct EditorState
 /// @brief Adds enabled light/camera gizmos and application-owned markers to one render view.
 [[nodiscard]] auto appendDebugVisuals(scene::Scene& scene,
                                       const Engine& engine,
-                                      RenderView& view,
+                                      rendering::RenderView& view,
                                       const EditorState& state) -> Result<void>;
 }

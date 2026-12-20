@@ -7,41 +7,49 @@
 #include <cstdint>
 #include <optional>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>                 // IWYU pragma: export
+#include <panda/Error.hpp>                      // IWYU pragma: export
 #include <panda/rendering/FrameResult.hpp>      // IWYU pragma: export
+#include <panda/rendering/OffscreenTarget.hpp>  // IWYU pragma: export
 #include <panda/rendering/RenderFrame.hpp>      // IWYU pragma: export
 #include <panda/rendering/RenderView.hpp>       // IWYU pragma: export
-#include <panda/resources/OffscreenTarget.hpp>  // IWYU pragma: export
 #include <vector>
+
+struct ImGuiContext;
 
 namespace panda
 {
-namespace core::vulkan
+class Engine;
+}
+
+namespace panda::core::vulkan
 {
 class WindowPresentation;
 struct CaptureFrameRequest;
+}
 
-namespace presentation
+namespace panda::core::vulkan::presentation
 {
 class OffscreenRenderBackend;
 }
 
-namespace resources
+namespace panda::core::vulkan::resources
 {
 class MemoryPool;
 }
 
-namespace upload
+namespace panda::core::vulkan::upload
 {
 class UploadManager;
 }
-}
 
-namespace detail
+namespace panda::detail
 {
+class EngineImpl;
 class PerformanceManagerImpl;
 }
 
+namespace panda::rendering
+{
 /// @brief Renders application views to the window associated with an Engine.
 /// This facade is available only when Engine was created with a WindowSurface.
 /// It is borrowed from that Engine and its address remains stable when Engine moves.
@@ -78,17 +86,18 @@ public:
     [[nodiscard]] auto requestPresentationMode(EngineOptions::PresentationMode mode) const -> Result<void>;
 
 private:
-    friend class Engine;
+    friend class ::panda::Engine;
+    friend class panda::detail::EngineImpl;
     friend class RenderFrame;
 
     struct Dependencies final
     {
-        core::vulkan::WindowPresentation& presentation;
-        core::vulkan::presentation::OffscreenRenderBackend& rendering;
-        core::vulkan::resources::MemoryPool& pool;
-        core::vulkan::upload::UploadManager& uploads;
+        panda::core::vulkan::WindowPresentation& presentation;
+        panda::core::vulkan::presentation::OffscreenRenderBackend& rendering;
+        panda::core::vulkan::resources::MemoryPool& pool;
+        panda::core::vulkan::upload::UploadManager& uploads;
         bool& frameActive;
-        detail::PerformanceManagerImpl* performance;
+        panda::detail::PerformanceManagerImpl* performance;
         std::uint32_t maxLights;
     };
 
@@ -102,14 +111,15 @@ private:
     [[nodiscard]] auto renderWithUploads(const RenderView& view,
                                          std::optional<std::size_t>& submittedPerformanceSlot) const
         -> Result<FrameResult>;
-    [[nodiscard]] auto captureWithUploads(core::vulkan::CaptureFrameRequest request) const -> Result<FrameResult>;
+    [[nodiscard]] auto captureWithUploads(panda::core::vulkan::CaptureFrameRequest request) const
+        -> Result<FrameResult>;
 
-    core::vulkan::WindowPresentation& _presentation;
-    core::vulkan::presentation::OffscreenRenderBackend& _rendering;
-    core::vulkan::resources::MemoryPool& _pool;
-    core::vulkan::upload::UploadManager& _uploads;
+    panda::core::vulkan::WindowPresentation& _presentation;
+    panda::core::vulkan::presentation::OffscreenRenderBackend& _rendering;
+    panda::core::vulkan::resources::MemoryPool& _pool;
+    panda::core::vulkan::upload::UploadManager& _uploads;
     bool& _frameActive;
-    detail::PerformanceManagerImpl* _performance;
+    panda::detail::PerformanceManagerImpl* _performance;
     std::uint32_t _maxLights;
 };
 }

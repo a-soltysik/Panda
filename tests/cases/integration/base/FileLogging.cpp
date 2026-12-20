@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <format>
 #include <fstream>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <sstream>
 
 #include "TemporaryDirectory.hpp"

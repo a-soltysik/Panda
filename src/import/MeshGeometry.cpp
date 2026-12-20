@@ -21,11 +21,12 @@ auto toVector(const aiVector3D& value) -> glm::vec3
     return {value.x, value.y, value.z};
 }
 
-auto makeVertex(const aiMesh& mesh, unsigned int index) -> MeshVertex
+auto makeVertex(const aiMesh& mesh, unsigned int index) -> panda::geometry::MeshVertex
 {
     const auto positions = std::span {mesh.mVertices, mesh.mNumVertices};
     const auto normals = std::span {mesh.mNormals, mesh.mNumVertices};
-    auto vertex = MeshVertex {.position = toVector(positions[index]), .normal = toVector(normals[index])};
+    auto vertex =
+        panda::geometry::MeshVertex {.position = toVector(positions[index]), .normal = toVector(normals[index])};
     if (mesh.HasTextureCoords(0))
     {
         const auto coordinates = std::span {mesh.mTextureCoords[0], mesh.mNumVertices};
@@ -65,14 +66,14 @@ void appendTriangleIndices(const aiMesh& mesh, std::vector<std::uint32_t>& indic
 
 }
 
-auto convertGeometry(const aiMesh& mesh) -> Geometry
+auto convertGeometry(const aiMesh& mesh) -> panda::geometry::Geometry
 {
     if (!mesh.HasPositions() || !mesh.HasNormals() || mesh.mNumFaces == 0 ||
         mesh.mNumFaces > std::numeric_limits<std::uint32_t>::max() / 3U)
     {
         throw std::invalid_argument {"Expected a static triangle mesh with normals"};
     }
-    auto geometry = Geometry {};
+    auto geometry = panda::geometry::Geometry {};
     auto& indices = geometry.indices.emplace<std::vector<std::uint32_t>>();
     geometry.vertices.reserve(mesh.mNumVertices);
     for (auto index = 0U; index < mesh.mNumVertices; ++index)

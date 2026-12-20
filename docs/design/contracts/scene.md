@@ -217,7 +217,7 @@ shaders do not depend on it.
 
 ## Persistence boundary
 
-The optional `Panda::SceneFileIO` module owns the portable scene file format.
+The optional `Panda::SceneIO` module owns the portable scene file format.
 It depends on Scene and Import. An application using Scene directly can manage
 its own storage and application state. A visualization anchor uses an
 `ObjectId` within its `DocumentId`.
@@ -240,7 +240,7 @@ application-owned format. `Scene::getObjectSnapshot` copies one live object.
 
 ### Scene documents and application configuration
 
-Use `saveScene` and `loadScene` from `panda/scene/SceneFile.hpp`. The file stores
+Use `saveScene` and `loadScene` from `panda/scene/io/SceneFile.hpp`. The file stores
 object IDs, transforms, hierarchy, visibility, cameras, lights, settings, the
 active camera, shared material edits and references to imported resources.
 A resource without a portable origin or a material with application shader

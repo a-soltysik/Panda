@@ -8,8 +8,8 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <panda/Error.hpp>
 #include <panda/Overloaded.hpp>
-#include <panda/base/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <span>
 #include <variant>
@@ -19,6 +19,13 @@
 
 namespace panda::core::vulkan::renderer
 {
+using panda::rendering::DirectionalLight;
+using panda::rendering::Light;
+using panda::rendering::PointLight;
+using panda::rendering::RenderCamera;
+using panda::rendering::RenderView;
+using panda::rendering::SpotLight;
+
 namespace
 {
 constexpr auto atlasCellsPerSide = shadowAtlasExtent / shadowAtlasCellSize;
@@ -109,8 +116,8 @@ auto appendShadowView(ShadowAtlasPlan& plan, ShadowAtlasView shadowView) -> std:
 
 auto appendDirectionalShadowViews(ShadowAtlasPlan& plan,
                                   std::size_t lightIndex,
-                                  const RenderCamera& camera,
-                                  const DirectionalLight& light) -> std::expected<void, Error>
+                                  const panda::rendering::RenderCamera& camera,
+                                  const panda::rendering::DirectionalLight& light) -> std::expected<void, Error>
 {
     if (!light.settings.shadow)
     {
@@ -131,7 +138,7 @@ auto appendDirectionalShadowViews(ShadowAtlasPlan& plan,
          .normalOffset = light.settings.shadow->normalOffset});
 }
 
-auto appendPointShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const PointLight& light)
+auto appendPointShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const panda::rendering::PointLight& light)
     -> std::expected<void, Error>
 {
     if (!light.settings.shadow)
@@ -161,7 +168,7 @@ auto appendPointShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const
     return {};
 }
 
-auto appendSpotShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const SpotLight& light)
+auto appendSpotShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const panda::rendering::SpotLight& light)
     -> std::expected<void, Error>
 {
     if (!light.settings.shadow)
@@ -183,17 +190,19 @@ auto appendSpotShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const 
          .normalOffset = light.settings.shadow->normalOffset});
 }
 
-auto appendLightShadowViews(ShadowAtlasPlan& plan, std::size_t lightIndex, const RenderView& view, const Light& light)
-    -> std::expected<void, Error>
+auto appendLightShadowViews(ShadowAtlasPlan& plan,
+                            std::size_t lightIndex,
+                            const panda::rendering::RenderView& view,
+                            const panda::rendering::Light& light) -> std::expected<void, Error>
 {
     return std::visit(
-        ::panda::detail::Overloaded {[&](const DirectionalLight& value) {
+        ::panda::detail::Overloaded {[&](const panda::rendering::DirectionalLight& value) {
                                          return appendDirectionalShadowViews(plan, lightIndex, view.camera, value);
                                      },
-                                     [&](const PointLight& value) {
+                                     [&](const panda::rendering::PointLight& value) {
                                          return appendPointShadowViews(plan, lightIndex, value);
                                      },
-                                     [&](const SpotLight& value) {
+                                     [&](const panda::rendering::SpotLight& value) {
                                          return appendSpotShadowViews(plan, lightIndex, value);
                                      }},
         light);
@@ -265,7 +274,7 @@ auto allocateShadowAtlas(std::span<const std::uint32_t> resolutions)
     return tiles;
 }
 
-auto buildShadowAtlasPlan(const RenderView& view) -> std::expected<ShadowAtlasPlan, Error>
+auto buildShadowAtlasPlan(const panda::rendering::RenderView& view) -> std::expected<ShadowAtlasPlan, Error>
 {
     if (view.lights.size() > std::numeric_limits<std::uint32_t>::max())
     {

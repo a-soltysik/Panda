@@ -14,7 +14,7 @@ if(PANDA_BUILD_TOOLS)
         INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/tools"
         SOURCES ${panda_tools_sources}
         PUBLIC_HEADERS ${panda_tools_public_headers}
-        LIBRARIES PUBLIC Panda::Panda panda_imgui_core glm::glm)
+        LIBRARIES PUBLIC Panda::Core panda_imgui_core glm::glm)
     target_include_directories(panda_tools SYSTEM PRIVATE "${stb_SOURCE_DIR}")
     set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/image/StbImageWriter.cpp" PROPERTIES SKIP_LINTING ON)
 endif()
@@ -22,11 +22,11 @@ endif()
 if(PANDA_BUILD_WINDOW)
     panda_add_component(panda_window
         ALIAS Panda::Window
-        INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/tools"
+        INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/window"
         SOURCES gui/Window.cpp gui/GlfwSession.cpp
-        PUBLIC_HEADERS panda/tools/gui/Window.hpp
+        PUBLIC_HEADERS panda/window/Window.hpp
         PRIVATE_HEADERS gui/GlfwSession.hpp
-        LIBRARIES PUBLIC Panda::Panda PRIVATE
+        LIBRARIES PUBLIC Panda::Core PRIVATE
             "$<$<NOT:$<IN_LIST:glfw,$<TARGET_PROPERTY:PANDA_TEST_REPLACEMENTS>>>:glfw>"
             Panda::WindowGuiBackend)
 endif()

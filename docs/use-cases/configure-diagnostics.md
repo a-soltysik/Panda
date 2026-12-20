@@ -97,7 +97,7 @@ to the logger. Inspect the error category and message, and retry only after a
 known input error has been corrected:
 
 ```cpp
-auto description = panda::BufferDesc {.size = 0, .usage = panda::BufferUsage::Storage};
+auto description = panda::resources::BufferDesc {.size = 0, .usage = panda::resources::BufferUsage::Storage};
 auto buffer = engine.getResourceManager().createBuffer(description);
 if (!buffer)
 {

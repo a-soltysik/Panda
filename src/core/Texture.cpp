@@ -10,7 +10,7 @@
 #include "ResourceId.hpp"
 #include "vulkan/resources/TextureResource.hpp"
 
-namespace panda
+namespace panda::resources
 {
 Texture::Texture() = default;
 Texture::Texture(const Texture& other) = default;
@@ -74,7 +74,7 @@ auto Texture::getMipLevels() const noexcept -> std::uint32_t
 
 namespace std
 {
-auto hash<panda::Texture>::operator()(const panda::Texture& texture) const noexcept -> std::size_t
+auto hash<panda::resources::Texture>::operator()(const panda::resources::Texture& texture) const noexcept -> std::size_t
 {
     return hash<const void*> {}(texture._resource.get());
 }

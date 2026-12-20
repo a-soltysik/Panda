@@ -12,8 +12,8 @@
 #include <glm/gtc/matrix_access.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/matrix.hpp>
+#include <panda/Error.hpp>
 #include <panda/Overloaded.hpp>
-#include <panda/base/Error.hpp>
 #include <panda/math/Projection.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -36,25 +36,27 @@ using ::panda::detail::isFinite;
 
 namespace
 {
-auto toRenderLight(const DirectionalLightSettings& light, glm::vec3 direction) -> panda::Light
+auto toRenderLight(const panda::rendering::DirectionalLightSettings& light, glm::vec3 direction)
+    -> panda::rendering::Light
 {
-    return panda::DirectionalLight {.direction = direction, .settings = light};
+    return panda::rendering::DirectionalLight {.direction = direction, .settings = light};
 }
 
-auto toRenderLight(const PointLightSettings& light, glm::vec3 position) -> panda::Light
+auto toRenderLight(const panda::rendering::PointLightSettings& light, glm::vec3 position) -> panda::rendering::Light
 {
-    return panda::PointLight {.position = position, .settings = light};
+    return panda::rendering::PointLight {.position = position, .settings = light};
 }
 
-auto toRenderLight(const SpotLightSettings& light, glm::vec3 position, glm::vec3 direction) -> panda::Light
+auto toRenderLight(const panda::rendering::SpotLightSettings& light, glm::vec3 position, glm::vec3 direction)
+    -> panda::rendering::Light
 {
-    return panda::SpotLight {.position = position, .direction = direction, .settings = light};
+    return panda::rendering::SpotLight {.position = position, .direction = direction, .settings = light};
 }
 
 struct MeshBatchKey
 {
-    const panda::Mesh* mesh;
-    const panda::Material* material;
+    const panda::resources::Mesh* mesh;
+    const panda::rendering::Material* material;
     bool mirrored;
 };
 
@@ -62,7 +64,7 @@ struct MeshBatchKeyHash
 {
     auto operator()(const MeshBatchKey& key) const -> std::size_t
     {
-        auto seed = std::hash<panda::Mesh> {}(*key.mesh);
+        auto seed = std::hash<panda::resources::Mesh> {}(*key.mesh);
         combineHash(seed, key.material->hashForInstancing());
         combineHash(seed, key.mirrored);
         return seed;
@@ -78,19 +80,19 @@ struct MeshBatchKeyEqual
     }
 };
 
-auto canBatch(const panda::MeshDraw& draw) -> bool
+auto canBatch(const panda::rendering::MeshDraw& draw) -> bool
 {
-    return !draw.material.shaderProgram.isValid() && draw.material.alphaMode != panda::AlphaMode::Blend;
+    return !draw.material.shaderProgram.isValid() && draw.material.alphaMode != panda::rendering::AlphaMode::Blend;
 }
 
-auto isMirrored(const panda::MeshDraw& draw) -> bool
+auto isMirrored(const panda::rendering::MeshDraw& draw) -> bool
 {
     return glm::determinant(glm::mat3 {draw.instances.front().modelMatrix}) < 0.0F;
 }
 
-void batchMeshDraws(std::vector<panda::MeshDraw>& draws)
+void batchMeshDraws(std::vector<panda::rendering::MeshDraw>& draws)
 {
-    auto grouped = std::vector<panda::MeshDraw> {};
+    auto grouped = std::vector<panda::rendering::MeshDraw> {};
     grouped.reserve(draws.size());
     auto groups = std::unordered_map<MeshBatchKey, std::size_t, MeshBatchKeyHash, MeshBatchKeyEqual> {};
     for (const auto& draw : draws)
@@ -121,7 +123,8 @@ SceneRenderViewBuilder::SceneRenderViewBuilder(SceneState& scene)
 {
 }
 
-auto SceneRenderViewBuilder::makeCameraFromProjection(CameraProjectionInput input) -> Result<RenderCamera>
+auto SceneRenderViewBuilder::makeCameraFromProjection(CameraProjectionInput input)
+    -> Result<panda::rendering::RenderCamera>
 {
     auto rotation = extractPoseRotation(input.world);
     if (!rotation)
@@ -135,14 +138,30 @@ auto SceneRenderViewBuilder::makeCameraFromProjection(CameraProjectionInput inpu
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Camera matrix is not representable")};
     }
-    return RenderCamera {.viewProjection = viewProjection, .position = position};
+    return panda::rendering::RenderCamera {.viewProjection = viewProjection, .position = position};
 }
 
-auto SceneRenderViewBuilder::makeCamera(const glm::mat4& world, const PerspectiveLens& lens, float aspectRatio)
-    -> Result<RenderCamera>
+auto SceneRenderViewBuilder::makeCamera(const glm::mat4& world,
+                                        const panda::rendering::PerspectiveLens& lens,
+                                        float aspectRatio) -> Result<panda::rendering::RenderCamera>
+{
+    auto projection = panda::math::createPerspectiveProjection(lens.verticalFieldOfViewRadians,
+                                                               aspectRatio,
+                                                               lens.nearPlane,
+                                                               lens.farPlane);
+    if (!projection)
+    {
+        return std::unexpected {projection.error()};
+    }
+    return makeCameraFromProjection({.world = world, .projection = *projection});
+}
+
+auto SceneRenderViewBuilder::makeCamera(const glm::mat4& world,
+                                        const panda::rendering::OrthographicLens& lens,
+                                        float aspectRatio) -> Result<panda::rendering::RenderCamera>
 {
     auto projection =
-        createPerspectiveProjection(lens.verticalFieldOfViewRadians, aspectRatio, lens.nearPlane, lens.farPlane);
+        panda::math::createOrthographicProjection(lens.height, aspectRatio, lens.nearPlane, lens.farPlane);
     if (!projection)
     {
         return std::unexpected {projection.error()};
@@ -150,18 +169,7 @@ auto SceneRenderViewBuilder::makeCamera(const glm::mat4& world, const Perspectiv
     return makeCameraFromProjection({.world = world, .projection = *projection});
 }
 
-auto SceneRenderViewBuilder::makeCamera(const glm::mat4& world, const OrthographicLens& lens, float aspectRatio)
-    -> Result<RenderCamera>
-{
-    auto projection = createOrthographicProjection(lens.height, aspectRatio, lens.nearPlane, lens.farPlane);
-    if (!projection)
-    {
-        return std::unexpected {projection.error()};
-    }
-    return makeCameraFromProjection({.world = world, .projection = *projection});
-}
-
-auto SceneRenderViewBuilder::activeRenderCamera(float aspectRatio) -> Result<RenderCamera>
+auto SceneRenderViewBuilder::activeRenderCamera(float aspectRatio) -> Result<panda::rendering::RenderCamera>
 {
     const auto cameraIndex = _scene._activeCamera;
     if (!cameraIndex)
@@ -178,16 +186,16 @@ auto SceneRenderViewBuilder::activeRenderCamera(float aspectRatio) -> Result<Ren
     {
         return std::unexpected {updated.error()};
     }
-    return std::visit(::panda::detail::Overloaded {[&](const PerspectiveLens& lens) {
+    return std::visit(::panda::detail::Overloaded {[&](const panda::rendering::PerspectiveLens& lens) {
                                                        return makeCamera(slot.worldMatrix, lens, aspectRatio);
                                                    },
-                                                   [&](const OrthographicLens& lens) {
+                                                   [&](const panda::rendering::OrthographicLens& lens) {
                                                        return makeCamera(slot.worldMatrix, lens, aspectRatio);
                                                    }},
                       *slot.camera);
 }
 
-auto SceneRenderViewBuilder::appendRenderObject(std::size_t index, RenderView& view) -> Result<void>
+auto SceneRenderViewBuilder::appendRenderObject(std::size_t index, panda::rendering::RenderView& view) -> Result<void>
 {
     const auto& slot = _scene.slotAt(index);
     if (!slot.alive || !slot.visible || (!slot.mesh && !slot.light))
@@ -205,13 +213,13 @@ auto SceneRenderViewBuilder::appendRenderObject(std::size_t index, RenderView& v
         view.meshes.push_back(
             {.mesh = slot.mesh->mesh,
              .material = material,
-             .instances = {panda::DrawInstance {.modelMatrix = slot.worldMatrix, .tint = slot.mesh->tint}},
+             .instances = {panda::rendering::DrawInstance {.modelMatrix = slot.worldMatrix, .tint = slot.mesh->tint}},
              .shaderResources = {}});
     }
     return appendLight(index, view);
 }
 
-auto SceneRenderViewBuilder::appendLight(std::size_t index, RenderView& view) -> Result<void>
+auto SceneRenderViewBuilder::appendLight(std::size_t index, panda::rendering::RenderView& view) -> Result<void>
 {
     const auto& slot = _scene.slotAt(index);
     if (!slot.light)
@@ -226,20 +234,21 @@ auto SceneRenderViewBuilder::appendLight(std::size_t index, RenderView& view) ->
     }
     const auto position = glm::vec3 {glm::column(slot.worldMatrix, 3)};
     const auto direction = *rotation * glm::vec3 {0.0F, 0.0F, -1.0F};
-    view.lights.push_back(std::visit(::panda::detail::Overloaded {[&](const DirectionalLightSettings& light) {
-                                                                      return toRenderLight(light, direction);
-                                                                  },
-                                                                  [&](const PointLightSettings& light) {
-                                                                      return toRenderLight(light, position);
-                                                                  },
-                                                                  [&](const SpotLightSettings& light) {
-                                                                      return toRenderLight(light, position, direction);
-                                                                  }},
-                                     *slot.light));
+    view.lights.push_back(
+        std::visit(::panda::detail::Overloaded {[&](const panda::rendering::DirectionalLightSettings& light) {
+                                                    return toRenderLight(light, direction);
+                                                },
+                                                [&](const panda::rendering::PointLightSettings& light) {
+                                                    return toRenderLight(light, position);
+                                                },
+                                                [&](const panda::rendering::SpotLightSettings& light) {
+                                                    return toRenderLight(light, position, direction);
+                                                }},
+                   *slot.light));
     return {};
 }
 
-auto SceneRenderViewBuilder::collectRenderObjects(RenderView& view) -> Result<void>
+auto SceneRenderViewBuilder::collectRenderObjects(panda::rendering::RenderView& view) -> Result<void>
 {
     for (auto index = std::size_t {0}; index < _scene._slots.size(); ++index)
     {
@@ -252,14 +261,14 @@ auto SceneRenderViewBuilder::collectRenderObjects(RenderView& view) -> Result<vo
     return {};
 }
 
-auto SceneRenderViewBuilder::build(float aspectRatio) -> Result<RenderView>
+auto SceneRenderViewBuilder::build(float aspectRatio) -> Result<panda::rendering::RenderView>
 {
     auto camera = activeRenderCamera(aspectRatio);
     if (!camera)
     {
         return std::unexpected {camera.error()};
     }
-    auto view = RenderView {};
+    auto view = panda::rendering::RenderView {};
     view.camera = *camera;
     view.requestedSampleCount = _scene._settings.requestedSampleCount;
     view.ambientColor = _scene._settings.ambientColor;

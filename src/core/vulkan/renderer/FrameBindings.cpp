@@ -10,7 +10,7 @@
 #include <expected>
 #include <limits>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
@@ -129,7 +129,7 @@ auto FrameBindings::getTextureDescriptorSet(std::size_t frameIndex, std::size_t 
     return _textures.getSet(frameIndex, drawIndex);
 }
 
-auto FrameBindings::getTextureSampler(std::size_t frameIndex, const Texture& texture)
+auto FrameBindings::getTextureSampler(std::size_t frameIndex, const panda::resources::Texture& texture)
     -> std::expected<vk::Sampler, Error>
 {
     return _textures.getTextureSampler(frameIndex, texture);
@@ -162,19 +162,20 @@ auto FrameBindings::getDrawInstanceOffset(std::size_t frameIndex, std::size_t dr
     return _buffers.meshInstanceOffset(frameIndex, drawIndex);
 }
 
-auto FrameBindings::getEffectiveAnisotropy(TextureFilteringPreset preset) const noexcept -> float
+auto FrameBindings::getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset preset) const noexcept -> float
 {
     return _textures.getEffectiveAnisotropy(preset);
 }
 
-auto FrameBindings::updateFrame(std::size_t frameIndex, const RenderView& view, vk::ImageView shadowView)
-    -> std::expected<void, Error>
+auto FrameBindings::updateFrame(std::size_t frameIndex,
+                                const panda::rendering::RenderView& view,
+                                vk::ImageView shadowView) -> std::expected<void, Error>
 {
     return updateFrame(frameIndex, view, shadowView, shadowView);
 }
 
 auto FrameBindings::updateFrame(std::size_t frameIndex,
-                                const RenderView& view,
+                                const panda::rendering::RenderView& view,
                                 vk::ImageView shadowArrayView,
                                 vk::ImageView textureFallbackView) -> std::expected<void, Error>
 {
@@ -185,7 +186,7 @@ auto FrameBindings::updateFrame(std::size_t frameIndex,
 }
 
 auto FrameBindings::updateFrameResources(std::size_t frameIndex,
-                                         const RenderView& view,
+                                         const panda::rendering::RenderView& view,
                                          const ShadowAtlasPlan& plan,
                                          FrameViews views) -> std::expected<void, Error>
 {
@@ -201,8 +202,9 @@ auto FrameBindings::updateFrameResources(std::size_t frameIndex,
     return _textures.write(frameIndex, view, views.textureFallback);
 }
 
-auto FrameBindings::updateFrameWithViews(std::size_t frameIndex, const RenderView& view, FrameViews views)
-    -> std::expected<void, Error>
+auto FrameBindings::updateFrameWithViews(std::size_t frameIndex,
+                                         const panda::rendering::RenderView& view,
+                                         FrameViews views) -> std::expected<void, Error>
 {
     if (view.lights.size() > _maxLights)
     {

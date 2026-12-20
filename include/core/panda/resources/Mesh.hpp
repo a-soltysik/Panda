@@ -12,7 +12,7 @@
 #include <span>
 #include <vector>
 
-namespace panda
+namespace panda::resources
 {
 class Mesh;
 }
@@ -20,18 +20,22 @@ class Mesh;
 namespace std
 {
 template <>
-struct hash<panda::Mesh>;
+struct hash<panda::resources::Mesh>;
 }
 
-namespace panda
-{
-class ResourceManager;
-class UploadBatch;
-
-namespace detail
+namespace panda::detail
 {
 class MeshResource;
 }
+
+namespace panda::geometry
+{
+struct VertexAttribute;
+}
+
+namespace panda::resources
+{
+class ResourceManager;
 
 /// @brief Integer width used by a mesh's indices.
 enum class MeshIndexType : std::uint8_t
@@ -44,7 +48,7 @@ enum class MeshIndexType : std::uint8_t
 struct MeshIndexDesc
 {
     /// Number of indices; must be nonzero when an index description is present.
-    std::uint32_t count {0};
+    std::uint32_t count;
     /// Width of each index element.
     MeshIndexType type {MeshIndexType::UInt16};
 };
@@ -53,14 +57,14 @@ struct MeshIndexDesc
 struct MeshDesc
 {
     /// Number of vertices; must be nonzero.
-    std::uint32_t vertexCount {0};
+    std::uint32_t vertexCount;
     /// Number of bytes between the starts of consecutive vertices; must be nonzero.
-    std::uint32_t vertexStrideBytes {0};
+    std::uint32_t vertexStrideBytes;
     /// Index storage; absence creates a non-indexed mesh.
-    std::optional<MeshIndexDesc> indices;
+    std::optional<MeshIndexDesc> indices {};
     /// Optional attributes in each vertex. An empty list creates upload-only storage.
     /// When present, Position is required and semantic/format pairs must match the standard shader meaning.
-    std::vector<VertexAttribute> attributes;
+    std::vector<geometry::VertexAttribute> attributes {};
 };
 
 /// @brief Copyable owner of a mesh's vertex and optional index storage.
@@ -94,7 +98,7 @@ public:
     [[nodiscard]] auto getVertexStrideBytes() const noexcept -> std::uint32_t;
     /// @brief Returns a view of this mesh's declared attributes, or an empty view for an upload-only/invalid mesh.
     /// The view remains valid while any copy of this mesh retains its resource.
-    [[nodiscard]] auto getVertexAttributes() const noexcept -> std::span<const VertexAttribute>;
+    [[nodiscard]] auto getVertexAttributes() const noexcept -> std::span<const geometry::VertexAttribute>;
     /// @brief Returns the vertex storage size in bytes, or zero for an empty handle.
     [[nodiscard]] auto getVertexSizeBytes() const noexcept -> std::uint64_t;
     /// @brief Returns the index count, or zero for an empty or non-indexed mesh.
@@ -106,10 +110,10 @@ public:
 
 private:
     friend class ResourceManager;
-    friend class detail::MeshResource;
-    friend struct std::hash<panda::Mesh>;
-    explicit Mesh(std::shared_ptr<detail::MeshResource> resource);
-    std::shared_ptr<detail::MeshResource> _resource;
+    friend class panda::detail::MeshResource;
+    friend struct std::hash<panda::resources::Mesh>;
+    explicit Mesh(std::shared_ptr<panda::detail::MeshResource> resource);
+    std::shared_ptr<panda::detail::MeshResource> _resource;
     std::uint64_t _id {0};
 };
 }
@@ -118,11 +122,11 @@ namespace std
 {
 template <>
 /// @brief Hashes Mesh handles for unordered containers.
-struct hash<panda::Mesh>
+struct hash<panda::resources::Mesh>
 {
     /// @brief Computes a hash consistent with Mesh equality.
     /// @param mesh Mesh handle to hash.
     /// @return Hash value for the handle's resource identity.
-    [[nodiscard]] auto operator()(const panda::Mesh& mesh) const noexcept -> std::size_t;
+    [[nodiscard]] auto operator()(const panda::resources::Mesh& mesh) const noexcept -> std::size_t;
 };
 }

@@ -16,7 +16,7 @@
 #include <numbers>
 #include <optional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Mesh.hpp>
@@ -31,6 +31,18 @@
 
 namespace panda::tools::debug
 {
+using panda::geometry::Geometry;
+using panda::rendering::AlphaMode;
+using panda::rendering::Material;
+using panda::rendering::MaterialModel;
+using panda::rendering::MeshDraw;
+using panda::rendering::RenderCamera;
+using panda::rendering::RenderFace;
+using panda::rendering::RenderView;
+using panda::resources::Mesh;
+using panda::resources::ResourceManager;
+using panda::submission::UploadBatch;
+
 namespace
 {
 constexpr auto lineWidthMeters = 0.008F;
@@ -105,12 +117,12 @@ auto unprojectPoint(const glm::mat4& inverseViewProjection, glm::vec2 ndc) -> Re
     return glm::vec3 {homogeneous} / homogeneous.w;
 }
 
-void addVertex(Geometry& geometry, glm::vec3 position, glm::vec4 color)
+void addVertex(panda::geometry::Geometry& geometry, glm::vec3 position, glm::vec4 color)
 {
-    geometry.vertices.push_back({.position = position, .color = color});
+    geometry.vertices.push_back({.position = position, .normal = {}, .color = color});
 }
 
-void addQuad(Geometry& geometry, const Quad& quad, glm::vec4 color)
+void addQuad(panda::geometry::Geometry& geometry, const Quad& quad, glm::vec4 color)
 {
     addVertex(geometry, quad[0], color);
     addVertex(geometry, quad[1], color);
@@ -121,7 +133,7 @@ void addQuad(Geometry& geometry, const Quad& quad, glm::vec4 color)
 }
 
 template <typename Camera>
-void addLine(Geometry& geometry, const DebugLine& line, const Camera& camera)
+void addLine(panda::geometry::Geometry& geometry, const DebugLine& line, const Camera& camera)
 {
     const auto direction = line.end - line.start;
     if (glm::dot(direction, direction) < minimumLineLengthSquared)
@@ -145,7 +157,7 @@ void addLine(Geometry& geometry, const DebugLine& line, const Camera& camera)
 }
 
 template <typename Command, typename Camera>
-void appendVectorArrowHead(Geometry& geometry,
+void appendVectorArrowHead(panda::geometry::Geometry& geometry,
                            const Command& command,
                            const VectorArrowHead& head,
                            const Camera& camera)
@@ -221,26 +233,27 @@ auto isValidCommand(const Command& command, bool needsSize, bool needsLineThickn
            (!needsLineThickness || (isFinite(command.lineThicknessMeters) && command.lineThicknessMeters > 0.0F));
 }
 
-auto makeMeshDraw(Mesh mesh, bool depthTest) -> MeshDraw
+auto makeMeshDraw(panda::resources::Mesh mesh, bool depthTest) -> panda::rendering::MeshDraw
 {
-    auto material = Material {};
-    material.model = MaterialModel::Unlit;
-    material.alphaMode = AlphaMode::Blend;
-    material.renderFace = RenderFace::Both;
-    return MeshDraw {.mesh = std::move(mesh),
-                     .material = std::move(material),
-                     .shaderResources = std::nullopt,
-                     .depthTest = depthTest};
+    auto material = panda::rendering::Material {};
+    material.model = panda::rendering::MaterialModel::Unlit;
+    material.alphaMode = panda::rendering::AlphaMode::Blend;
+    material.renderFace = panda::rendering::RenderFace::Both;
+    return panda::rendering::MeshDraw {.mesh = std::move(mesh),
+                                       .material = std::move(material),
+                                       .shaderResources = std::nullopt,
+                                       .depthTest = depthTest};
 }
 
 struct UploadContext
 {
-    const ResourceManager& resources;
-    UploadBatch& batch;
-    std::vector<MeshDraw> draws;
+    const panda::resources::ResourceManager& resources;
+    panda::submission::UploadBatch& batch;
+    std::vector<panda::rendering::MeshDraw> draws;
 };
 
-auto addGeometryToBatch(UploadContext& upload, const Geometry& geometry, bool depthTest) -> Result<void>
+auto addGeometryToBatch(UploadContext& upload, const panda::geometry::Geometry& geometry, bool depthTest)
+    -> Result<void>
 {
     if (geometry.vertices.empty())
     {
@@ -259,10 +272,10 @@ auto addGeometryToBatch(UploadContext& upload, const Geometry& geometry, bool de
     return {};
 }
 
-auto createPendingDraws(const ResourceManager& resources,
-                        UploadBatch& batch,
-                        const Geometry& tested,
-                        const Geometry& overlay) -> Result<std::vector<MeshDraw>>
+auto createPendingDraws(const panda::resources::ResourceManager& resources,
+                        panda::submission::UploadBatch& batch,
+                        const panda::geometry::Geometry& tested,
+                        const panda::geometry::Geometry& overlay) -> Result<std::vector<panda::rendering::MeshDraw>>
 {
     auto upload = UploadContext {.resources = resources, .batch = batch, .draws = {}};
     if (const auto added = addGeometryToBatch(upload, tested, true); !added)
@@ -276,7 +289,9 @@ auto createPendingDraws(const ResourceManager& resources,
     return std::move(upload.draws);
 }
 
-auto submitAndAppend(UploadBatch& batch, std::vector<MeshDraw> draws, RenderView& view) -> Result<void>
+auto submitAndAppend(panda::submission::UploadBatch& batch,
+                     std::vector<panda::rendering::MeshDraw> draws,
+                     panda::rendering::RenderView& view) -> Result<void>
 {
     if (draws.empty())
     {
@@ -295,7 +310,7 @@ auto submitAndAppend(UploadBatch& batch, std::vector<MeshDraw> draws, RenderView
 }
 }
 
-auto Draw::makeCameraBasis(const RenderCamera& camera) -> Result<CameraBasis>
+auto Draw::makeCameraBasis(const panda::rendering::RenderCamera& camera) -> Result<CameraBasis>
 {
     if (!isFinite(camera.position))
     {
@@ -377,7 +392,7 @@ void Draw::label(glm::vec3 topLeft, std::string_view text, LabelStyle style)
                          .text = std::string {text}});
 }
 
-void Draw::appendLineGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera)
+void Draw::appendLineGeometry(panda::geometry::Geometry& geometry, const Command& command, const CameraBasis& camera)
 {
     addLine(geometry,
             DebugLine {.start = command.start,
@@ -387,7 +402,7 @@ void Draw::appendLineGeometry(Geometry& geometry, const Command& command, const 
             camera);
 }
 
-void Draw::appendArrowGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera)
+void Draw::appendArrowGeometry(panda::geometry::Geometry& geometry, const Command& command, const CameraBasis& camera)
 {
     const auto length = glm::length(command.end);
     if (length <= minimumVectorLength)
@@ -414,7 +429,7 @@ void Draw::appendArrowGeometry(Geometry& geometry, const Command& command, const
                           camera);
 }
 
-void Draw::appendPointGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera)
+void Draw::appendPointGeometry(panda::geometry::Geometry& geometry, const Command& command, const CameraBasis& camera)
 {
     const auto half = command.size * 0.5F;
     addLine(geometry,
@@ -429,7 +444,7 @@ void Draw::appendPointGeometry(Geometry& geometry, const Command& command, const
             camera);
 }
 
-void Draw::appendSphereGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera)
+void Draw::appendSphereGeometry(panda::geometry::Geometry& geometry, const Command& command, const CameraBasis& camera)
 {
     static constexpr auto axes = std::array {
         std::pair {glm::vec3 {1.0F, 0.0F, 0.0F}, glm::vec3 {0.0F, 1.0F, 0.0F}},
@@ -454,7 +469,8 @@ void Draw::appendSphereGeometry(Geometry& geometry, const Command& command, cons
     }
 }
 
-auto Draw::appendLabelGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera) -> Result<void>
+auto Draw::appendLabelGeometry(panda::geometry::Geometry& geometry, const Command& command, const CameraBasis& camera)
+    -> Result<void>
 {
     if (command.text.empty())
     {
@@ -476,7 +492,8 @@ auto Draw::appendLabelGeometry(Geometry& geometry, const Command& command, const
     return {};
 }
 
-auto Draw::appendCommand(Geometry& geometry, const Command& command, const CameraBasis& camera) -> Result<void>
+auto Draw::appendCommand(panda::geometry::Geometry& geometry, const Command& command, const CameraBasis& camera)
+    -> Result<void>
 {
     switch (command.kind)
     {
@@ -500,8 +517,8 @@ auto Draw::appendCommand(Geometry& geometry, const Command& command, const Camer
 
 auto Draw::appendCommands(const std::vector<Command>& commands,
                           const CameraBasis& camera,
-                          Geometry& tested,
-                          Geometry& overlay) -> Result<void>
+                          panda::geometry::Geometry& tested,
+                          panda::geometry::Geometry& overlay) -> Result<void>
 {
     for (const auto& command : commands)
     {
@@ -523,9 +540,9 @@ auto Draw::appendCommands(const std::vector<Command>& commands,
 }
 
 auto Draw::buildGeometry(const std::vector<Command>& commands,
-                         const RenderCamera& camera,
-                         Geometry& tested,
-                         Geometry& overlay) -> Result<void>
+                         const panda::rendering::RenderCamera& camera,
+                         panda::geometry::Geometry& tested,
+                         panda::geometry::Geometry& overlay) -> Result<void>
 {
     const auto cameraBasis = makeCameraBasis(camera);
     if (!cameraBasis)
@@ -535,7 +552,7 @@ auto Draw::buildGeometry(const std::vector<Command>& commands,
     return appendCommands(commands, *cameraBasis, tested, overlay);
 }
 
-auto Draw::appendTo(const Engine& engine, RenderView& view) const -> Result<void>
+auto Draw::appendTo(const Engine& engine, panda::rendering::RenderView& view) const -> Result<void>
 {
     const auto& resources = engine.getResourceManager();
     const auto& submissions = engine.getSubmissionManager();
@@ -543,8 +560,8 @@ auto Draw::appendTo(const Engine& engine, RenderView& view) const -> Result<void
     {
         return {};
     }
-    auto tested = Geometry {};
-    auto overlay = Geometry {};
+    auto tested = panda::geometry::Geometry {};
+    auto overlay = panda::geometry::Geometry {};
     if (const auto built = buildGeometry(_commands, view.camera, tested, overlay); !built)
     {
         return built;

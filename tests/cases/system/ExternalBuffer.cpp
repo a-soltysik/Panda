@@ -4,14 +4,14 @@
 #include <cstddef>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/interop/ExternalBuffer.hpp>
 #include <panda/interop/ExternalSemaphoreHandle.hpp>
 #include <panda/resources/Buffer.hpp>
 
 TEST(ExternalBufferSystem, DefaultConstructsAnEmptyOwner)
 {
-    const auto empty = panda::ExternalBuffer {};
+    const auto empty = panda::interop::ExternalBuffer {};
     EXPECT_FALSE(empty.isValid());
     EXPECT_FALSE(empty.hasSemaphore());
 }
@@ -27,8 +27,8 @@ TEST(ExternalBufferSystem, CreatesDedicatedBufferAndOwnsPlatformHandle)
     }
     ASSERT_TRUE(context) << context.error().message;
 
-    auto created =
-        context->getExternalBufferManager().createBuffer({.sizeBytes = 1024, .usage = ::panda::BufferUsage::Storage});
+    auto created = context->getExternalBufferManager().createBuffer(
+        {.sizeBytes = 1024, .usage = ::panda::resources::BufferUsage::Storage});
     if (!created && created.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << created.error().message;
@@ -44,12 +44,12 @@ TEST(ExternalBufferSystem, CreatesDedicatedBufferAndOwnsPlatformHandle)
 #ifdef _WIN32
     if (created->hasSemaphore())
     {
-        EXPECT_EQ(created->getSemaphoreHandle().getType(), panda::ExternalSemaphoreHandleType::OpaqueWin32);
+        EXPECT_EQ(created->getSemaphoreHandle().getType(), panda::interop::ExternalSemaphoreHandleType::OpaqueWin32);
     }
 #elifdef __linux__
     if (created->hasSemaphore())
     {
-        EXPECT_EQ(created->getSemaphoreHandle().getType(), panda::ExternalSemaphoreHandleType::OpaqueFd);
+        EXPECT_EQ(created->getSemaphoreHandle().getType(), panda::interop::ExternalSemaphoreHandleType::OpaqueFd);
     }
 #endif
     auto memoryHandle = created->takeMemoryHandle();
@@ -85,15 +85,20 @@ TEST(ExternalBufferSystem, RejectsOrdinaryAndForeignEngineBuffers)
     {
         GTEST_SKIP() << "Both Engines must select the same Vulkan device";
     }
+    if (!owner->getFeatures().externalSemaphoreExportEnabled)
+    {
+        GTEST_SKIP() << "External semaphore export is unavailable on the selected device";
+    }
 
-    auto ordinary = owner->getResourceManager().createBuffer({.sizeBytes = 64, .usage = ::panda::BufferUsage::Storage});
+    auto ordinary =
+        owner->getResourceManager().createBuffer({.sizeBytes = 64, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(ordinary) << ordinary.error().message;
     const auto ordinaryRelease = owner->getExternalBufferManager().releaseToExternal(*ordinary);
     ASSERT_FALSE(ordinaryRelease);
     EXPECT_EQ(ordinaryRelease.error().code, panda::ErrorCode::InvalidArgument);
 
     auto external = foreignOwner->getExternalBufferManager().createBuffer(
-        {.sizeBytes = 64, .usage = ::panda::BufferUsage::Storage});
+        {.sizeBytes = 64, .usage = ::panda::resources::BufferUsage::Storage});
     if (!external && external.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << external.error().message;
@@ -130,7 +135,8 @@ TEST(ExternalBufferSystem, ReleaseSignalsTimelineAndPreventsVulkanUploadsUntilAc
 
     auto& externalBuffers = context->getExternalBufferManager();
     auto buffer = externalBuffers.createBuffer(
-        {.sizeBytes = 1024, .usage = ::panda::BufferUsage::Storage | ::panda::BufferUsage::TransferDestination});
+        {.sizeBytes = 1024,
+         .usage = ::panda::resources::BufferUsage::Storage | ::panda::resources::BufferUsage::TransferDestination});
     if (!buffer && buffer.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << buffer.error().message;

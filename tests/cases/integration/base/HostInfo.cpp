@@ -4,7 +4,7 @@
 
 TEST(HostInfo, ReturnsNonEmptyCpuModelWhenAvailable)
 {
-    const auto info = panda::getHostInfo();
+    const auto info = panda::diagnostics::getHostInfo();
 
 #if defined(_WIN32) || defined(__linux__)
     EXPECT_TRUE(info.cpuModel.has_value());

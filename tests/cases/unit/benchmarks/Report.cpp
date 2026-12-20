@@ -26,8 +26,8 @@ TEST(BenchmarkReport, SerializesSchemaMetadataAndPerFrameCpuAndGpuStatistics)
     report.requestedLightCount = 200;
     report.requestedShadowedLightCount = 65;
     report.requestedPresentationMode = panda::EngineOptions::PresentationMode::Mailbox;
-    report.requestedSampleCount = panda::SampleCount::Four;
-    report.requestedTextureFilteringPreset = panda::TextureFilteringPreset::Anisotropic8x;
+    report.requestedSampleCount = panda::rendering::SampleCount::Four;
+    report.requestedTextureFilteringPreset = panda::rendering::TextureFilteringPreset::Anisotropic8x;
     report.requestedWarmup = std::chrono::seconds {2};
     report.requestedMeasurement = std::chrono::seconds {4};
     report.requestedRuns = 1;

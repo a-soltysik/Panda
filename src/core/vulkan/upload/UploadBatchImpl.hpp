@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
 #include <span>
@@ -47,15 +47,15 @@ public:
                              std::span<const std::byte> indexBytes) -> Result<void>;
     [[nodiscard]] auto write(const std::shared_ptr<TextureResource>& destination,
                              std::span<const std::byte> bytes,
-                             const TextureUploadRegion& region) -> Result<void>;
-    [[nodiscard]] auto submit() -> Result<CompletionPoint>;
+                             const panda::submission::TextureUploadRegion& region) -> Result<void>;
+    [[nodiscard]] auto submit() -> Result<panda::submission::CompletionPoint>;
 
 private:
     struct TextureMipWriteRequest
     {
         std::shared_ptr<TextureResource> destination;
         std::span<const std::byte> bytes;
-        TextureUploadRegion region;
+        panda::submission::TextureUploadRegion region;
         std::uint32_t rowLength;
         std::uint64_t bufferOffsetAlignment;
         bool reserved;
@@ -81,9 +81,10 @@ private:
         -> Result<std::vector<batch_upload::UploadOperation>>;
     [[nodiscard]] auto prepareTextureMipWrite(const std::shared_ptr<TextureResource>& destination,
                                               std::span<const std::byte> bytes,
-                                              const TextureUploadRegion& region) -> Result<TextureMipWriteRequest>;
+                                              const panda::submission::TextureUploadRegion& region)
+        -> Result<TextureMipWriteRequest>;
     [[nodiscard]] auto isTextureMipWriteDuplicate(const std::shared_ptr<TextureResource>& destination,
-                                                  const TextureUploadRegion& region,
+                                                  const panda::submission::TextureUploadRegion& region,
                                                   bool alreadyInBatch) const -> bool;
     [[nodiscard]] auto hasTexture(const std::shared_ptr<TextureResource>& texture) const -> bool;
     [[nodiscard]] auto hasTextureMip(const std::shared_ptr<TextureResource>& texture,
@@ -92,10 +93,11 @@ private:
     [[nodiscard]] auto appendGeneratedTextureMips(const TextureMipWriteRequest& request) -> Result<void>;
     [[nodiscard]] auto appendGeneratedEnvironmentFace(const std::shared_ptr<TextureResource>& destination,
                                                       std::span<const std::byte> bytes,
-                                                      const TextureUploadRegion& region) -> Result<void>;
+                                                      const panda::submission::TextureUploadRegion& region)
+        -> Result<void>;
     [[nodiscard]] auto createGeneratedEnvironmentFace(const std::shared_ptr<TextureResource>& destination,
                                                       std::span<const std::byte> bytes,
-                                                      const TextureUploadRegion& region)
+                                                      const panda::submission::TextureUploadRegion& region)
         -> Result<std::vector<std::uint16_t>>;
     [[nodiscard]] auto getOrCreateGeneratedEnvironmentWrite(const std::shared_ptr<TextureResource>& destination)
         -> Result<GeneratedEnvironmentWrite*>;

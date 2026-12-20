@@ -7,7 +7,7 @@
 #include <glm/geometric.hpp>
 #include <optional>
 #include <panda/Overloaded.hpp>
-#include <panda/physics/PhysicsWorld.hpp>
+#include <panda/physics/World.hpp>
 #include <variant>
 
 namespace panda::physics::detail

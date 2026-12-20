@@ -27,7 +27,7 @@ public:
     auto operator=(ComputeBackend&&) -> ComputeBackend& = delete;
     virtual ~ComputeBackend() = default;
 
-    [[nodiscard]] virtual auto getBuffer() const -> panda::Buffer = 0;
+    [[nodiscard]] virtual auto getBuffer() const -> panda::resources::Buffer = 0;
     virtual void update(float deltaSeconds) = 0;
 };
 

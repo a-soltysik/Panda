@@ -11,8 +11,8 @@
 #include <concepts>
 #include <cstdint>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/Error.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/rendering/PerformanceManager.hpp>
 #include <panda/rendering/WindowRenderer.hpp>
 #include <span>
@@ -53,13 +53,14 @@ static_assert(!std::is_copy_assignable_v<panda::Engine>);
 static_assert(!std::is_move_assignable_v<panda::Engine>);
 static_assert(HasWindowRenderer<panda::Engine>);
 static_assert(std::same_as<decltype(std::declval<const panda::Engine&>().getFeatures()), panda::EngineFeatures>);
-static_assert(
-    std::same_as<decltype(std::declval<panda::Engine&>().getPerformanceManager()), panda::PerformanceManager&>);
-static_assert(
-    std::same_as<decltype(std::declval<const panda::Engine&>().getWindowRenderer()), const panda::WindowRenderer&>);
+static_assert(std::same_as<decltype(std::declval<panda::Engine&>().getPerformanceManager()),
+                           panda::rendering::PerformanceManager&>);
+static_assert(std::same_as<decltype(std::declval<const panda::Engine&>().getWindowRenderer()),
+                           const panda::rendering::WindowRenderer&>);
 static_assert(std::same_as<decltype(panda::Engine::create()), panda::Result<panda::Engine>>);
-static_assert(std::same_as<decltype(panda::Engine::createWithSurface(std::declval<const panda::WindowSurface&>())),
-                           panda::Result<panda::Engine>>);
+static_assert(
+    std::same_as<decltype(panda::Engine::createWithSurface(std::declval<const panda::vulkan::WindowSurface&>())),
+                 panda::Result<panda::Engine>>);
 
 auto makeLayer(std::string_view name) -> VkLayerProperties
 {

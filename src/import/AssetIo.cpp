@@ -5,7 +5,7 @@
 #include <expected>
 #include <filesystem>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <string>
 #include <string_view>
 #include <system_error>

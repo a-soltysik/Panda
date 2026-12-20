@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <span>
 #include <string>
 #include <vector>

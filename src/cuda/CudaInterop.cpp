@@ -4,9 +4,9 @@
 #include <expected>
 #include <optional>
 #include <panda/DeviceUuid.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/interop/ExternalBuffer.hpp>
 #include <panda/interop/ExternalMemoryHandle.hpp>
 #include <panda/interop/ExternalSemaphoreHandle.hpp>
@@ -88,7 +88,7 @@ void reportCleanupFailure(std::int32_t status, std::string_view message) noexcep
     }
 }
 
-auto validateExternalBuffer(const ExternalBuffer& buffer, const DeviceUuid& deviceUuid) -> Result<void>
+auto validateExternalBuffer(const panda::interop::ExternalBuffer& buffer, const DeviceUuid& deviceUuid) -> Result<void>
 {
     if (!buffer.isValid() || !buffer.getMemoryHandle().isValid() ||
         buffer.getAllocationSize() < buffer.getSizeBytes() || buffer.getSizeBytes() == 0)
@@ -105,7 +105,7 @@ auto validateExternalBuffer(const ExternalBuffer& buffer, const DeviceUuid& devi
 
 auto importNativeBuffer(const NativeSession& nativeSession,
                         ExternalMemoryHandleImport handle,
-                        const ExternalBuffer& buffer) -> Result<NativeExternalBufferResult>
+                        const panda::interop::ExternalBuffer& buffer) -> Result<NativeExternalBufferResult>
 {
     const auto imported = detail::importExternalBuffer(
         nativeSession,
@@ -119,7 +119,7 @@ auto importNativeBuffer(const NativeSession& nativeSession,
     return checkNativeBufferImport(nativeSession, imported);
 }
 
-auto importNativeSemaphore(const NativeSession& nativeSession, const ExternalSemaphoreHandle& handle)
+auto importNativeSemaphore(const NativeSession& nativeSession, const panda::interop::ExternalSemaphoreHandle& handle)
     -> Result<std::optional<NativeExternalSemaphoreResult>>
 {
     if (!handle.isValid())

@@ -12,7 +12,7 @@
 #include <optional>
 #include <panda/resources/PixelFormat.hpp>
 
-namespace panda
+namespace panda::resources
 {
 class Texture;
 }
@@ -20,10 +20,15 @@ class Texture;
 namespace std
 {
 template <>
-struct hash<panda::Texture>;
+struct hash<panda::resources::Texture>;
 }
 
-namespace panda
+namespace panda::detail
+{
+class TextureResource;
+}
+
+namespace panda::resources
 {
 class ResourceManager;
 
@@ -95,32 +100,35 @@ enum class TextureMipmapFilterMode : std::uint8_t
 struct TextureSamplerDesc
 {
     /// Optional filter used when shrinking the image; absence follows the Engine preset.
-    std::optional<TextureFilterMode> minFilter;
+    std::optional<TextureFilterMode> minFilter {};
     /// Optional filter used when enlarging the image; absence follows the Engine preset.
-    std::optional<TextureFilterMode> magFilter;
+    std::optional<TextureFilterMode> magFilter {};
     /// Optional filter between mip levels; absence follows the Engine preset.
-    std::optional<TextureMipmapFilterMode> mipmapFilter;
+    std::optional<TextureMipmapFilterMode> mipmapFilter {};
     /// Optional horizontal addressing; absence follows TextureDesc::addressMode.
-    std::optional<TextureAddressMode> addressModeU;
+    std::optional<TextureAddressMode> addressModeU {};
     /// Optional vertical addressing; absence follows TextureDesc::addressMode.
-    std::optional<TextureAddressMode> addressModeV;
+    std::optional<TextureAddressMode> addressModeV {};
 };
+}
 
-namespace detail
+namespace panda::detail
 {
 inline constexpr auto defaultSpecularEnvironmentSamplesPerTexel = std::uint32_t {128};
 class TextureResource;
 }
 
+namespace panda::resources
+{
 /// @brief Creation parameters for one fixed-size, optimal-tiled 2D image or cubemap.
 struct TextureDesc
 {
     /// Nonzero extent in texels; x is width and y is height.
     glm::uvec2 extent;
     /// Concrete format from Panda's supported catalog.
-    PixelFormat format {PixelFormat::Undefined};
+    PixelFormat format;
     /// Combination of supported texture operations; must include Sampled for its default view.
-    TextureUsage usage {TextureUsage::None};
+    TextureUsage usage;
     /// Single level by default; supplied and generated policies allocate the full mip chain.
     TextureMipPolicy mipPolicy {TextureMipPolicy::SingleLevel};
     /// Nonzero GGX importance samples per output texel for GenerateSpecularEnvironment;
@@ -132,7 +140,7 @@ struct TextureDesc
     TextureType type {TextureType::Texture2D};
     /// Optional per-texture sampler overrides. Unspecified filter fields use the Engine preset;
     /// unspecified address axes use addressMode.
-    std::optional<TextureSamplerDesc> sampler = std::nullopt;
+    std::optional<TextureSamplerDesc> sampler {};
 };
 
 /// @brief Copyable resource owner. Engine outlives every copy.
@@ -173,10 +181,10 @@ public:
 
 private:
     friend class ResourceManager;
-    friend class detail::TextureResource;
-    friend struct std::hash<panda::Texture>;
-    explicit Texture(std::shared_ptr<detail::TextureResource> resource);
-    std::shared_ptr<detail::TextureResource> _resource;
+    friend class panda::detail::TextureResource;
+    friend struct std::hash<panda::resources::Texture>;
+    explicit Texture(std::shared_ptr<panda::detail::TextureResource> resource);
+    std::shared_ptr<panda::detail::TextureResource> _resource;
     std::uint64_t _id {0};
 };
 
@@ -206,11 +214,11 @@ namespace std
 {
 template <>
 /// @brief Hashes Texture handles for unordered containers.
-struct hash<panda::Texture>
+struct hash<panda::resources::Texture>
 {
     /// @brief Computes a hash consistent with Texture equality.
     /// @param texture Texture handle to hash.
     /// @return Hash value for the handle's resource identity.
-    [[nodiscard]] auto operator()(const panda::Texture& texture) const noexcept -> std::size_t;
+    [[nodiscard]] auto operator()(const panda::resources::Texture& texture) const noexcept -> std::size_t;
 };
 }

@@ -10,8 +10,8 @@
 
 TEST(UploadBatchDeathTest, EmptyHandleAllowsOnlyValidityQuery)
 {
-    auto batch = panda::UploadBatch {};
-    const auto target = panda::Buffer {};
+    auto batch = panda::submission::UploadBatch {};
+    const auto target = panda::resources::Buffer {};
     const auto bytes = std::array {std::byte {1}};
     EXPECT_FALSE(batch.isValid());
     EXPECT_DEATH(std::ignore = batch.write(target, 0, bytes), "Cannot use an empty or moved-from UploadBatch");
@@ -20,10 +20,10 @@ TEST(UploadBatchDeathTest, EmptyHandleAllowsOnlyValidityQuery)
 
 TEST(UploadBatchDeathTest, EmptyHandleRejectsTextureWrites)
 {
-    auto batch = panda::UploadBatch {};
-    const auto target = panda::Texture {};
+    auto batch = panda::submission::UploadBatch {};
+    const auto target = panda::resources::Texture {};
     const auto bytes = std::array {std::byte {1}};
-    const auto region = panda::TextureUploadRegion {};
+    const auto region = panda::submission::TextureUploadRegion {};
 
     EXPECT_DEATH(std::ignore = batch.write(target, bytes), "Cannot use an empty or moved-from UploadBatch");
     EXPECT_DEATH(std::ignore = batch.write(target, bytes, region), "Cannot use an empty or moved-from UploadBatch");
@@ -32,15 +32,15 @@ TEST(UploadBatchDeathTest, EmptyHandleRejectsTextureWrites)
 
 TEST(UploadBatchDeathTest, EmptyHandleRejectsMeshWrite)
 {
-    auto batch = panda::UploadBatch {};
-    const auto target = panda::Mesh {};
+    auto batch = panda::submission::UploadBatch {};
+    const auto target = panda::resources::Mesh {};
     EXPECT_DEATH(std::ignore = batch.write(target, {}, {}), "Cannot use an empty or moved-from UploadBatch");
     EXPECT_FALSE(batch.isValid());
 }
 
 TEST(UploadBatchDeathTest, MovingAndReplacingEmptyHandlesPreservesInvalidState)
 {
-    auto original = panda::UploadBatch {};
+    auto original = panda::submission::UploadBatch {};
     auto moved = std::move(original);
     // The wrapper intentionally supports querying an empty moved-from handle.
     // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move,hicpp-invalid-access-moved)

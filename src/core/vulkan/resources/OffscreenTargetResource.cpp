@@ -8,8 +8,8 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
-#include <panda/base/Error.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
+#include <panda/Error.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <utility>
 
 #include "resources/TextureResource.hpp"
@@ -22,7 +22,7 @@ OffscreenTargetResource::OffscreenTargetResource(std::shared_ptr<TextureResource
 {
 }
 
-auto OffscreenTargetResource::getResource(const OffscreenTarget& target)
+auto OffscreenTargetResource::getResource(const panda::rendering::OffscreenTarget& target)
     -> const std::shared_ptr<OffscreenTargetResource>&
 {
     return target._resource;
@@ -30,7 +30,7 @@ auto OffscreenTargetResource::getResource(const OffscreenTarget& target)
 
 auto OffscreenTargetResource::create(const vk::raii::Device& device,
                                      core::vulkan::resources::MemoryPool& pool,
-                                     const OffscreenTargetDesc& description)
+                                     const panda::rendering::OffscreenTargetDesc& description)
     -> Result<std::shared_ptr<OffscreenTargetResource>>
 {
     if (description.extent.x == 0 || description.extent.y == 0)

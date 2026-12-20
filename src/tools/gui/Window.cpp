@@ -1,6 +1,6 @@
-#include "panda/tools/gui/Window.hpp"
+#include "panda/window/Window.hpp"
 
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
 #include "GlfwSession.hpp"
 
@@ -17,7 +17,7 @@
 #include <memory>
 #include <panda/Stopwatch.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/vulkan/Error.hpp>
 #include <ranges>
 #include <source_location>
@@ -28,7 +28,7 @@
 #include <vector>
 #include <vulkan/vulkan.hpp>
 
-namespace panda::tools
+namespace panda::window
 {
 namespace
 {
@@ -426,7 +426,7 @@ auto Window::createSurface(vk::Instance instance) const -> Result<vk::SurfaceKHR
     }
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {panda::makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     return surface;
 }

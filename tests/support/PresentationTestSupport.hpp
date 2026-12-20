@@ -15,7 +15,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
 #include <span>
 #include <tuple>

@@ -14,7 +14,7 @@
 #include <list>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <utility>
 

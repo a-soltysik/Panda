@@ -1,4 +1,4 @@
-#include "panda/diagnostics/Logger.hpp"
+#include "panda/diagnostics/log/Logger.hpp"
 
 #include <algorithm>
 #include <atomic>

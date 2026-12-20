@@ -42,7 +42,7 @@ and physics alternately overwrite the same authoritative state within one step.
 
 Use a configurable fixed simulation time step, defaulting to 1/60 second, and
 default gravity (0,-9.81,0) m/s², independent of rendering frequency. The application
-calls `PhysicsWorld::update(elapsed, prepareStep)` with finite nonnegative
+calls `World::update(elapsed, prepareStep)` with finite nonnegative
 `std::chrono::duration<double>` time. Its default period is seconds. The world stores pending
 seconds as a double. The solver interval is a `std::chrono::duration<float>` set by
 `setFixedTimeStep` between updates.
@@ -57,7 +57,7 @@ reports a post-commit publication error. Exceptions become `BackendFailure`.
 Earlier ticks and callback edits remain in effect. Recursive stepping and clock
 changes during an update return `InvalidArgument`.
 
-`PhysicsWorld::step()` advances one tick independently of the backlog. Both paths
+`World::step()` advances one tick independently of the backlog. Both paths
 advance the simulation only on commit. An update consumes the interval when the
 callback commits a step, even if later Scene publication fails and returns an
 error. Repair any partially synchronized scene before continuing. More substeps
@@ -92,14 +92,14 @@ the physics target has no Scene dependency. Physics operations are public, so an
 application-owned integration can read body state, set poses and step the world
 without linking `Panda::Scene`. The optional `Panda::PhysicsScene` target provides
 `SceneBinding` for root, identity-scale Scene entities. Its bound Scene and
-PhysicsWorld must outlive the binding and must not move while it exists. The
+World must outlive the binding and must not move while it exists. The
 binding stores non-owning references, so keeping both owners alive is the
 application's responsibility. The application calls `SceneBinding::step` from its
 update callback when it wants the adapter to sample and publish poses. Publication
 stops at the first error. Static pose is fixed until explicit
 reconfiguration. The adapter detects missing/deleted entities and detaches with a
 diagnostic; it does not recreate them. Scene gizmos request teleports/targets through
-the PhysicsWorld rather than writing an authoritative dynamic pose directly.
+the World rather than writing an authoritative dynamic pose directly.
 
 Dynamic teleport clears velocity by default; `TeleportVelocity::Keep` is explicit. Kinematic
 target displacement and shortest-arc quaternion rotation over fixedDt determine

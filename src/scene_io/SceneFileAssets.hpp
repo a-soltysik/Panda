@@ -1,7 +1,7 @@
 #pragma once
 
 #include <filesystem>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/scene/Scene.hpp>
 #include <string>
 #include <string_view>

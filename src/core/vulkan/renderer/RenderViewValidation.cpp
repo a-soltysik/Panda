@@ -20,8 +20,8 @@
 #include <glm/vector_relational.hpp>
 #include <limits>
 #include <optional>
+#include <panda/Error.hpp>
 #include <panda/Overloaded.hpp>
-#include <panda/base/Error.hpp>
 #include <panda/geometry/VertexLayout.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
@@ -68,13 +68,16 @@ auto isRenderableModel(const glm::mat4& model) -> bool
     return isFinite(normalMatrix);
 }
 
-auto isValidMaterial(const Material& material) -> bool
+auto isValidMaterial(const panda::rendering::Material& material) -> bool
 {
-    return (material.model == MaterialModel::Lit || material.model == MaterialModel::Unlit) &&
-           (material.renderFace == RenderFace::Front || material.renderFace == RenderFace::Back ||
-            material.renderFace == RenderFace::Both) &&
-           (material.alphaMode == AlphaMode::Opaque || material.alphaMode == AlphaMode::Mask ||
-            material.alphaMode == AlphaMode::Blend) &&
+    return (material.model == panda::rendering::MaterialModel::Lit ||
+            material.model == panda::rendering::MaterialModel::Unlit) &&
+           (material.renderFace == panda::rendering::RenderFace::Front ||
+            material.renderFace == panda::rendering::RenderFace::Back ||
+            material.renderFace == panda::rendering::RenderFace::Both) &&
+           (material.alphaMode == panda::rendering::AlphaMode::Opaque ||
+            material.alphaMode == panda::rendering::AlphaMode::Mask ||
+            material.alphaMode == panda::rendering::AlphaMode::Blend) &&
            isFinite(material.baseColor) && material.baseColor.r >= 0.0F && material.baseColor.g >= 0.0F &&
            material.baseColor.b >= 0.0F && material.baseColor.a >= 0.0F && isFinite(material.emissive) &&
            material.emissive.r >= 0.0F && material.emissive.g >= 0.0F && material.emissive.b >= 0.0F &&
@@ -83,21 +86,21 @@ auto isValidMaterial(const Material& material) -> bool
            std::isfinite(material.alphaCutoff) && material.alphaCutoff >= 0.0F && material.alphaCutoff <= 1.0F;
 }
 
-auto hasAttribute(const Mesh& mesh, VertexAttributeSemantic semantic) -> bool
+auto hasAttribute(const panda::resources::Mesh& mesh, panda::geometry::VertexAttributeSemantic semantic) -> bool
 {
     return ::panda::detail::MeshResource::getResource(mesh)->getLayout().hasVertexAttribute(semantic);
 }
 
-auto validateMeshDraw(const MeshDraw& draw, const resources::MemoryPool& pool) -> Result<void>
+auto validateMeshDraw(const panda::rendering::MeshDraw& draw, const resources::MemoryPool& pool) -> Result<void>
 {
     if (!draw.mesh.isValid() || !::panda::detail::MeshResource::getResource(draw.mesh)->belongsTo(pool))
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Mesh draw requires a compatible vertex layout from this Engine")};
     }
-    if (!hasAttribute(draw.mesh, VertexAttributeSemantic::Position) ||
-        (draw.material.model == MaterialModel::Lit && !draw.material.shaderProgram.isValid() &&
-         !hasAttribute(draw.mesh, VertexAttributeSemantic::Normal)))
+    if (!hasAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::Position) ||
+        (draw.material.model == panda::rendering::MaterialModel::Lit && !draw.material.shaderProgram.isValid() &&
+         !hasAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::Normal)))
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Mesh draw requires a compatible vertex layout from this Engine")};
@@ -105,7 +108,7 @@ auto validateMeshDraw(const MeshDraw& draw, const resources::MemoryPool& pool) -
     return {};
 }
 
-auto isCompatibleTexture(const Texture& handle,
+auto isCompatibleTexture(const panda::resources::Texture& handle,
                          const resources::MemoryPool& pool,
                          const std::array<vk::Format, 2>& formats) -> bool
 {
@@ -118,10 +121,10 @@ auto isCompatibleTexture(const Texture& handle,
            std::ranges::find(formats, texture.getFormat()) != formats.end();
 }
 
-auto validateSrgbMaps(const MeshDraw& draw, const resources::MemoryPool& pool) -> Result<void>
+auto validateSrgbMaps(const panda::rendering::MeshDraw& draw, const resources::MemoryPool& pool) -> Result<void>
 {
     static constexpr auto formats = std::array {vk::Format::eR8G8B8A8Srgb, vk::Format::eB8G8R8A8Srgb};
-    const auto hasUv = hasAttribute(draw.mesh, VertexAttributeSemantic::TexCoord0);
+    const auto hasUv = hasAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::TexCoord0);
     if ((!draw.material.baseColorTexture.isValid() || hasUv) &&
         isCompatibleTexture(draw.material.baseColorTexture, pool, formats) &&
         (!draw.material.emissiveTexture.isValid() || hasUv) &&
@@ -134,11 +137,13 @@ auto validateSrgbMaps(const MeshDraw& draw, const resources::MemoryPool& pool) -
                                       "from this Engine")};
 }
 
-auto validateMetallicRoughnessTexture(const MeshDraw& draw, const resources::MemoryPool& pool) -> Result<void>
+auto validateMetallicRoughnessTexture(const panda::rendering::MeshDraw& draw, const resources::MemoryPool& pool)
+    -> Result<void>
 {
     static constexpr auto formats = std::array {vk::Format::eR8G8B8A8Unorm, vk::Format::eB8G8R8A8Unorm};
     if (!draw.material.metallicRoughnessTexture.isValid() ||
-        (draw.material.model == MaterialModel::Lit && hasAttribute(draw.mesh, VertexAttributeSemantic::TexCoord0) &&
+        (draw.material.model == panda::rendering::MaterialModel::Lit &&
+         hasAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::TexCoord0) &&
          isCompatibleTexture(draw.material.metallicRoughnessTexture, pool, formats)))
     {
         return {};
@@ -149,11 +154,11 @@ auto validateMetallicRoughnessTexture(const MeshDraw& draw, const resources::Mem
                   "this Engine")};
 }
 
-auto validateNormalTexture(const MeshDraw& draw, const resources::MemoryPool& pool) -> Result<void>
+auto validateNormalTexture(const panda::rendering::MeshDraw& draw, const resources::MemoryPool& pool) -> Result<void>
 {
     static constexpr auto formats = std::array {vk::Format::eR8G8B8A8Unorm, vk::Format::eB8G8R8A8Unorm};
-    if (!draw.material.normalTexture.isValid() ||
-        (draw.material.model == MaterialModel::Lit && isCompatibleTexture(draw.material.normalTexture, pool, formats)))
+    if (!draw.material.normalTexture.isValid() || (draw.material.model == panda::rendering::MaterialModel::Lit &&
+                                                   isCompatibleTexture(draw.material.normalTexture, pool, formats)))
     {
         return {};
     }
@@ -162,11 +167,12 @@ auto validateNormalTexture(const MeshDraw& draw, const resources::MemoryPool& po
                   "Normal map requires a sampled RGBA8 UNORM texture for a Lit material from this Engine")};
 }
 
-auto validateOcclusionTexture(const MeshDraw& draw, const resources::MemoryPool& pool) -> Result<void>
+auto validateOcclusionTexture(const panda::rendering::MeshDraw& draw, const resources::MemoryPool& pool) -> Result<void>
 {
     static constexpr auto formats = std::array {vk::Format::eR8G8B8A8Unorm, vk::Format::eB8G8R8A8Unorm};
     if (!draw.material.occlusionTexture.isValid() ||
-        (draw.material.model == MaterialModel::Lit && hasAttribute(draw.mesh, VertexAttributeSemantic::TexCoord0) &&
+        (draw.material.model == panda::rendering::MaterialModel::Lit &&
+         hasAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::TexCoord0) &&
          isCompatibleTexture(draw.material.occlusionTexture, pool, formats)))
     {
         return {};
@@ -177,19 +183,19 @@ auto validateOcclusionTexture(const MeshDraw& draw, const resources::MemoryPool&
                   "Engine")};
 }
 
-auto isUploadedTexture(const Texture& texture) -> bool
+auto isUploadedTexture(const panda::resources::Texture& texture) -> bool
 {
     return !texture.isValid() || ::panda::detail::TextureResource::getResource(texture)->isUploaded();
 }
 
-auto validateMaterialTexturesUploaded(const Material& material) -> Result<void>
+auto validateMaterialTexturesUploaded(const panda::rendering::Material& material) -> Result<void>
 {
     const auto textures = std::array {&material.baseColorTexture,
                                       &material.metallicRoughnessTexture,
                                       &material.emissiveTexture,
                                       &material.normalTexture,
                                       &material.occlusionTexture};
-    if (std::ranges::all_of(textures, [](const Texture* texture) {
+    if (std::ranges::all_of(textures, [](const panda::resources::Texture* texture) {
             return isUploadedTexture(*texture);
         }))
     {
@@ -198,9 +204,10 @@ auto validateMaterialTexturesUploaded(const Material& material) -> Result<void>
     return std::unexpected {makeError(ErrorCode::InvalidArgument, "Material texture has not been uploaded")};
 }
 
-using DrawValidation = Result<void> (*)(const MeshDraw&, const resources::MemoryPool&);
+using DrawValidation = Result<void> (*)(const panda::rendering::MeshDraw&, const resources::MemoryPool&);
 
-auto validateDraws(const RenderView& view, const resources::MemoryPool& pool, DrawValidation validate) -> Result<void>
+auto validateDraws(const panda::rendering::RenderView& view, const resources::MemoryPool& pool, DrawValidation validate)
+    -> Result<void>
 {
     for (const auto& draw : view.meshes)
     {
@@ -270,7 +277,7 @@ auto validateLightPosition(glm::vec3 position) -> Result<void>
     return {};
 }
 
-auto validateShadowSettings(const std::optional<ShadowSettings>& shadow) -> Result<void>
+auto validateShadowSettings(const std::optional<panda::rendering::ShadowSettings>& shadow) -> Result<void>
 {
     if (!shadow)
     {
@@ -287,7 +294,7 @@ auto validateShadowSettings(const std::optional<ShadowSettings>& shadow) -> Resu
     return {};
 }
 
-auto validateDirectionalLight(const DirectionalLight& light) -> Result<void>
+auto validateDirectionalLight(const panda::rendering::DirectionalLight& light) -> Result<void>
 {
     return validateLightColorAndIntensity(light.settings.color, light.settings.intensity)
         .and_then([&] {
@@ -307,7 +314,7 @@ auto validateDirectionalLight(const DirectionalLight& light) -> Result<void>
         });
 }
 
-auto validatePointLight(const PointLight& light) -> Result<void>
+auto validatePointLight(const panda::rendering::PointLight& light) -> Result<void>
 {
     return validateLightColorAndIntensity(light.settings.color, light.settings.intensity)
         .and_then([&] {
@@ -321,7 +328,7 @@ auto validatePointLight(const PointLight& light) -> Result<void>
         });
 }
 
-auto validateSpotLight(const SpotLight& light) -> Result<void>
+auto validateSpotLight(const panda::rendering::SpotLight& light) -> Result<void>
 {
     return validateLightColorAndIntensity(light.settings.color, light.settings.intensity)
         .and_then([&] {
@@ -341,30 +348,30 @@ auto validateSpotLight(const SpotLight& light) -> Result<void>
         });
 }
 
-auto validateLight(const Light& light) -> Result<void>
+auto validateLight(const panda::rendering::Light& light) -> Result<void>
 {
-    return std::visit(::panda::detail::Overloaded {[](const DirectionalLight& value) {
+    return std::visit(::panda::detail::Overloaded {[](const panda::rendering::DirectionalLight& value) {
                                                        return validateDirectionalLight(value);
                                                    },
-                                                   [](const PointLight& value) {
+                                                   [](const panda::rendering::PointLight& value) {
                                                        return validatePointLight(value);
                                                    },
-                                                   [](const SpotLight& value) {
+                                                   [](const panda::rendering::SpotLight& value) {
                                                        return validateSpotLight(value);
                                                    }},
                       light);
 }
 
-auto isEnvironmentMap(const Texture& texture, const resources::MemoryPool& pool) -> bool
+auto isEnvironmentMap(const panda::resources::Texture& texture, const resources::MemoryPool& pool) -> bool
 {
-    return texture.isValid() && texture.getType() == TextureType::CubeMap &&
-           texture.getFormat() == PixelFormat::Rgba16Float &&
-           (texture.getUsage() & TextureUsage::Sampled) == TextureUsage::Sampled &&
+    return texture.isValid() && texture.getType() == panda::resources::TextureType::CubeMap &&
+           texture.getFormat() == panda::resources::PixelFormat::Rgba16Float &&
+           (texture.getUsage() & panda::resources::TextureUsage::Sampled) == panda::resources::TextureUsage::Sampled &&
            ::panda::detail::TextureResource::getResource(texture)->belongsTo(pool);
 }
 
-auto validateEnvironment(const std::optional<EnvironmentLighting>& environment, const resources::MemoryPool& pool)
-    -> Result<void>
+auto validateEnvironment(const std::optional<panda::rendering::EnvironmentLighting>& environment,
+                         const resources::MemoryPool& pool) -> Result<void>
 {
     if (!environment)
     {
@@ -382,7 +389,8 @@ auto validateEnvironment(const std::optional<EnvironmentLighting>& environment, 
     return {};
 }
 
-auto validateSkybox(const std::optional<Texture>& skybox, const resources::MemoryPool& pool) -> Result<void>
+auto validateSkybox(const std::optional<panda::resources::Texture>& skybox, const resources::MemoryPool& pool)
+    -> Result<void>
 {
     if (!skybox)
     {
@@ -396,13 +404,13 @@ auto validateSkybox(const std::optional<Texture>& skybox, const resources::Memor
     return {};
 }
 
-auto isValidDrawInstance(const DrawInstance& instance) -> bool
+auto isValidDrawInstance(const panda::rendering::DrawInstance& instance) -> bool
 {
     return isRenderableModel(instance.modelMatrix) && isFinite(instance.tint) && instance.tint.r >= 0.0F &&
            instance.tint.g >= 0.0F && instance.tint.b >= 0.0F && instance.tint.a >= 0.0F;
 }
 
-auto isValidDrawInstanceSet(const MeshDraw& draw) -> bool
+auto isValidDrawInstanceSet(const panda::rendering::MeshDraw& draw) -> bool
 {
     if (draw.instances.size() > std::numeric_limits<std::uint32_t>::max() ||
         (draw.instances.size() > 1 && draw.material.shaderProgram.isValid()))
@@ -424,7 +432,7 @@ auto isValidDrawInstanceSet(const MeshDraw& draw) -> bool
     });
 }
 
-auto validateMeshDrawData(std::span<const MeshDraw> draws) -> Result<void>
+auto validateMeshDrawData(std::span<const panda::rendering::MeshDraw> draws) -> Result<void>
 {
     if (std::ranges::any_of(draws, [&](const auto& draw) {
             return !isValidMaterial(draw.material) || !isValidDrawInstanceSet(draw);
@@ -437,7 +445,7 @@ auto validateMeshDrawData(std::span<const MeshDraw> draws) -> Result<void>
     return {};
 }
 
-auto validateProceduralDrawData(std::span<const ProceduralDraw> draws) -> Result<void>
+auto validateProceduralDrawData(std::span<const panda::rendering::ProceduralDraw> draws) -> Result<void>
 {
     if (std::ranges::any_of(draws, [](const auto& draw) {
             return !isRenderableModel(draw.modelMatrix) || !isFinite(draw.tint) || draw.tint.r < 0.0F ||
@@ -452,7 +460,7 @@ auto validateProceduralDrawData(std::span<const ProceduralDraw> draws) -> Result
 
 }
 
-auto validateRenderViewData(const RenderView& view) -> Result<void>
+auto validateRenderViewData(const panda::rendering::RenderView& view) -> Result<void>
 {
     if (!isFinite(view.camera.viewProjection) || !isInvertible(view.camera.viewProjection) ||
         !isFinite(view.camera.position) || !isFinite(view.ambientColor) ||
@@ -477,7 +485,7 @@ auto validateRenderViewData(const RenderView& view) -> Result<void>
     return validateProceduralDrawData(view.proceduralDraws);
 }
 
-auto validateRenderViewLightCount(const RenderView& view, std::uint32_t maxLights) -> Result<void>
+auto validateRenderViewLightCount(const panda::rendering::RenderView& view, std::uint32_t maxLights) -> Result<void>
 {
     if (view.lights.size() > maxLights)
     {
@@ -487,7 +495,8 @@ auto validateRenderViewLightCount(const RenderView& view, std::uint32_t maxLight
     return {};
 }
 
-auto validateRenderViewMeshes(const RenderView& view, const resources::MemoryPool& pool) -> Result<void>
+auto validateRenderViewMeshes(const panda::rendering::RenderView& view, const resources::MemoryPool& pool)
+    -> Result<void>
 {
     static constexpr std::array<DrawValidation, 5> validations {validateMeshDraw,
                                                                 validateSrgbMaps,
@@ -506,7 +515,7 @@ auto validateRenderViewMeshes(const RenderView& view, const resources::MemoryPoo
     });
 }
 
-auto validateRenderViewTextures(const RenderView& view) -> Result<void>
+auto validateRenderViewTextures(const panda::rendering::RenderView& view) -> Result<void>
 {
     for (const auto& draw : view.meshes)
     {
@@ -527,11 +536,13 @@ auto validateRenderViewTextures(const RenderView& view) -> Result<void>
     return {};
 }
 
-auto validateRenderView(const RenderView& view, std::uint32_t maxLights, const resources::MemoryPool& pool)
-    -> Result<void>
+auto validateRenderView(const panda::rendering::RenderView& view,
+                        std::uint32_t maxLights,
+                        const resources::MemoryPool& pool) -> Result<void>
 {
-    if (view.requestedSampleCount != SampleCount::One && view.requestedSampleCount != SampleCount::Two &&
-        view.requestedSampleCount != SampleCount::Four)
+    if (view.requestedSampleCount != panda::rendering::SampleCount::One &&
+        view.requestedSampleCount != panda::rendering::SampleCount::Two &&
+        view.requestedSampleCount != panda::rendering::SampleCount::Four)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Unknown render sample count")};
     }

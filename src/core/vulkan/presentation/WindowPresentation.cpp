@@ -14,8 +14,8 @@
 #include <memory>
 #include <optional>
 #include <panda/EngineOptions.hpp>
+#include <panda/Error.hpp>
 #include <panda/Stopwatch.hpp>
-#include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -120,8 +120,10 @@ void transitionToPresent(vk::CommandBuffer command, const SwapchainImage& image)
 }
 
 template <typename Method, typename... Args>
-auto callWindowSurface(std::string_view operation, const WindowSurface& window, Method method, Args&&... args)
-    -> decltype((window.*method)(std::forward<Args>(args)...))
+auto callWindowSurface(std::string_view operation,
+                       const panda::vulkan::WindowSurface& window,
+                       Method method,
+                       Args&&... args) -> decltype((window.*method)(std::forward<Args>(args)...))
 {
     try
     {
@@ -195,13 +197,16 @@ auto WindowPresentation::beginWindowImGuiFrame() -> Result<void>
 {
     auto* const context = _guiOverlay->getContext();
     ImGui::SetCurrentContext(context);
-    if (const auto platform =
-            callWindowSurface("ImGui frame update", _window, &WindowSurface::beginImGuiPlatformFrame, *context);
+    if (const auto platform = callWindowSurface("ImGui frame update",
+                                                _window,
+                                                &panda::vulkan::WindowSurface::beginImGuiPlatformFrame,
+                                                *context);
         !platform)
     {
         return std::unexpected {platform.error()};
     }
-    const auto extent = callWindowSurface("framebuffer extent query", _window, &WindowSurface::getFramebufferExtent);
+    const auto extent =
+        callWindowSurface("framebuffer extent query", _window, &panda::vulkan::WindowSurface::getFramebufferExtent);
     if (!extent)
     {
         return std::unexpected {extent.error()};
@@ -297,7 +302,8 @@ auto WindowPresentation::prepareWindowFrame() -> std::expected<bool, Error>
     {
         return std::unexpected {makeError(ErrorCode::BackendFailure, "Windowed Engine is faulted")};
     }
-    const auto requested = callWindowSurface("framebuffer extent query", _window, &WindowSurface::getFramebufferExtent);
+    const auto requested =
+        callWindowSurface("framebuffer extent query", _window, &panda::vulkan::WindowSurface::getFramebufferExtent);
     if (!requested)
     {
         return std::unexpected {requested.error()};
@@ -362,14 +368,16 @@ void WindowPresentation::handleGenerationFailure(const SwapchainGenerationError&
     }
 }
 
-auto WindowPresentation::render(const RenderView& view) -> std::expected<FrameResult, Error>
+auto WindowPresentation::render(const panda::rendering::RenderView& view)
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     auto submittedPerformanceSlot = std::optional<std::size_t> {};
     return render(view, submittedPerformanceSlot);
 }
 
-auto WindowPresentation::render(const RenderView& view, std::optional<std::size_t>& submittedPerformanceSlot)
-    -> std::expected<FrameResult, Error>
+auto WindowPresentation::render(const panda::rendering::RenderView& view,
+                                std::optional<std::size_t>& submittedPerformanceSlot)
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     submittedPerformanceSlot.reset();
     const auto ready = prepareWindowFrame();
@@ -379,7 +387,8 @@ auto WindowPresentation::render(const RenderView& view, std::optional<std::size_
     }
     if (!*ready)
     {
-        return FrameResult {.submission = std::nullopt, .presentation = PresentationStatus::Suspended};
+        return panda::rendering::FrameResult {.submission = std::nullopt,
+                                              .presentation = panda::rendering::PresentationStatus::Suspended};
     }
     const auto& output = activeGeneration();
     if (const auto prepared = _execution->prepareOutput(output.extent, output.format, view); !prepared)
@@ -394,7 +403,8 @@ auto WindowPresentation::render(const RenderView& view, std::optional<std::size_
     return executeAcquiredFrame(slotIndex, view, submittedPerformanceSlot);
 }
 
-auto WindowPresentation::renderWithCapture(const CaptureFrameRequest& request) -> std::expected<FrameResult, Error>
+auto WindowPresentation::renderWithCapture(const CaptureFrameRequest& request)
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     request.submittedPerformanceSlot.reset();
     const auto ready = prepareWindowFrame();
@@ -404,13 +414,14 @@ auto WindowPresentation::renderWithCapture(const CaptureFrameRequest& request) -
     }
     if (!*ready)
     {
-        return FrameResult {.submission = std::nullopt, .presentation = PresentationStatus::Suspended};
+        return panda::rendering::FrameResult {.submission = std::nullopt,
+                                              .presentation = panda::rendering::PresentationStatus::Suspended};
     }
     return executeAcquiredCaptureFrame(request);
 }
 
 auto WindowPresentation::executeAcquiredCaptureFrame(const CaptureFrameRequest& request)
-    -> std::expected<FrameResult, Error>
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     const auto slotIndex = _nextSlot;
     const auto acquired = acquireFrame(slotIndex);
@@ -426,7 +437,7 @@ auto WindowPresentation::executeAcquiredCaptureFrame(const CaptureFrameRequest& 
 }
 
 auto WindowPresentation::submitAcquiredCaptureFrame(const AcquiredImage& acquired, const CaptureFrameRequest& request)
-    -> std::expected<FrameResult, Error>
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     const auto slotIndex = _nextSlot;
     auto& image = activeGeneration().images.at(acquired.index);
@@ -460,9 +471,9 @@ auto WindowPresentation::submitAcquiredCaptureFrame(const AcquiredImage& acquire
 }
 
 auto WindowPresentation::executeAcquiredFrame(std::size_t slotIndex,
-                                              const RenderView& view,
+                                              const panda::rendering::RenderView& view,
                                               std::optional<std::size_t>& submittedPerformanceSlot)
-    -> std::expected<FrameResult, Error>
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     const auto acquired = acquireFrame(slotIndex);
     if (!acquired)
@@ -480,9 +491,9 @@ auto WindowPresentation::executeAcquiredFrame(std::size_t slotIndex,
 
 auto WindowPresentation::submitAcquiredFrame(const AcquiredImage& acquired,
                                              std::size_t slotIndex,
-                                             const RenderView& view,
+                                             const panda::rendering::RenderView& view,
                                              std::optional<std::size_t>& submittedPerformanceSlot)
-    -> std::expected<FrameResult, Error>
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     auto& image = activeGeneration().images.at(acquired.index);
     if (const auto waited = waitImage(slotIndex, acquired.index); !waited)
@@ -501,29 +512,34 @@ auto WindowPresentation::submitAcquiredFrame(const AcquiredImage& acquired,
     {
         submittedPerformanceSlot = slotIndex;
     }
-    auto frameResult = FrameResult {
-        .submission = FrameSubmission {.completion = {},
-                                       .effectiveSampleCount = _execution->getSampleCount(view),
-                                       .effectiveAnisotropyLimit = _execution->getEffectiveAnisotropy(view)}
+    auto frameResult = panda::rendering::FrameResult {
+        .submission =
+            panda::rendering::FrameSubmission {.completion = {},
+                                               .effectiveSampleCount = _execution->getSampleCount(view),
+                                               .effectiveAnisotropyLimit = _execution->getEffectiveAnisotropy(view)}
     };
     return presentFrame(acquired, *completion, frameResult, submittedPerformanceSlot);
 }
 
-auto WindowPresentation::nonReadyFrameResult(AcquiredImage::Status status) -> std::optional<FrameResult>
+auto WindowPresentation::nonReadyFrameResult(AcquiredImage::Status status)
+    -> std::optional<panda::rendering::FrameResult>
 {
     if (status == AcquiredImage::Status::Skipped)
     {
-        return FrameResult {.submission = std::nullopt, .presentation = PresentationStatus::Skipped};
+        return panda::rendering::FrameResult {.submission = std::nullopt,
+                                              .presentation = panda::rendering::PresentationStatus::Skipped};
     }
     if (status == AcquiredImage::Status::RecreatePending)
     {
-        return FrameResult {.submission = std::nullopt, .presentation = PresentationStatus::RecreatePending};
+        return panda::rendering::FrameResult {.submission = std::nullopt,
+                                              .presentation = panda::rendering::PresentationStatus::RecreatePending};
     }
     return std::nullopt;
 }
 
-auto WindowPresentation::recordFrame(std::size_t slotIndex, const SwapchainImage& image, const RenderView& view)
-    -> std::expected<void, Error>
+auto WindowPresentation::recordFrame(std::size_t slotIndex,
+                                     const SwapchainImage& image,
+                                     const panda::rendering::RenderView& view) -> std::expected<void, Error>
 {
     if (const auto begun = _execution->beginCommands(slotIndex); !begun)
     {
@@ -573,7 +589,7 @@ auto WindowPresentation::releaseImage(std::uint32_t index) const -> std::expecte
                                                                   : _device.releaseSwapchainImagesEXT(info);
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     return {};
 }
@@ -639,7 +655,7 @@ auto WindowPresentation::interpretAcquiredImage(vk::Result result, std::uint32_t
     if (result != vk::Result::eSuccess && result != vk::Result::eSuboptimalKHR)
     {
         _faulted = result == vk::Result::eErrorDeviceLost || result == vk::Result::eErrorSurfaceLostKHR;
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     if (index >= activeGeneration().images.size())
     {
@@ -665,13 +681,13 @@ auto WindowPresentation::waitImage(std::size_t slotIndex, std::uint32_t index) -
     if (waited != vk::Result::eSuccess)
     {
         const auto cleanup = abortAcquire({.slotIndex = slotIndex, .imageIndex = index});
-        return std::unexpected {cleanup ? makeVulkanError(waited) : cleanup.error()};
+        return std::unexpected {cleanup ? panda::vulkan::makeVulkanError(waited) : cleanup.error()};
     }
     const auto reset = _device.resetFences(fence);
     if (reset != vk::Result::eSuccess)
     {
         const auto cleanup = abortAcquire({.slotIndex = slotIndex, .imageIndex = index});
-        return std::unexpected {cleanup ? makeVulkanError(reset) : cleanup.error()};
+        return std::unexpected {cleanup ? panda::vulkan::makeVulkanError(reset) : cleanup.error()};
     }
     image.presentPending = false;
     return {};
@@ -698,7 +714,7 @@ auto WindowPresentation::submitRecordedFrame(std::size_t slotIndex, const Swapch
 auto WindowPresentation::submitFrame(std::size_t slotIndex,
                                      SwapchainImage& image,
                                      FrameSelection selection,
-                                     const RenderView& view) -> std::expected<std::uint64_t, Error>
+                                     const panda::rendering::RenderView& view) -> std::expected<std::uint64_t, Error>
 {
     if (const auto recorded = recordFrame(slotIndex, image, view); !recorded)
     {
@@ -739,7 +755,8 @@ auto WindowPresentation::handleSubmitFailure(FrameSelection selection, const Err
 auto WindowPresentation::recoverPresentFailure(std::uint32_t index,
                                                vk::Result result,
                                                std::uint64_t completion,
-                                               FrameResult frameResult) -> std::expected<FrameResult, Error>
+                                               panda::rendering::FrameResult frameResult)
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     _pendingImageRecovery = PendingImageRecovery {.index = index, .replaceRenderFinished = true};
     if (const auto waited = waitCompletion(completion); !waited)
@@ -755,7 +772,7 @@ auto WindowPresentation::recoverPresentFailure(std::uint32_t index,
         return frameResult;
     }
     _recreatePending = true;
-    frameResult.presentation = std::unexpected {makeVulkanError(result)};
+    frameResult.presentation = std::unexpected {panda::vulkan::makeVulkanError(result)};
     return frameResult;
 }
 
@@ -818,9 +835,9 @@ auto WindowPresentation::queuePresent(const SwapchainImage& image, std::uint32_t
 
 auto WindowPresentation::presentFrame(const AcquiredImage& acquired,
                                       std::uint64_t completion,
-                                      FrameResult& frameResult,
+                                      panda::rendering::FrameResult& frameResult,
                                       const std::optional<std::size_t>& performanceSlot)
-    -> std::expected<FrameResult, Error>
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     auto stopwatch = Stopwatch {};
     stopwatch.start();
@@ -841,7 +858,7 @@ auto WindowPresentation::presentFrame(const AcquiredImage& acquired,
     if (presented == vk::Result::eErrorDeviceLost)
     {
         _faulted = true;
-        frameResult.presentation = std::unexpected {makeVulkanError(presented)};
+        frameResult.presentation = std::unexpected {panda::vulkan::makeVulkanError(presented)};
         return frameResult;
     }
     return recoverPresentFailure(acquired.index, presented, completion, frameResult);
@@ -849,23 +866,24 @@ auto WindowPresentation::presentFrame(const AcquiredImage& acquired,
 
 auto WindowPresentation::finishSuccessfulPresent(const AcquiredImage& acquired,
                                                  vk::Result result,
-                                                 FrameResult frameResult) -> std::expected<FrameResult, Error>
+                                                 panda::rendering::FrameResult frameResult)
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     auto& image = activeGeneration().images.at(acquired.index);
     image.presentPending = true;
     if (result == vk::Result::eErrorSurfaceLostKHR)
     {
         _faulted = true;
-        frameResult.presentation = std::unexpected {makeVulkanError(result)};
+        frameResult.presentation = std::unexpected {panda::vulkan::makeVulkanError(result)};
         return frameResult;
     }
     if (result == vk::Result::eSuboptimalKHR || result == vk::Result::eErrorOutOfDateKHR || acquired.suboptimal)
     {
         _recreatePending = true;
-        frameResult.presentation = PresentationStatus::RecreatePending;
+        frameResult.presentation = panda::rendering::PresentationStatus::RecreatePending;
         return frameResult;
     }
-    frameResult.presentation = PresentationStatus::Presented;
+    frameResult.presentation = panda::rendering::PresentationStatus::Presented;
     return frameResult;
 }
 
@@ -925,7 +943,7 @@ auto WindowPresentation::initializeImGui() -> std::expected<void, Error>
     ImGui::SetCurrentContext(_guiOverlay->getContext());
     if (const auto platform = callWindowSurface("ImGui platform initialization",
                                                 _window,
-                                                &WindowSurface::initializeImGuiPlatform,
+                                                &panda::vulkan::WindowSurface::initializeImGuiPlatform,
                                                 *_guiOverlay->getContext());
         !platform)
     {
@@ -972,7 +990,8 @@ auto WindowPresentation::initializeAcquireSemaphores() -> std::expected<void, Er
 
 auto WindowPresentation::initializeWindowPresentation() -> std::expected<void, Error>
 {
-    const auto extent = callWindowSurface("framebuffer extent query", _window, &WindowSurface::getFramebufferExtent);
+    const auto extent =
+        callWindowSurface("framebuffer extent query", _window, &panda::vulkan::WindowSurface::getFramebufferExtent);
     if (!extent)
     {
         return std::unexpected {extent.error()};
@@ -988,13 +1007,14 @@ auto WindowPresentation::initializeWindowPresentation() -> std::expected<void, E
 auto WindowPresentation::waitCompletion(std::uint64_t value) const -> std::expected<void, Error>
 {
     static constexpr auto timeoutNanoseconds = std::uint64_t {10'000'000'000};
-    return _submissions.waitValue(value, timeoutNanoseconds).and_then([](WaitStatus status) -> Result<void> {
-        if (status == WaitStatus::Timeout)
-        {
-            return std::unexpected {makeError(ErrorCode::Timeout, "GPU completion wait timed out")};
-        }
-        return {};
-    });
+    return _submissions.waitValue(value, timeoutNanoseconds)
+        .and_then([](panda::submission::WaitStatus status) -> Result<void> {
+            if (status == panda::submission::WaitStatus::Timeout)
+            {
+                return std::unexpected {makeError(ErrorCode::Timeout, "GPU completion wait timed out")};
+            }
+            return {};
+        });
 }
 
 auto WindowPresentation::waitPresentation() -> std::expected<void, Error>
@@ -1014,7 +1034,7 @@ auto WindowPresentation::waitPresentation() -> std::expected<void, Error>
         const auto result = _device.waitForFences(fence, vk::True, timeoutNanoseconds);
         if (result != vk::Result::eSuccess)
         {
-            return std::unexpected {makeVulkanError(result)};
+            return std::unexpected {panda::vulkan::makeVulkanError(result)};
         }
         image.presentPending = false;
     }

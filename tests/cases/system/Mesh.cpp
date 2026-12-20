@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <optional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/submission/CompletionPoint.hpp>
@@ -33,18 +33,18 @@ constexpr auto indices = std::array<std::uint16_t, 3> {0, 1, 2};
 const auto vertexBytes = std::as_bytes(std::span {vertices});
 const auto indexBytes = std::as_bytes(std::span {indices});
 
-auto indexedDescription() -> panda::MeshDesc
+auto indexedDescription() -> panda::resources::MeshDesc
 {
     return {
         .vertexCount = static_cast<std::uint32_t>(vertices.size()),
         .vertexStrideBytes = static_cast<std::uint32_t>(sizeof(vertices.front())),
-        .indices = panda::MeshIndexDesc {.count = static_cast<std::uint32_t>(indices.size()),
-                                         .type = panda::MeshIndexType::UInt16},
+        .indices = panda::resources::MeshIndexDesc {.count = static_cast<std::uint32_t>(indices.size()),
+                                                    .type = panda::resources::MeshIndexType::UInt16},
         .attributes = {}
     };
 }
 
-auto nonIndexedDescription() -> panda::MeshDesc
+auto nonIndexedDescription() -> panda::resources::MeshDesc
 {
     return {.vertexCount = static_cast<std::uint32_t>(vertices.size()),
             .vertexStrideBytes = static_cast<std::uint32_t>(sizeof(vertices.front())),
@@ -80,16 +80,16 @@ protected:
         return panda::expect(context, "Mesh system test has no initialized Engine");
     }
 
-    void uploadAndWait(panda::Mesh& mesh, std::span<const std::byte> indicesToUpload = {})
+    void uploadAndWait(panda::resources::Mesh& mesh, std::span<const std::byte> indicesToUpload = {})
     {
         auto batch = activeEngine().getSubmissionManager().createUploadBatch();
         ASSERT_TRUE(batch.write(mesh, vertexBytes, indicesToUpload));
         const auto submitted = batch.submit();
         ASSERT_TRUE(submitted) << submitted.error().message;
-        mesh = panda::Mesh {};
+        mesh = panda::resources::Mesh {};
         const auto waited = activeEngine().getSubmissionManager().waitCompletion(*submitted, std::chrono::seconds {10});
         ASSERT_TRUE(waited) << waited.error().message;
-        EXPECT_EQ(*waited, panda::WaitStatus::Completed);
+        EXPECT_EQ(*waited, panda::submission::WaitStatus::Completed);
     }
 
     panda::test::LogRecords records;
@@ -111,7 +111,7 @@ TEST_F(MeshSystem, UploadsIndexedMeshAndRetainsItsBuffersThroughCompletion)
     EXPECT_EQ(mesh.getVertexStrideBytes(), indexedDescription().vertexStrideBytes);
     EXPECT_EQ(mesh.getVertexSizeBytes(), vertexBytes.size());
     EXPECT_EQ(mesh.getIndexCount(), indices.size());
-    EXPECT_EQ(mesh.getIndexType(), std::optional {panda::MeshIndexType::UInt16});
+    EXPECT_EQ(mesh.getIndexType(), std::optional {panda::resources::MeshIndexType::UInt16});
     EXPECT_EQ(mesh.getIndexSizeBytes(), indexBytes.size());
 
     uploadAndWait(mesh, indexBytes);
@@ -140,7 +140,7 @@ TEST_F(MeshSystem, UploadsIndexedGeometry)
     const auto geometry = panda::test::makeTestTriangleGeometry();
     auto mesh = activeEngine().getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh) << mesh.error().message;
-    EXPECT_EQ(mesh->getIndexType(), panda::MeshIndexType::UInt16);
+    EXPECT_EQ(mesh->getIndexType(), panda::resources::MeshIndexType::UInt16);
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
     const auto written = batch.write(*mesh, geometry);
     ASSERT_TRUE(written) << written.error().message;
@@ -148,13 +148,13 @@ TEST_F(MeshSystem, UploadsIndexedGeometry)
     ASSERT_TRUE(submitted) << submitted.error().message;
     const auto waited = activeEngine().getSubmissionManager().waitCompletion(*submitted, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
-    EXPECT_EQ(*waited, panda::WaitStatus::Completed);
+    EXPECT_EQ(*waited, panda::submission::WaitStatus::Completed);
 }
 
 TEST_F(MeshSystem, UploadsApplicationOwnedNonIndexedGeometry)
 {
-    auto geometry = panda::Geometry {};
-    geometry.vertices.resize(3);
+    auto geometry = panda::test::makeTestTriangleGeometry();
+    geometry.indices = std::vector<std::uint16_t> {};
     auto mesh = activeEngine().getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh) << mesh.error().message;
     EXPECT_FALSE(mesh->getIndexType());
@@ -165,18 +165,18 @@ TEST_F(MeshSystem, UploadsApplicationOwnedNonIndexedGeometry)
     ASSERT_TRUE(submitted) << submitted.error().message;
     const auto waited = activeEngine().getSubmissionManager().waitCompletion(*submitted, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
-    EXPECT_EQ(*waited, panda::WaitStatus::Completed);
+    EXPECT_EQ(*waited, panda::submission::WaitStatus::Completed);
 }
 
 TEST_F(MeshSystem, RejectsGeometryWithMismatchedIndexType)
 {
     const auto geometry = panda::test::makeTestTriangleGeometry();
     const auto& cubeIndices = std::get<std::vector<std::uint16_t>>(geometry.indices);
-    const auto description = panda::MeshDesc {
+    const auto description = panda::resources::MeshDesc {
         .vertexCount = static_cast<std::uint32_t>(geometry.vertices.size()),
-        .vertexStrideBytes = sizeof(panda::MeshVertex),
-        .indices = panda::MeshIndexDesc {.count = static_cast<std::uint32_t>(cubeIndices.size()),
-                                         .type = panda::MeshIndexType::UInt32},
+        .vertexStrideBytes = sizeof(panda::geometry::MeshVertex),
+        .indices = panda::resources::MeshIndexDesc {.count = static_cast<std::uint32_t>(cubeIndices.size()),
+                                                    .type = panda::resources::MeshIndexType::UInt32},
         .attributes = {}
     };
     auto mesh = activeEngine().getResourceManager().createMesh(description);
@@ -189,12 +189,11 @@ TEST_F(MeshSystem, RejectsGeometryWithMismatchedIndexType)
 
 TEST_F(MeshSystem, RejectsGeometryWithOutOfRangeIndex)
 {
-    auto geometry = panda::Geometry {};
-    geometry.vertices.resize(3);
+    auto geometry = panda::test::makeTestTriangleGeometry();
     geometry.indices = std::vector<std::uint32_t> {0, 1, 3};
     auto mesh = activeEngine().getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh) << mesh.error().message;
-    EXPECT_EQ(mesh->getIndexType(), panda::MeshIndexType::UInt32);
+    EXPECT_EQ(mesh->getIndexType(), panda::resources::MeshIndexType::UInt32);
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
     const auto written = batch.write(*mesh, geometry);
     ASSERT_FALSE(written);
@@ -206,18 +205,17 @@ TEST_F(MeshSystem, RejectsGeometryWithOutOfRangeIndex)
     ASSERT_TRUE(submitted) << submitted.error().message;
     const auto waited = activeEngine().getSubmissionManager().waitCompletion(*submitted, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
-    EXPECT_EQ(*waited, panda::WaitStatus::Completed);
+    EXPECT_EQ(*waited, panda::submission::WaitStatus::Completed);
 }
 
 TEST_F(MeshSystem, RejectsThirtyTwoBitGeometryForSixteenBitMeshOfSameByteSize)
 {
-    auto geometry = panda::Geometry {};
-    geometry.vertices.resize(3);
+    auto geometry = panda::test::makeTestTriangleGeometry();
     geometry.indices = std::vector<std::uint32_t> {0, 1, 2};
-    const auto description = panda::MeshDesc {
+    const auto description = panda::resources::MeshDesc {
         .vertexCount = 3,
-        .vertexStrideBytes = sizeof(panda::MeshVertex),
-        .indices = panda::MeshIndexDesc {.count = 6, .type = panda::MeshIndexType::UInt16},
+        .vertexStrideBytes = sizeof(panda::geometry::MeshVertex),
+        .indices = panda::resources::MeshIndexDesc {.count = 6, .type = panda::resources::MeshIndexType::UInt16},
         .attributes = {}
     };
     auto mesh = activeEngine().getResourceManager().createMesh(description);

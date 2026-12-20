@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <span>
 #include <utility>

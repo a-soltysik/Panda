@@ -9,7 +9,7 @@
 
 #include <cstdint>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
 #include "TextureResource.hpp"
 
@@ -24,7 +24,9 @@ public:
     // NOLINTBEGIN(modernize-use-trailing-return-type)
     MOCK_METHOD(panda::Result<void>,
                 create,
-                (const vk::raii::Device&, panda::core::vulkan::resources::MemoryPool&, const panda::TextureDesc&),
+                (const vk::raii::Device&,
+                 panda::core::vulkan::resources::MemoryPool&,
+                 const panda::resources::TextureDesc&),
                 ());
     MOCK_METHOD(panda::Result<void>,
                 createNative,

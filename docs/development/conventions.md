@@ -77,6 +77,15 @@ unrelated document-wide rewrites into a change.
   including Vulkan-Hpp structures. Follow declaration order. Panda's Vulkan-Hpp
   implementation enables `VULKAN_HPP_NO_CONSTRUCTORS` privately so those
   structures support this syntax without imposing the setting on consumers.
+- Keep public API records as aggregates. Give optional members an explicit
+  default member initializer when absence or an empty value is meaningful; use
+  `{}` when value initialization expresses that default. Keep required members
+  without an initializer so partial designated initialization must supply them
+  and `-Wmissing-field-initializers` can catch omissions. Preserve meaningful
+  non-empty defaults and do not add defaults mechanically. Default member
+  initializers preserve aggregate initialization but can change trivial default
+  construction; check host/device and binary-boundary requirements before adding
+  them to such types.
 - Prefer Vulkan-Hpp's typed constants and enum values over Vulkan C macros when
   an equivalent exists, such as `vk::True`, `vk::Result::eSuccess` and
   `vk::ApiVersion13`. Keep C API types and declarations where an external C API
@@ -196,6 +205,13 @@ Keep `std::array` for fixed collections and raw data such as indices or device I
   need different recovery or when it makes a loop clearer.
   A straightforward loop is preferable to a complicated ranges pipeline. Choose
   clarity for the actual operation rather than novelty or minimum line count.
+- Treat violated documented preconditions as programmer errors: check them with
+  `panda::expect` so the failure is fatal in every build. Use `Result<T>` for
+  recoverable failures that remain possible after callers satisfy discoverable
+  preconditions, such as backend failures and resource-specific unsupported
+  requests. Expose optional Engine capabilities through `Engine::getFeatures()`
+  before a restricted service getter or operation; do not encode a predictable
+  contract violation as `ErrorCode::Unsupported`.
 
 ## Comments and intentionally unused results
 

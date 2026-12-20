@@ -5,10 +5,10 @@ track. The beam moves at a fixed four-second period; the spheres return to their
 starting row at the end of each cycle so contact remains visible. The camera
 looks down across the track at an oblique angle, with one directional light.
 
-The example is a CPU physics prototype. `PhysicsWorld` owns one kinematic box,
+The example is a CPU physics prototype. `World` owns one kinematic box,
 one static plane and six dynamic sphere colliders. Each bound object is a
 unit-scale Scene root, with collider dimensions supplied explicitly. The frame
-loop passes elapsed time to `PhysicsWorld::update` as a chrono duration. Its callback reads the
+loop passes elapsed time to `World::update` as a chrono duration. Its callback reads the
 world's fixed interval to advance the pendulum and reset the balls each cycle, then calls
 `SceneBinding::step` to sample the target and publish poses. The beam's
 per-step travel stays small relative to the spheres, so the demo does not need

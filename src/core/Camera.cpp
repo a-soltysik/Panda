@@ -3,8 +3,8 @@
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
+#include <panda/Error.hpp>
 #include <panda/Overloaded.hpp>
-#include <panda/base/Error.hpp>
 #include <panda/math/Projection.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -12,7 +12,7 @@
 
 #include "Math.hpp"
 
-namespace panda
+namespace panda::rendering
 {
 namespace
 {
@@ -39,20 +39,20 @@ auto createRenderCamera(const CameraDesc& description) -> Result<RenderCamera>
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Invalid camera pose")};
     }
-    const auto projection =
-        std::visit(::panda::detail::Overloaded {[&description](const PerspectiveLens& lens) {
-                                                    return createPerspectiveProjection(lens.verticalFieldOfViewRadians,
-                                                                                       description.aspectRatio,
-                                                                                       lens.nearPlane,
-                                                                                       lens.farPlane);
-                                                },
-                                                [&description](const OrthographicLens& lens) {
-                                                    return createOrthographicProjection(lens.height,
-                                                                                        description.aspectRatio,
-                                                                                        lens.nearPlane,
-                                                                                        lens.farPlane);
-                                                }},
-                   description.lens);
+    const auto projection = std::visit(
+        ::panda::detail::Overloaded {[&description](const PerspectiveLens& lens) {
+                                         return math::createPerspectiveProjection(lens.verticalFieldOfViewRadians,
+                                                                                  description.aspectRatio,
+                                                                                  lens.nearPlane,
+                                                                                  lens.farPlane);
+                                     },
+                                     [&description](const OrthographicLens& lens) {
+                                         return math::createOrthographicProjection(lens.height,
+                                                                                   description.aspectRatio,
+                                                                                   lens.nearPlane,
+                                                                                   lens.farPlane);
+                                     }},
+        description.lens);
     if (!projection)
     {
         return std::unexpected {projection.error()};

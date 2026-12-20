@@ -3,7 +3,7 @@
 
 #include <glm/geometric.hpp>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/tools/camera/Navigation.hpp>
 
 namespace
@@ -169,7 +169,7 @@ TEST(CameraNavigation, AppliesMouseLookOnlyWhenCapturedInputAllowsIt)
     imguiIo.WantCaptureMouse = true;
     const auto captured = panda::tools::camera::navigate({}, {}, 0.0F);
     ASSERT_TRUE(captured);
-    EXPECT_EQ(captured->rotation, panda::Transform {}.rotation);
+    EXPECT_EQ(captured->rotation, panda::math::Transform {}.rotation);
 
     imguiIo.WantCaptureMouse = false;
     auto bindings = panda::tools::camera::NavigationBindings {};

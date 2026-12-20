@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/math/Transform.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -26,11 +26,10 @@ class Engine;
 
 namespace panda::import
 {
-class Importer;
-
 namespace detail
 {
 struct ImportedAssetData;
+struct ImportedAssetFactory;
 }
 
 /// @brief Warning raised when imported content cannot be represented without loss.
@@ -51,9 +50,9 @@ enum class ImportWarningCode : std::uint8_t
 /// @brief One structured loss or unsupported-feature report.
 struct ImportWarning
 {
-    ImportWarningCode code {ImportWarningCode::UnsupportedMaterialFeature};
+    ImportWarningCode code;
     std::string message;
-    std::string selector;
+    std::string selector {};
 };
 
 /// @brief Import behavior that affects retained host data and warning handling.
@@ -68,33 +67,33 @@ struct ImportOptions
 /// @brief A node in the source model hierarchy, with selectors for attached meshes.
 struct ImportedNode
 {
-    std::string name;
-    Transform localTransform {};
-    std::vector<std::string> meshSelectors;
-    std::vector<ImportedNode> children;
+    std::string name {};
+    math::Transform localTransform {};
+    std::vector<std::string> meshSelectors {};
+    std::vector<ImportedNode> children {};
 };
 
 /// @brief One uploaded mesh and its source material selector.
 struct ImportedMesh
 {
     std::string selector;
-    Mesh mesh;
-    std::string materialSelector;
-    std::optional<Geometry> cpuGeometry;
+    resources::Mesh mesh;
+    std::string materialSelector {};
+    std::optional<geometry::Geometry> cpuGeometry {};
 };
 
 /// @brief One imported and uploaded texture with a stable source selector.
 struct ImportedTexture
 {
     std::string selector;
-    Texture texture;
+    resources::Texture texture;
 };
 
 /// @brief One material converted to Panda's built-in material model.
 struct ImportedMaterial
 {
     std::string selector;
-    Material material;
+    rendering::Material material;
 };
 
 /// @brief Scene entities and material IDs created by one successful instantiation.
@@ -102,9 +101,9 @@ struct ImportedInstance
 {
     scene::Entity root;
     /// One source mesh selector to its entities, ordered by selector.
-    std::vector<std::pair<std::string, std::vector<scene::Entity>>> objects;
+    std::vector<std::pair<std::string, std::vector<scene::Entity>>> objects {};
     /// One source material selector to its registered ID, ordered by selector.
-    std::vector<std::pair<std::string, scene::MaterialId>> materials;
+    std::vector<std::pair<std::string, scene::MaterialId>> materials {};
 };
 
 /// @brief Owned GPU resources, source hierarchy and warnings for one imported file.
@@ -150,7 +149,7 @@ public:
         -> Result<ImportedInstance>;
 
 private:
-    friend class Importer;
+    friend struct detail::ImportedAssetFactory;
 
     explicit ImportedAsset(detail::ImportedAssetData asset);
 
@@ -162,30 +161,25 @@ private:
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// @brief Imports supported model formats and HDR environments from one bounded asset root.
-class Importer final
-{
-public:
-    /// @brief Imports one model and synchronously uploads all generated resources.
-    /// @param engine Engine that owns the returned mesh and texture handles.
-    /// @param assetRoot Explicit root for the model and all external references.
-    /// @param sourceFile Relative model path beneath assetRoot; absolute paths are rejected.
-    /// @param options Controls strict warnings and CPU mesh retention.
-    /// @return The complete imported asset, or an error. No partial asset is returned.
-    /// Blocks on the calling thread until its mesh and texture uploads are complete.
-    [[nodiscard]] static auto loadModel(const Engine& engine,
-                                        const std::filesystem::path& assetRoot,
-                                        const std::filesystem::path& sourceFile,
-                                        const ImportOptions& options = {}) -> Result<ImportedAsset>;
+/// @brief Imports one model and synchronously uploads all generated resources.
+/// @param engine Engine that owns the returned mesh and texture handles.
+/// @param assetRoot Explicit root for the model and all external references.
+/// @param sourceFile Relative model path beneath assetRoot; absolute paths are rejected.
+/// @param options Controls strict warnings and CPU mesh retention.
+/// @return The complete imported asset, or an error. No partial asset is returned.
+/// Blocks on the calling thread until its mesh and texture uploads are complete.
+[[nodiscard]] auto loadModel(const Engine& engine,
+                             const std::filesystem::path& assetRoot,
+                             const std::filesystem::path& sourceFile,
+                             const ImportOptions& options = {}) -> Result<ImportedAsset>;
 
-    /// @brief Loads a Radiance HDR panorama as engine-owned skybox and lighting maps.
-    /// @param engine Engine that owns the returned texture handles.
-    /// @param assetRoot Root directory for the image; all source paths must remain beneath it.
-    /// @param sourceFile Relative equirectangular .hdr image path beneath assetRoot.
-    /// @return Uploaded environment maps, or a path, decode, allocation or upload error.
-    /// Reads and preprocesses on the calling thread, then waits for uploads to complete.
-    [[nodiscard]] static auto loadEnvironment(const Engine& engine,
-                                              const std::filesystem::path& assetRoot,
-                                              const std::filesystem::path& sourceFile) -> Result<Environment>;
-};
+/// @brief Loads a Radiance HDR panorama as engine-owned skybox and lighting maps.
+/// @param engine Engine that owns the returned texture handles.
+/// @param assetRoot Root directory for the image; all source paths must remain beneath it.
+/// @param sourceFile Relative equirectangular .hdr image path beneath assetRoot.
+/// @return Uploaded environment maps, or a path, decode, allocation or upload error.
+/// Reads and preprocesses on the calling thread, then waits for uploads to complete.
+[[nodiscard]] auto loadEnvironment(const Engine& engine,
+                                   const std::filesystem::path& assetRoot,
+                                   const std::filesystem::path& sourceFile) -> Result<rendering::Environment>;
 }

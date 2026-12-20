@@ -11,8 +11,8 @@
 #include <expected>
 #include <optional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
-#include <panda/import/Importer.hpp>
+#include <panda/Error.hpp>
+#include <panda/import/Import.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
@@ -41,43 +41,43 @@ struct TextureSlot
 {
     std::string_view name;
     aiTextureType type;
-    PixelFormat format;
+    panda::resources::PixelFormat format;
     std::optional<std::string> MaterialTextureSelectors::* member;
 };
 
 constexpr auto slots = std::array {
     TextureSlot {.name = "color",
                  .type = aiTextureType_BASE_COLOR,
-                 .format = PixelFormat::Rgba8Srgb,
+                 .format = panda::resources::PixelFormat::Rgba8Srgb,
                  .member = &MaterialTextureSelectors::baseColor        },
     TextureSlot {.name = "emissive",
                  .type = aiTextureType_EMISSIVE,
-                 .format = PixelFormat::Rgba8Srgb,
+                 .format = panda::resources::PixelFormat::Rgba8Srgb,
                  .member = &MaterialTextureSelectors::emissive         },
     TextureSlot {.name = "normal",
                  .type = aiTextureType_NORMALS,
-                 .format = PixelFormat::Rgba8Unorm,
+                 .format = panda::resources::PixelFormat::Rgba8Unorm,
                  .member = &MaterialTextureSelectors::normal           },
     TextureSlot {.name = "metallicRoughness",
                  .type = aiTextureType_GLTF_METALLIC_ROUGHNESS,
-                 .format = PixelFormat::Rgba8Unorm,
+                 .format = panda::resources::PixelFormat::Rgba8Unorm,
                  .member = &MaterialTextureSelectors::metallicRoughness},
     TextureSlot {.name = "occlusion",
                  .type = aiTextureType_LIGHTMAP,
-                 .format = PixelFormat::Rgba8Unorm,
+                 .format = panda::resources::PixelFormat::Rgba8Unorm,
                  .member = &MaterialTextureSelectors::occlusion        }
 };
 
-auto wrap(aiTextureMapMode mode) -> TextureAddressMode
+auto wrap(aiTextureMapMode mode) -> panda::resources::TextureAddressMode
 {
     switch (mode)
     {
     case aiTextureMapMode_Wrap:
-        return TextureAddressMode::Repeat;
+        return panda::resources::TextureAddressMode::Repeat;
     case aiTextureMapMode_Clamp:
-        return TextureAddressMode::ClampToEdge;
+        return panda::resources::TextureAddressMode::ClampToEdge;
     case aiTextureMapMode_Mirror:
-        return TextureAddressMode::MirroredRepeat;
+        return panda::resources::TextureAddressMode::MirroredRepeat;
     case aiTextureMapMode_Decal:
     case _aiTextureMapMode_Force32Bit:
     default:
@@ -109,7 +109,7 @@ auto readMagFilter(const aiMaterial& material, aiTextureType slot) -> MagFilter
 }
 
 auto sampler(const aiMaterial& material, aiTextureType slot, const std::array<aiTextureMapMode, 3>& modes)
-    -> std::pair<TextureSamplerDesc, TextureMipPolicy>
+    -> std::pair<panda::resources::TextureSamplerDesc, panda::resources::TextureMipPolicy>
 {
     const auto minification = readMinFilter(material, slot);
     const auto magnification = readMagFilter(material, slot);
@@ -126,19 +126,23 @@ auto sampler(const aiMaterial& material, aiTextureType slot, const std::array<ai
     const auto nearestMip = minification == MinFilter::SamplerMinFilter_Nearest_Mipmap_Nearest ||
                             minification == MinFilter::SamplerMinFilter_Linear_Mipmap_Nearest;
     return {
-        TextureSamplerDesc {
-                            .minFilter = nearestTexel ? TextureFilterMode::Nearest : TextureFilterMode::Linear,
-                            .magFilter = magnification == MagFilter::SamplerMagFilter_Nearest ? TextureFilterMode::Nearest
-                                                                              : TextureFilterMode::Linear,
-                            .mipmapFilter = nearestMip ? TextureMipmapFilterMode::Nearest : TextureMipmapFilterMode::Linear,
-                            .addressModeU = wrap(modes[0]),
-                            .addressModeV = wrap(modes[1])},
-        mipmapped ? TextureMipPolicy::Generate : TextureMipPolicy::SingleLevel
+        panda::resources::TextureSamplerDesc {.minFilter = nearestTexel ? panda::resources::TextureFilterMode::Nearest
+                                                                        : panda::resources::TextureFilterMode::Linear,
+                                              .magFilter = magnification == MagFilter::SamplerMagFilter_Nearest
+                                                               ? panda::resources::TextureFilterMode::Nearest
+                                                               : panda::resources::TextureFilterMode::Linear,
+                                              .mipmapFilter = nearestMip
+                                                                  ? panda::resources::TextureMipmapFilterMode::Nearest
+                                                                  : panda::resources::TextureMipmapFilterMode::Linear,
+                                              .addressModeU = wrap(modes[0]),
+                                              .addressModeV = wrap(modes[1])},
+        mipmapped ? panda::resources::TextureMipPolicy::Generate : panda::resources::TextureMipPolicy::SingleLevel
     };
 }
 
-auto uploadPixels(const SubmissionManager& submissions, const Texture& texture, std::span<const std::byte> pixels)
-    -> Result<void>
+auto uploadPixels(const panda::submission::SubmissionManager& submissions,
+                  const panda::resources::Texture& texture,
+                  std::span<const std::byte> pixels) -> Result<void>
 {
     auto batch = submissions.createUploadBatch();
     return batch.write(texture, pixels)
@@ -148,8 +152,8 @@ auto uploadPixels(const SubmissionManager& submissions, const Texture& texture, 
         .and_then([&](auto point) {
             return submissions.waitCompletion(point, std::chrono::seconds {10});
         })
-        .and_then([](WaitStatus status) -> Result<void> {
-            if (status != WaitStatus::Completed)
+        .and_then([](panda::submission::WaitStatus status) -> Result<void> {
+            if (status != panda::submission::WaitStatus::Completed)
             {
                 return std::unexpected {makeError(ErrorCode::Timeout, "GLB texture upload timed out")};
             }
@@ -157,10 +161,11 @@ auto uploadPixels(const SubmissionManager& submissions, const Texture& texture, 
         });
 }
 
-auto uploadImage(const Engine& engine, const TextureDesc& description, std::span<const std::byte> pixels)
-    -> Result<Texture>
+auto uploadImage(const Engine& engine,
+                 const panda::resources::TextureDesc& description,
+                 std::span<const std::byte> pixels) -> Result<panda::resources::Texture>
 {
-    return engine.getResourceManager().createTexture(description).and_then([&](Texture&& texture) {
+    return engine.getResourceManager().createTexture(description).and_then([&](panda::resources::Texture&& texture) {
         return uploadPixels(engine.getSubmissionManager(), texture, pixels).transform([&] {
             return std::move(texture);
         });
@@ -239,7 +244,7 @@ auto readTexture(const aiScene& scene, const AssetIo& filesystem, const aiMateri
                              .image = {}});
 }
 
-auto samplerKey(const TextureSamplerDesc& sampler)
+auto samplerKey(const panda::resources::TextureSamplerDesc& sampler)
 {
     return std::tie(sampler.minFilter,
                     sampler.magFilter,
@@ -264,7 +269,7 @@ auto addTexture(CpuAsset& asset, CpuTexture texture, const std::string& selector
     return selector;
 }
 
-void readMaterialAlpha(const aiMaterial& source, Material& material)
+void readMaterialAlpha(const aiMaterial& source, panda::rendering::Material& material)
 {
     auto mode = aiString {};
     if (source.Get(AI_MATKEY_GLTF_ALPHAMODE, mode) == AI_SUCCESS)
@@ -272,24 +277,24 @@ void readMaterialAlpha(const aiMaterial& source, Material& material)
         const auto alpha = std::string_view {mode.C_Str()};
         if (alpha == "MASK")
         {
-            material.alphaMode = AlphaMode::Mask;
+            material.alphaMode = panda::rendering::AlphaMode::Mask;
         }
         if (alpha == "BLEND")
         {
-            material.alphaMode = AlphaMode::Blend;
+            material.alphaMode = panda::rendering::AlphaMode::Blend;
         }
         std::ignore = source.Get(AI_MATKEY_GLTF_ALPHACUTOFF, material.alphaCutoff);
         return;
     }
     if (source.Get(AI_MATKEY_OPACITY, material.baseColor.a) == AI_SUCCESS && material.baseColor.a < 1.0F)
     {
-        material.alphaMode = AlphaMode::Blend;
+        material.alphaMode = panda::rendering::AlphaMode::Blend;
     }
 }
 
-auto readMaterialValues(const aiMaterial& source) -> Material
+auto readMaterialValues(const aiMaterial& source) -> panda::rendering::Material
 {
-    auto material = Material {};
+    auto material = panda::rendering::Material {};
     auto color = aiColor4D {1.0F, 1.0F, 1.0F, 1.0F};
     if (source.Get(AI_MATKEY_BASE_COLOR, color) != AI_SUCCESS)
     {
@@ -303,7 +308,7 @@ auto readMaterialValues(const aiMaterial& source) -> Material
     std::ignore = source.Get(AI_MATKEY_ROUGHNESS_FACTOR, material.roughness);
     auto doubleSided = 0;
     std::ignore = source.Get(AI_MATKEY_TWOSIDED, doubleSided);
-    material.renderFace = doubleSided != 0 ? RenderFace::Both : RenderFace::Front;
+    material.renderFace = doubleSided != 0 ? panda::rendering::RenderFace::Both : panda::rendering::RenderFace::Front;
     readMaterialAlpha(source, material);
     return material;
 }
@@ -337,18 +342,19 @@ auto convertMaterial(const aiScene& scene, const AssetIo& filesystem, unsigned i
 }
 
 auto uploadModelTexture(const Engine& engine, const CpuTexture& texture, ::panda::detail::SceneAssetOrigin origin)
-    -> Result<Texture>
+    -> Result<panda::resources::Texture>
 {
     return uploadImage(engine,
                        {
                            .extent = {texture.image.width, texture.image.height},
                            .format = texture.format,
-                           .usage = TextureUsage::TransferDestination | TextureUsage::Sampled,
+                           .usage = panda::resources::TextureUsage::TransferDestination |
+                                    panda::resources::TextureUsage::Sampled,
                            .mipPolicy = texture.mipPolicy,
                            .sampler = texture.sampler
     },
                        texture.image.rgba)
-        .transform([&](Texture&& handle) {
+        .transform([&](panda::resources::Texture&& handle) {
             ::panda::detail::SceneAssetAccess::setOrigin(handle, std::move(origin));
             return std::move(handle);
         });

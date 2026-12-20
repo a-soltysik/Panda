@@ -271,7 +271,7 @@ auto SmokeRun::collectAvailableSamples(bool measuring, std::uint64_t endFrame) -
     return {};
 }
 
-void SmokeRun::appendMeasurementSamples(const std::vector<panda::FramePerformanceSample>& samples,
+void SmokeRun::appendMeasurementSamples(const std::vector<panda::rendering::FramePerformanceSample>& samples,
                                         std::uint64_t endFrame)
 {
     std::ranges::copy_if(samples, std::back_inserter(_run.frameSamples), [this, endFrame](const auto& sample) {
@@ -320,7 +320,7 @@ auto SmokeRun::drainSamples() -> std::expected<void, Failure>
         return std::unexpected {remaining.error()};
     }
     appendMeasurementSamples(*remaining, _measurementEndFrame);
-    std::ranges::sort(_run.frameSamples, {}, &panda::FramePerformanceSample::frameIndex);
+    std::ranges::sort(_run.frameSamples, {}, &panda::rendering::FramePerformanceSample::frameIndex);
     return verifySampleCount();
 }
 

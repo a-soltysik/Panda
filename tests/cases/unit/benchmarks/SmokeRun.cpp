@@ -44,7 +44,7 @@ public:
     MOCK_METHOD(bool, shouldClose, (), (const, override));
     MOCK_METHOD((std::expected<glm::uvec2, Failure>), getFramebufferExtent, (), (const, override));
     MOCK_METHOD((std::expected<FrameStatus, Failure>), submitFrame, (), (override));
-    MOCK_METHOD((std::expected<std::vector<panda::FramePerformanceSample>, Failure>),
+    MOCK_METHOD((std::expected<std::vector<panda::rendering::FramePerformanceSample>, Failure>),
                 takeAvailableSamples,
                 (),
                 (override));
@@ -86,8 +86,8 @@ protected:
         EXPECT_CALL(backend, submitFrame()).Times(AnyNumber()).WillRepeatedly(Return(FrameStatus::Presented));
         EXPECT_CALL(backend, takeAvailableSamples())
             .Times(AnyNumber())
-            .WillRepeatedly(Return(std::expected<std::vector<panda::FramePerformanceSample>, Failure> {
-                std::vector<panda::FramePerformanceSample> {}}));
+            .WillRepeatedly(Return(std::expected<std::vector<panda::rendering::FramePerformanceSample>, Failure> {
+                std::vector<panda::rendering::FramePerformanceSample> {}}));
         EXPECT_CALL(backend, processInput()).Times(AnyNumber()).WillRepeatedly([this] {
             advanceClock(1s);
             return std::expected<void, Failure> {};
@@ -216,7 +216,7 @@ TEST_F(SmokeRunTest, PropagatesSampleReadbackFailure)
 {
     expectReadyBackend();
     EXPECT_CALL(backend, takeAvailableSamples())
-        .WillOnce(Return(std::expected<std::vector<panda::FramePerformanceSample>, Failure> {
+        .WillOnce(Return(std::expected<std::vector<panda::rendering::FramePerformanceSample>, Failure> {
             std::unexpected {Failure {.message = "Sample readback failed"}}}));
 
     const auto result = execute();
@@ -243,31 +243,32 @@ TEST_F(SmokeRunTest, RecordsPresentedFrameSamplesAndWaitDurations)
 {
     expectReadyBackend();
     options.warmupDuration = 1s;
-    const auto sample = panda::FramePerformanceSample {.frameIndex = 1,
-                                                       .cpuFrameDuration = 250us,
-                                                       .gpuExecutionDuration = 150us,
-                                                       .cpuPresentDuration = std::nullopt,
-                                                       .cpuFrameSlotWaitDuration = std::nullopt,
-                                                       .cpuAcquireDuration = std::nullopt,
-                                                       .cpuImageWaitDuration = std::nullopt};
-    const auto sampleAfterMeasurement = panda::FramePerformanceSample {.frameIndex = 2,
-                                                                       .cpuPresentDuration = std::nullopt,
-                                                                       .cpuFrameSlotWaitDuration = std::nullopt,
-                                                                       .cpuAcquireDuration = std::nullopt,
-                                                                       .cpuImageWaitDuration = std::nullopt};
+    const auto sample = panda::rendering::FramePerformanceSample {.frameIndex = 1,
+                                                                  .cpuFrameDuration = 250us,
+                                                                  .gpuExecutionDuration = 150us,
+                                                                  .cpuPresentDuration = std::nullopt,
+                                                                  .cpuFrameSlotWaitDuration = std::nullopt,
+                                                                  .cpuAcquireDuration = std::nullopt,
+                                                                  .cpuImageWaitDuration = std::nullopt};
+    const auto sampleAfterMeasurement =
+        panda::rendering::FramePerformanceSample {.frameIndex = 2,
+                                                  .cpuPresentDuration = std::nullopt,
+                                                  .cpuFrameSlotWaitDuration = std::nullopt,
+                                                  .cpuAcquireDuration = std::nullopt,
+                                                  .cpuImageWaitDuration = std::nullopt};
     EXPECT_CALL(backend, waitForLastFrame(30'000'000'000ns)).WillOnce([this](std::chrono::nanoseconds) {
         advanceClock(5ns);
         return std::expected<void, Failure> {};
     });
     EXPECT_CALL(backend, takeAvailableSamples())
-        .WillOnce(Return(std::expected<std::vector<panda::FramePerformanceSample>, Failure> {
-            std::vector<panda::FramePerformanceSample> {}
+        .WillOnce(Return(std::expected<std::vector<panda::rendering::FramePerformanceSample>, Failure> {
+            std::vector<panda::rendering::FramePerformanceSample> {}
     }))
-        .WillOnce(Return(std::expected<std::vector<panda::FramePerformanceSample>, Failure> {
+        .WillOnce(Return(std::expected<std::vector<panda::rendering::FramePerformanceSample>, Failure> {
             std::vector {sample, sampleAfterMeasurement}}))
         .WillOnce([this, sampleAfterMeasurement] {
             advanceClock(7ns);
-            return std::expected<std::vector<panda::FramePerformanceSample>, Failure> {
+            return std::expected<std::vector<panda::rendering::FramePerformanceSample>, Failure> {
                 std::vector {sampleAfterMeasurement}};
         });
 

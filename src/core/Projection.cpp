@@ -3,7 +3,7 @@
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_float4x4.hpp>
 #include <numbers>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/math/Projection.hpp>
 
 #include "Math.hpp"
@@ -19,7 +19,7 @@ auto validRange(float size, float aspectRatio, float nearPlane, float farPlane) 
 }
 }
 
-namespace panda
+namespace panda::math
 {
 auto createPerspectiveProjection(float verticalFieldOfViewRadians, float aspectRatio, float nearPlane, float farPlane)
     -> Result<glm::mat4>

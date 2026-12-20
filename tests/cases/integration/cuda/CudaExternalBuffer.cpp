@@ -2,10 +2,10 @@
 
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/cuda/Cuda.hpp>
-#include <panda/cuda/CudaSession.hpp>
-#include <panda/cuda/SharedCudaBuffer.hpp>
+#include <panda/cuda/Session.hpp>
+#include <panda/cuda/SharedBuffer.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <utility>
 
@@ -27,15 +27,15 @@ TEST(CudaExternalBufferIntegration, ImportsPandaOwnedBufferOnce)
     }
     ASSERT_TRUE(context) << context.error().message;
 
-    auto session = panda::cuda::CudaSession::create(context->getDeviceInfo().deviceUuid);
+    auto session = panda::cuda::Session::create(context->getDeviceInfo().deviceUuid);
     if (!session && session.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << session.error().message;
     }
     ASSERT_TRUE(session) << session.error().message;
 
-    auto externalBuffer =
-        context->getExternalBufferManager().createBuffer({.sizeBytes = 1024, .usage = ::panda::BufferUsage::Storage});
+    auto externalBuffer = context->getExternalBufferManager().createBuffer(
+        {.sizeBytes = 1024, .usage = ::panda::resources::BufferUsage::Storage});
     if (!externalBuffer && externalBuffer.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << externalBuffer.error().message;
@@ -51,6 +51,6 @@ TEST(CudaExternalBufferIntegration, ImportsPandaOwnedBufferOnce)
     ASSERT_FALSE(closeWhileImported);
     EXPECT_EQ(closeWhileImported.error().code, panda::ErrorCode::ResourcesInUse);
 
-    *imported = panda::cuda::SharedCudaBuffer {};
+    *imported = panda::cuda::SharedBuffer {};
     ASSERT_TRUE(session->close());
 }

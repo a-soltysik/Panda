@@ -22,10 +22,10 @@ target_include_directories(panda_test_temporary_directory PUBLIC "${CMAKE_CURREN
 panda_configure_test(panda_test_temporary_directory HEADERS TemporaryDirectory.hpp)
 add_library(PandaTest::TemporaryDirectory ALIAS panda_test_temporary_directory)
 
-if(TARGET Panda::Panda)
+if(TARGET Panda::Core)
     add_library(panda_test_rendering_support STATIC RenderingTestSupport.cpp)
     set_target_properties(panda_test_rendering_support PROPERTIES FOLDER "Panda/Test support")
-    target_link_libraries(panda_test_rendering_support PUBLIC Panda::Panda PandaTest::Support)
+    target_link_libraries(panda_test_rendering_support PUBLIC Panda::Core PandaTest::Support)
     panda_configure_test(panda_test_rendering_support HEADERS RenderingTestSupport.hpp TestGeometry.hpp)
     add_library(PandaTest::RenderingSupport ALIAS panda_test_rendering_support)
 endif()

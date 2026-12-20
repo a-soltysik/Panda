@@ -9,7 +9,7 @@
 #include <functional>
 #include <memory>
 
-namespace panda
+namespace panda::resources
 {
 class Buffer;
 }
@@ -17,19 +17,23 @@ class Buffer;
 namespace std
 {
 template <>
-struct hash<panda::Buffer>;
+struct hash<panda::resources::Buffer>;
 }
 
-namespace panda
+namespace panda::interop
 {
-class ResourceManager;
 class ExternalBufferRelease;
+}
 
-namespace detail
+namespace panda::detail
 {
 class BufferResource;
 class ExternalBufferInterop;
 }
+
+namespace panda::resources
+{
+class ResourceManager;
 
 /// @brief Supported operations for a public buffer.
 enum class BufferUsage : std::uint8_t
@@ -48,9 +52,9 @@ enum class BufferUsage : std::uint8_t
 struct BufferDesc
 {
     /// Fixed payload size in bytes; must be nonzero.
-    std::uint64_t sizeBytes {0};
+    std::uint64_t sizeBytes;
     /// Nonzero combination of supported buffer operations.
-    BufferUsage usage {BufferUsage::None};
+    BufferUsage usage;
 };
 
 /// @brief Copyable resource owner. Engine outlives every copy.
@@ -81,12 +85,12 @@ public:
 
 private:
     friend class ResourceManager;
-    friend class ExternalBufferRelease;
-    friend class detail::BufferResource;
-    friend class detail::ExternalBufferInterop;
-    friend struct std::hash<panda::Buffer>;
-    explicit Buffer(std::shared_ptr<detail::BufferResource> resource);
-    std::shared_ptr<detail::BufferResource> _resource;
+    friend class interop::ExternalBufferRelease;
+    friend class panda::detail::BufferResource;
+    friend class panda::detail::ExternalBufferInterop;
+    friend struct std::hash<panda::resources::Buffer>;
+    explicit Buffer(std::shared_ptr<panda::detail::BufferResource> resource);
+    std::shared_ptr<panda::detail::BufferResource> _resource;
 };
 
 /// @brief Combines two buffer operation flags.
@@ -115,11 +119,11 @@ namespace std
 {
 template <>
 /// @brief Hashes Buffer handles for unordered containers.
-struct hash<panda::Buffer>
+struct hash<panda::resources::Buffer>
 {
     /// @brief Computes a hash consistent with Buffer equality.
     /// @param buffer Buffer handle to hash.
     /// @return Hash value for the buffer resource identity.
-    [[nodiscard]] auto operator()(const panda::Buffer& buffer) const noexcept -> std::size_t;
+    [[nodiscard]] auto operator()(const panda::resources::Buffer& buffer) const noexcept -> std::size_t;
 };
 }

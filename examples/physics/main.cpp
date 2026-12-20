@@ -17,16 +17,16 @@
 #include <iostream>
 #include <memory>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/geometry/Cube.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/geometry/Plane.hpp>
 #include <panda/geometry/Sphere.hpp>
 #include <panda/math/Transform.hpp>
-#include <panda/physics/PhysicsWorld.hpp>
-#include <panda/physics/SceneBinding.hpp>
+#include <panda/physics/World.hpp>
+#include <panda/physics/scene/SceneBinding.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -34,7 +34,7 @@
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/Scene.hpp>
 #include <panda/submission/UploadBatch.hpp>
-#include <panda/tools/gui/Window.hpp>
+#include <panda/window/Window.hpp>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -52,9 +52,9 @@ constexpr auto ballClearance = 0.04F;
 
 struct SceneMeshes
 {
-    panda::Mesh sphere;
-    panda::Mesh floor;
-    panda::Mesh pendulum;
+    panda::resources::Mesh sphere;
+    panda::resources::Mesh floor;
+    panda::resources::Mesh pendulum;
 };
 
 struct Ball
@@ -66,9 +66,9 @@ struct Ball
 struct Demo
 {
     panda::scene::Scene scene;
-    panda::physics::PhysicsWorld world;
-    panda::physics::SceneBinding binding {
-        panda::expect(panda::physics::SceneBinding::create(world, scene), "Create Scene binding")};
+    panda::physics::World world;
+    panda::physics::scene::SceneBinding binding {
+        panda::expect(panda::physics::scene::SceneBinding::create(world, scene), "Create Scene binding")};
     panda::scene::Entity pendulum;
     std::vector<Ball> balls;
     double simulationTimeSeconds {};
@@ -77,14 +77,14 @@ struct Demo
 
 auto createSceneMeshes(const panda::Engine& engine) -> SceneMeshes
 {
-    auto sphereGeometry = panda::expect(panda::createSphereGeometry(), "Create sphere geometry");
+    auto sphereGeometry = panda::expect(panda::geometry::createSphereGeometry(), "Create sphere geometry");
     constexpr auto sphereDiameter = 2.0F * ballRadius;
     for (auto& vertex : sphereGeometry.vertices)
     {
         vertex.position *= sphereDiameter;
     }
-    const auto floorGeometry = panda::createPlaneGeometry();
-    auto pendulumGeometry = panda::createCubeGeometry();
+    const auto floorGeometry = panda::geometry::createPlaneGeometry();
+    auto pendulumGeometry = panda::geometry::createCubeGeometry();
     static constexpr auto pendulumSize = 2.0F * pendulumHalfExtents;
     for (auto& vertex : pendulumGeometry.vertices)
     {
@@ -105,9 +105,9 @@ auto createSceneMeshes(const panda::Engine& engine) -> SceneMeshes
 }
 
 auto createObject(panda::scene::Scene& scene,
-                  panda::Mesh mesh,
+                  panda::resources::Mesh mesh,
                   glm::vec4 tint,
-                  panda::Transform transform,
+                  panda::math::Transform transform,
                   std::string name) -> panda::scene::Entity
 {
     const auto entity = panda::expect(scene.createEntity({.name = std::move(name), .localTransform = transform}),
@@ -131,7 +131,8 @@ void setupScene(Demo& demo, const SceneMeshes& meshes)
     }),
         "Create camera");
     panda::expect(
-        demo.scene.setCamera(camera, panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(33.0F)}),
+        demo.scene.setCamera(camera,
+                             panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(33.0F)}),
         "Attach camera lens");
     panda::expect(demo.scene.setActiveCamera(camera), "Select camera");
     const auto light = panda::expect(
@@ -140,7 +141,8 @@ void setupScene(Demo& demo, const SceneMeshes& meshes)
              .localTransform = {.rotation = glm::quatLookAtRH(glm::normalize(glm::vec3 {0.45F, -0.8F, -0.5F}),
                                                               {0.0F, 1.0F, 0.0F})}}),
         "Create directional light");
-    panda::expect(demo.scene.setLight(light, panda::DirectionalLightSettings {}), "Attach directional light");
+    panda::expect(demo.scene.setLight(light, panda::rendering::DirectionalLightSettings {}),
+                  "Attach directional light");
     std::ignore = createObject(demo.scene,
                                meshes.floor,
                                trackTint,
@@ -214,7 +216,7 @@ void createBalls(Demo& demo, const SceneMeshes& meshes)
         glm::vec4 {0.62F, 0.31F, 0.87F, 1.0F},
         glm::vec4 {0.12F, 0.77F, 0.78F, 1.0F},
     };
-    auto ballMaterial = panda::Material {};
+    auto ballMaterial = panda::rendering::Material {};
     ballMaterial.metallic = 0.15F;
     ballMaterial.roughness = 0.14F;
     const auto materialId = panda::expect(demo.scene.createMaterial(ballMaterial), "Register glossy ball material");
@@ -274,7 +276,7 @@ auto stepDemo(Demo& demo) -> panda::Result<void>
 }
 
 auto renderFrame(const panda::Engine& engine, panda::scene::Scene& scene, glm::uvec2 extent)
-    -> panda::Result<panda::tools::Window::LoopAction>
+    -> panda::Result<panda::window::Window::LoopAction>
 {
     auto view = scene.createRenderView(static_cast<float>(extent.x) / static_cast<float>(extent.y));
     if (!view)
@@ -292,14 +294,14 @@ auto renderFrame(const panda::Engine& engine, panda::scene::Scene& scene, glm::u
     {
         return std::unexpected {frame->presentation.error()};
     }
-    return panda::tools::Window::LoopAction::Continue;
+    return panda::window::Window::LoopAction::Continue;
 }
 
-void run(const panda::tools::Window& window, const panda::Engine& engine, const SceneMeshes& meshes)
+void run(const panda::window::Window& window, const panda::Engine& engine, const SceneMeshes& meshes)
 {
     auto demo = Demo {};
     setupDemo(demo, meshes);
-    panda::expect(window.runLoop([&](panda::tools::Window::FrameInfo frame) {
+    panda::expect(window.runLoop([&](panda::window::Window::FrameInfo frame) {
         return demo.world
             .update(std::chrono::duration<double> {frame.deltaSeconds},
                     [&] {
@@ -319,10 +321,11 @@ auto main() -> int
     {
         std::ignore = panda::log::Logger::instance().addSink(std::make_unique<panda::log::StreamSink>(std::clog));
         const auto window =
-            panda::expect(panda::tools::Window::create({1280, 720}, "Panda - Physics demo"), "Create window");
+            panda::expect(panda::window::Window::create({1280, 720}, "Panda - Physics demo"), "Create window");
         const auto engine =
             panda::expect(panda::Engine::createWithSurface(window, {.applicationName = "Panda physics demo"}),
                           "Create Engine");
+        panda::expect(engine.getFeatures().windowRenderingEnabled, "Window rendering is not enabled");
         const auto meshes = createSceneMeshes(engine);
         run(window, engine, meshes);
         return EXIT_SUCCESS;

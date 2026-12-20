@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -46,7 +46,7 @@ auto graphicsQueueFamily(const Engine& engine) -> Result<std::uint32_t>
     auto listedDevices = instance.enumeratePhysicalDevices();
     if (listedDevices.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(listedDevices.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(listedDevices.result)};
     }
     auto physicalDevices = std::move(listedDevices.value);
     const auto physicalDevice = std::ranges::find_if(physicalDevices, [&expectedUuid](const auto& device) {
@@ -71,7 +71,7 @@ auto graphicsQueueFamily(const Engine& engine) -> Result<std::uint32_t>
 }
 }
 
-VulkanBufferReadback::VulkanBufferReadback(Buffer source,
+VulkanBufferReadback::VulkanBufferReadback(panda::resources::Buffer source,
                                            std::shared_ptr<detail::BufferResource> destination,
                                            std::uint64_t sourceOffset,
                                            std::uint64_t copySize,
@@ -86,7 +86,7 @@ VulkanBufferReadback::VulkanBufferReadback(Buffer source,
 }
 
 auto VulkanBufferReadback::create(const Engine& context,
-                                  const Buffer& source,
+                                  const panda::resources::Buffer& source,
                                   std::uint64_t sourceOffset,
                                   std::uint64_t copySize,
                                   std::size_t copyCount) -> Result<std::unique_ptr<VulkanBufferReadback>>
@@ -126,7 +126,7 @@ auto VulkanBufferReadback::initialize(std::uint32_t family) -> Result<void>
     auto result = _device.createCommandPool(&info, nullptr, &_pool);
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     const auto allocate = vk::CommandBufferAllocateInfo {.commandPool = _pool,
                                                          .level = vk::CommandBufferLevel::ePrimary,
@@ -134,7 +134,7 @@ auto VulkanBufferReadback::initialize(std::uint32_t family) -> Result<void>
     result = _device.allocateCommandBuffers(&allocate, _commands.data());
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     const auto fenceInfo = vk::FenceCreateInfo {};
     for (auto& fence : _fences)
@@ -142,7 +142,7 @@ auto VulkanBufferReadback::initialize(std::uint32_t family) -> Result<void>
         result = _device.createFence(&fenceInfo, nullptr, &fence);
         if (result != vk::Result::eSuccess)
         {
-            return std::unexpected {makeVulkanError(result)};
+            return std::unexpected {panda::vulkan::makeVulkanError(result)};
         }
     }
     return {};
@@ -165,13 +165,13 @@ auto VulkanBufferReadback::record(vk::CommandBuffer command) const -> Result<voi
     const auto begun = command.begin(&begin);
     if (begun != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(begun)};
+        return std::unexpected {panda::vulkan::makeVulkanError(begun)};
     }
     recordCopy(command);
     const auto ended = command.end();
     if (ended != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(ended)};
+        return std::unexpected {panda::vulkan::makeVulkanError(ended)};
     }
     return {};
 }
@@ -212,7 +212,7 @@ auto VulkanBufferReadback::submitCopy() -> Result<void>
     const auto submitted = _queue.submit2(1, &info, _fences.at(_submitted));
     if (submitted != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(submitted)};
+        return std::unexpected {panda::vulkan::makeVulkanError(submitted)};
     }
     ++_submitted;
     return {};
@@ -228,7 +228,7 @@ auto VulkanBufferReadback::wait() const -> Result<void>
                                                   std::numeric_limits<std::uint64_t>::max());
         if (result != vk::Result::eSuccess)
         {
-            return std::unexpected {makeVulkanError(result)};
+            return std::unexpected {panda::vulkan::makeVulkanError(result)};
         }
     }
     return {};

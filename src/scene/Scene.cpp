@@ -1,7 +1,7 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/math/Transform.hpp>
 #include <panda/rendering/Camera.hpp>
@@ -68,17 +68,17 @@ auto Scene::setSettings(const SceneSettings& settings) -> Result<void>
     return expect(_state, "Cannot use a moved-from Scene").setSettings(settings);
 }
 
-auto Scene::createMaterial(Material material) -> Result<MaterialId>
+auto Scene::createMaterial(panda::rendering::Material material) -> Result<MaterialId>
 {
     return expect(_state, "Cannot use a moved-from Scene").createMaterial(std::move(material));
 }
 
-auto Scene::getMaterial(MaterialId materialId) const -> Result<Material>
+auto Scene::getMaterial(MaterialId materialId) const -> Result<panda::rendering::Material>
 {
     return expect(_state, "Cannot use a moved-from Scene").getMaterial(materialId);
 }
 
-auto Scene::setMaterial(MaterialId materialId, Material material) -> Result<void>
+auto Scene::setMaterial(MaterialId materialId, panda::rendering::Material material) -> Result<void>
 {
     return expect(_state, "Cannot use a moved-from Scene").setMaterial(materialId, std::move(material));
 }
@@ -98,7 +98,7 @@ auto Scene::isAlive(const Entity& entity) const noexcept -> bool
     return expect(_state, "Cannot use a moved-from Scene").isAlive(entity);
 }
 
-auto Scene::getLocalTransform(const Entity& entity) const -> Result<Transform>
+auto Scene::getLocalTransform(const Entity& entity) const -> Result<panda::math::Transform>
 {
     return expect(_state, "Cannot use a moved-from Scene").getLocalTransform(entity);
 }
@@ -113,7 +113,7 @@ auto Scene::setName(const Entity& entity, std::string name) -> Result<void>
     return expect(_state, "Cannot use a moved-from Scene").setName(entity, std::move(name));
 }
 
-auto Scene::setLocalTransform(const Entity& entity, const Transform& transform) -> Result<void>
+auto Scene::setLocalTransform(const Entity& entity, const panda::math::Transform& transform) -> Result<void>
 {
     return expect(_state, "Cannot use a moved-from Scene").setLocalTransform(entity, transform);
 }
@@ -123,7 +123,7 @@ auto Scene::getWorldMatrix(const Entity& entity) -> Result<glm::mat4>
     return expect(_state, "Cannot use a moved-from Scene").getWorldMatrix(entity);
 }
 
-auto Scene::setWorldTransform(const Entity& entity, const Transform& transform) -> Result<void>
+auto Scene::setWorldTransform(const Entity& entity, const panda::math::Transform& transform) -> Result<void>
 {
     return expect(_state, "Cannot use a moved-from Scene").setWorldTransform(entity, transform);
 }
@@ -153,22 +153,22 @@ auto Scene::setMesh(const Entity& entity, std::optional<MeshComponent> mesh) -> 
     return expect(_state, "Cannot use a moved-from Scene").setMesh(entity, std::move(mesh));
 }
 
-auto Scene::setCamera(const Entity& entity, std::optional<CameraLens> camera) -> Result<void>
+auto Scene::setCamera(const Entity& entity, std::optional<panda::rendering::CameraLens> camera) -> Result<void>
 {
     return expect(_state, "Cannot use a moved-from Scene").setCamera(entity, camera);
 }
 
-auto Scene::setLight(const Entity& entity, std::optional<Light> light) -> Result<void>
+auto Scene::setLight(const Entity& entity, std::optional<panda::scene::Light> light) -> Result<void>
 {
     return expect(_state, "Cannot use a moved-from Scene").setLight(entity, light);
 }
 
-auto Scene::setEnvironment(std::optional<EnvironmentLighting> environment) -> Result<void>
+auto Scene::setEnvironment(std::optional<panda::rendering::EnvironmentLighting> environment) -> Result<void>
 {
     return expect(_state, "Cannot use a moved-from Scene").setEnvironment(std::move(environment));
 }
 
-auto Scene::setSkybox(std::optional<Texture> skybox) -> Result<void>
+auto Scene::setSkybox(std::optional<panda::resources::Texture> skybox) -> Result<void>
 {
     return expect(_state, "Cannot use a moved-from Scene").setSkybox(std::move(skybox));
 }
@@ -193,7 +193,7 @@ auto Scene::getSnapshot() const -> SceneSnapshot
     return expect(_state, "Cannot use a moved-from Scene").getSnapshot();
 }
 
-auto Scene::createRenderView(float aspectRatio) -> Result<RenderView>
+auto Scene::createRenderView(float aspectRatio) -> Result<panda::rendering::RenderView>
 {
     return expect(_state, "Cannot use a moved-from Scene").createRenderView(aspectRatio);
 }

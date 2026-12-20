@@ -8,17 +8,17 @@
 #include <filesystem>
 #include <optional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/geometry/Cube.hpp>
-#include <panda/import/Importer.hpp>
+#include <panda/import/Import.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
 #include <panda/scene/Scene.hpp>
-#include <panda/scene/SceneFile.hpp>
+#include <panda/scene/io/SceneFile.hpp>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -69,7 +69,7 @@ private:
 
 void expectSampler(const panda::import::ImportedAsset& model,
                    std::string_view selector,
-                   const panda::TextureSamplerDesc& expected,
+                   const panda::resources::TextureSamplerDesc& expected,
                    std::uint32_t mipLevels)
 {
     const auto* texture = model.findTexture(selector);
@@ -93,7 +93,7 @@ void expectImportedTriangle(const panda::Engine& engine,
                             const std::filesystem::path& fixtures,
                             const std::filesystem::path& file)
 {
-    const auto model = panda::import::Importer::loadModel(engine, fixtures, file, {.retainCpuMesh = true});
+    const auto model = panda::import::loadModel(engine, fixtures, file, {.retainCpuMesh = true});
     ASSERT_TRUE(model) << model.error().message;
     ASSERT_TRUE(model->getWarnings().empty());
     ASSERT_EQ(model->getMeshes().size(), 1U);
@@ -112,7 +112,7 @@ TEST_F(SceneFileIOSystem, ImportsFbxTriangle)
 
 TEST_F(SceneFileIOSystem, ReportsMissingModelWithFilesystemDetail)
 {
-    const auto model = panda::import::Importer::loadModel(engine(), fixtures, "missing-model.obj");
+    const auto model = panda::import::loadModel(engine(), fixtures, "missing-model.obj");
     ASSERT_FALSE(model);
     EXPECT_EQ(model.error().code, panda::ErrorCode::InvalidArgument);
     ASSERT_TRUE(model.error().native);
@@ -132,26 +132,26 @@ TEST_F(SceneFileIOSystem, ImportsPlyTriangle)
 
 TEST_F(SceneFileIOSystem, ImportedGltfDoubleSidedMaterialRendersFromBothSides)
 {
-    const auto model = panda::import::Importer::loadModel(engine(), fixtures, "material-culling.gltf");
+    const auto model = panda::import::loadModel(engine(), fixtures, "material-culling.gltf");
     ASSERT_TRUE(model) << model.error().message;
     ASSERT_EQ(model->getMeshes().size(), 1U);
     const auto* material = model->findMaterial(model->getMeshes().front().materialSelector);
     ASSERT_NE(material, nullptr);
-    EXPECT_EQ(material->material.renderFace, panda::RenderFace::Both);
+    EXPECT_EQ(material->material.renderFace, panda::rendering::RenderFace::Both);
     EXPECT_GT(material->material.emissive.r, 0.9F);
 
     const auto target = engine().getResourceManager().createOffscreenTarget({
         .extent = {32, 32}
     });
     ASSERT_TRUE(target);
-    auto view = panda::RenderView {
+    auto view = panda::rendering::RenderView {
         .camera = {},
         .lights = {},
         .meshes = {{.mesh = model->getMeshes().front().mesh, .material = material->material, .shaderResources = {}}},
         .environment = {},
         .skybox = {},
         .proceduralDraws = {}};
-    view.requestedSampleCount = panda::SampleCount::One;
+    view.requestedSampleCount = panda::rendering::SampleCount::One;
     view.backgroundColor = {};
 
     const auto renderCenter = [&]() -> panda::Result<std::array<std::uint8_t, 4>> {
@@ -184,12 +184,12 @@ TEST_F(SceneFileIOSystem, ImportedGltfDoubleSidedMaterialRendersFromBothSides)
     })
     {
         view.meshes.front().material = material->material;
-        const auto camera = panda::createRenderCamera({
+        const auto camera = panda::rendering::createRenderCamera({
             .position = {0.0F, 0.0F, side},
             .target = {},
             .up = {0.0F, 1.0F, 0.0F},
             .aspectRatio = 1.0F,
-            .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = 1.04719755F,
+            .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = 1.04719755F,
                          .nearPlane = 0.1F,
                          .farPlane = 10.0F}
         });
@@ -200,7 +200,7 @@ TEST_F(SceneFileIOSystem, ImportedGltfDoubleSidedMaterialRendersFromBothSides)
         EXPECT_GT(pixel->at(0), 20U);
         EXPECT_LT(pixel->at(1), 20U);
 
-        view.meshes.front().material.renderFace = panda::RenderFace::Front;
+        view.meshes.front().material.renderFace = panda::rendering::RenderFace::Front;
         const auto frontOnlyPixel = renderCenter();
         ASSERT_TRUE(frontOnlyPixel) << frontOnlyPixel.error().message;
         frontOnlyVisibility.at(index) = frontOnlyPixel->at(0) > 20U;
@@ -214,7 +214,7 @@ TEST_F(SceneFileIOSystem, RestoresTwoGlbMeshesAndAnEditedMaterial)
     const auto model = folder.getPath() / "portable-scene.glb";
     ASSERT_TRUE(std::filesystem::copy_file(fixtures / "portable-scene.json", path));
     ASSERT_TRUE(std::filesystem::copy_file(fixtures / "portable-scene.glb", model));
-    const auto scene = panda::scene::loadScene(engine(), path);
+    const auto scene = panda::scene::io::loadScene(engine(), path);
     ASSERT_TRUE(scene) << scene.error().message;
     const auto documentId = scene->getDocumentId();
     EXPECT_FLOAT_EQ(scene->getSettings().environmentIntensity, 1.0F);
@@ -230,11 +230,11 @@ TEST_F(SceneFileIOSystem, RestoresTwoGlbMeshesAndAnEditedMaterial)
     const auto material = scene->getMaterial(panda::scene::studioMaterialId);
     ASSERT_TRUE(material);
     EXPECT_FLOAT_EQ(material->baseColor.x, 0.25F);
-    EXPECT_EQ(material->baseColorTexture.getFormat(), panda::PixelFormat::Rgba8Srgb);
+    EXPECT_EQ(material->baseColorTexture.getFormat(), panda::resources::PixelFormat::Rgba8Srgb);
     EXPECT_EQ(material->baseColorTexture.getMipLevels(), 2U);
     const auto copy = folder.getPath() / "copy.json";
-    ASSERT_TRUE(panda::scene::saveScene(*scene, copy));
-    const auto restored = panda::scene::loadScene(engine(), copy);
+    ASSERT_TRUE(panda::scene::io::saveScene(*scene, copy));
+    const auto restored = panda::scene::io::loadScene(engine(), copy);
     ASSERT_TRUE(restored) << restored.error().message;
     EXPECT_EQ(restored->getDocumentId(), documentId);
     const auto restoredBody = restored->findEntity(panda::scene::ObjectId {10});
@@ -242,7 +242,7 @@ TEST_F(SceneFileIOSystem, RestoresTwoGlbMeshesAndAnEditedMaterial)
     ASSERT_TRUE(restored->getObjectId(*restoredBody));
     EXPECT_EQ(*restored->getObjectId(*restoredBody), panda::scene::ObjectId {10});
     ASSERT_TRUE(std::filesystem::remove(model));
-    EXPECT_FALSE(panda::scene::loadScene(engine(), copy));
+    EXPECT_FALSE(panda::scene::io::loadScene(engine(), copy));
 }
 
 TEST_F(SceneFileIOSystem, SavesAndRestoresEnvironmentIntensity)
@@ -253,9 +253,9 @@ TEST_F(SceneFileIOSystem, SavesAndRestoresEnvironmentIntensity)
     settings.screenSpaceOcclusionEnabled = false;
     ASSERT_TRUE(scene.setSettings(settings));
     const auto path = folder.getPath() / "scene.json";
-    ASSERT_TRUE(panda::scene::saveScene(scene, path));
+    ASSERT_TRUE(panda::scene::io::saveScene(scene, path));
 
-    const auto restored = panda::scene::loadScene(engine(), path);
+    const auto restored = panda::scene::io::loadScene(engine(), path);
     ASSERT_TRUE(restored) << restored.error().message;
     EXPECT_FLOAT_EQ(restored->getSettings().environmentIntensity, 2.5F);
     EXPECT_FALSE(restored->getSettings().screenSpaceOcclusionEnabled);
@@ -270,7 +270,7 @@ TEST_F(SceneFileIOSystem, SavesAnImportedObjAndRestoresItsSidecars)
     {
         ASSERT_TRUE(std::filesystem::copy_file(fixtures / file, root / modelDirectory / file));
     }
-    const auto model = panda::import::Importer::loadModel(engine(), root, modelDirectory / "portable-scene.obj");
+    const auto model = panda::import::loadModel(engine(), root, modelDirectory / "portable-scene.obj");
     ASSERT_TRUE(model) << model.error().message;
     ASSERT_EQ(model->getTextures().size(), 1U);
     ASSERT_EQ(model->getMeshes().size(), 1U);
@@ -279,8 +279,8 @@ TEST_F(SceneFileIOSystem, SavesAnImportedObjAndRestoresItsSidecars)
     const auto inserted = model->instantiate(scene);
     ASSERT_TRUE(inserted) << inserted.error().message;
     const auto path = root / "scene.json";
-    ASSERT_TRUE(panda::scene::saveScene(scene, path));
-    const auto restored = panda::scene::loadScene(engine(), path);
+    ASSERT_TRUE(panda::scene::io::saveScene(scene, path));
+    const auto restored = panda::scene::io::loadScene(engine(), path);
     ASSERT_TRUE(restored) << restored.error().message;
     const auto materialId = std::ranges::find_if(inserted->materials, [&](const auto& mapping) {
         return mapping.first == model->getMeshes().front().materialSelector;
@@ -288,9 +288,9 @@ TEST_F(SceneFileIOSystem, SavesAnImportedObjAndRestoresItsSidecars)
     ASSERT_NE(materialId, inserted->materials.end());
     const auto material = restored->getMaterial(materialId->second);
     ASSERT_TRUE(material);
-    EXPECT_EQ(material->baseColorTexture.getFormat(), panda::PixelFormat::Rgba8Srgb);
+    EXPECT_EQ(material->baseColorTexture.getFormat(), panda::resources::PixelFormat::Rgba8Srgb);
     ASSERT_TRUE(std::filesystem::remove(root / modelDirectory / "portable-color.png"));
-    EXPECT_FALSE(panda::scene::loadScene(engine(), path));
+    EXPECT_FALSE(panda::scene::io::loadScene(engine(), path));
 }
 
 TEST_F(SceneFileIOSystem, CoalescesRepeatedImportedAssetSourcesWhenSaved)
@@ -304,20 +304,20 @@ TEST_F(SceneFileIOSystem, CoalescesRepeatedImportedAssetSourcesWhenSaved)
     auto scene = panda::scene::Scene {};
     for (auto index = std::size_t {}; index < 2; ++index)
     {
-        const auto model = panda::import::Importer::loadModel(engine(), root, "portable-scene.obj");
+        const auto model = panda::import::loadModel(engine(), root, "portable-scene.obj");
         ASSERT_TRUE(model) << model.error().message;
         ASSERT_TRUE(model->instantiate(scene));
     }
 
     const auto path = root / "scene.json";
-    ASSERT_TRUE(panda::scene::saveScene(scene, path));
-    const auto restored = panda::scene::loadScene(engine(), path);
+    ASSERT_TRUE(panda::scene::io::saveScene(scene, path));
+    const auto restored = panda::scene::io::loadScene(engine(), path);
     ASSERT_TRUE(restored) << restored.error().message;
 }
 
 TEST_F(SceneFileIOSystem, GroupsEntitiesThatUseTheSameImportedMesh)
 {
-    auto model = panda::import::Importer::loadModel(engine(), fixtures, "portable-scene.obj", {.retainCpuMesh = true});
+    auto model = panda::import::loadModel(engine(), fixtures, "portable-scene.obj", {.retainCpuMesh = true});
     ASSERT_TRUE(model) << model.error().message;
     ASSERT_EQ(model->getMeshes().size(), 1U);
     ASSERT_TRUE(model->getMeshes().front().cpuGeometry);
@@ -342,42 +342,43 @@ TEST_F(SceneFileIOSystem, GroupsEntitiesThatUseTheSameImportedMesh)
 
 TEST_F(SceneFileIOSystem, ImportsDistinctGltfSamplersForOneImage)
 {
-    const auto model = panda::import::Importer::loadModel(engine(), fixtures, "sampler-filters.gltf", {.strict = true});
+    const auto model = panda::import::loadModel(engine(), fixtures, "sampler-filters.gltf", {.strict = true});
     ASSERT_TRUE(model) << model.error().message;
     ASSERT_EQ(model->getTextures().size(), 2U);
     expectSampler(*model,
                   "texture/0/color",
-                  {.minFilter = panda::TextureFilterMode::Nearest,
-                   .magFilter = panda::TextureFilterMode::Linear,
-                   .mipmapFilter = panda::TextureMipmapFilterMode::Linear,
-                   .addressModeU = panda::TextureAddressMode::ClampToEdge,
-                   .addressModeV = panda::TextureAddressMode::MirroredRepeat},
+                  {.minFilter = panda::resources::TextureFilterMode::Nearest,
+                   .magFilter = panda::resources::TextureFilterMode::Linear,
+                   .mipmapFilter = panda::resources::TextureMipmapFilterMode::Linear,
+                   .addressModeU = panda::resources::TextureAddressMode::ClampToEdge,
+                   .addressModeV = panda::resources::TextureAddressMode::MirroredRepeat},
                   1U);
     expectSampler(*model,
                   "texture/1/color",
-                  {.minFilter = panda::TextureFilterMode::Linear,
-                   .magFilter = panda::TextureFilterMode::Nearest,
-                   .mipmapFilter = panda::TextureMipmapFilterMode::Nearest,
-                   .addressModeU = panda::TextureAddressMode::Repeat,
-                   .addressModeV = panda::TextureAddressMode::ClampToEdge},
+                  {.minFilter = panda::resources::TextureFilterMode::Linear,
+                   .magFilter = panda::resources::TextureFilterMode::Nearest,
+                   .mipmapFilter = panda::resources::TextureMipmapFilterMode::Nearest,
+                   .addressModeU = panda::resources::TextureAddressMode::Repeat,
+                   .addressModeV = panda::resources::TextureAddressMode::ClampToEdge},
                   2U);
 
-    const auto camera = panda::createRenderCamera({
+    const auto camera = panda::rendering::createRenderCamera({
         .position = {0.0F, 0.0F, 3.0F},
         .target = {},
         .up = {0.0F, 1.0F, 0.0F},
         .aspectRatio = 1.0F,
-        .lens =
-            panda::PerspectiveLens {.verticalFieldOfViewRadians = 1.04719755F, .nearPlane = 0.1F, .farPlane = 10.0F}
+        .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = 1.04719755F,
+                     .nearPlane = 0.1F,
+                     .farPlane = 10.0F}
     });
     ASSERT_TRUE(camera) << camera.error().message;
-    auto view = panda::RenderView {.camera = *camera,
-                                   .lights = {},
-                                   .meshes = {},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
-    view.requestedSampleCount = panda::SampleCount::One;
+    auto view = panda::rendering::RenderView {.camera = *camera,
+                                              .lights = {},
+                                              .meshes = {},
+                                              .environment = {},
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
+    view.requestedSampleCount = panda::rendering::SampleCount::One;
     for (const auto& mesh : model->getMeshes())
     {
         const auto* material = model->findMaterial(mesh.materialSelector);
@@ -404,13 +405,13 @@ TEST_F(SceneFileIOSystem, StrictImportRejectsMissingTextureThatDefaultImportRepo
     const auto& root = folder.getPath();
     ASSERT_TRUE(std::filesystem::copy_file(fixtures / "portable-scene.obj", root / "portable-scene.obj"));
     ASSERT_TRUE(std::filesystem::copy_file(fixtures / "portable-scene.mtl", root / "portable-scene.mtl"));
-    const auto imported = panda::import::Importer::loadModel(engine(), root, "portable-scene.obj");
+    const auto imported = panda::import::loadModel(engine(), root, "portable-scene.obj");
     ASSERT_TRUE(imported) << imported.error().message;
     ASSERT_EQ(imported->getWarnings().size(), 1U);
     EXPECT_EQ(imported->getWarnings().front().code, panda::import::ImportWarningCode::TextureUnavailable);
     EXPECT_TRUE(imported->getTextures().empty());
 
-    const auto strict = panda::import::Importer::loadModel(engine(), root, "portable-scene.obj", {.strict = true});
+    const auto strict = panda::import::loadModel(engine(), root, "portable-scene.obj", {.strict = true});
     ASSERT_FALSE(strict);
     EXPECT_EQ(strict.error().code, panda::ErrorCode::Unsupported);
 }
@@ -419,17 +420,17 @@ TEST_F(SceneFileIOSystem, SaveFailurePreservesAnExistingFile)
 {
     const auto path = folder.getPath() / "scene.json";
     auto scene = panda::scene::Scene {};
-    ASSERT_TRUE(panda::scene::saveScene(scene, path));
-    const auto mesh = engine().getResourceManager().createMeshForGeometry(panda::createCubeGeometry());
+    ASSERT_TRUE(panda::scene::io::saveScene(scene, path));
+    const auto mesh = engine().getResourceManager().createMeshForGeometry(panda::geometry::createCubeGeometry());
     ASSERT_TRUE(mesh);
     const auto id = panda::scene::ObjectId {88};
     const auto entity = scene.createEntity(id, {.name = "Runtime mesh"});
     ASSERT_TRUE(entity);
     ASSERT_TRUE(scene.setMesh(*entity, panda::scene::MeshComponent {.mesh = *mesh}));
-    const auto saved = panda::scene::saveScene(scene, path);
+    const auto saved = panda::scene::io::saveScene(scene, path);
     ASSERT_FALSE(saved);
     EXPECT_EQ(saved.error().code, panda::ErrorCode::NotSerializable);
-    const auto restored = panda::scene::loadScene(engine(), path);
+    const auto restored = panda::scene::io::loadScene(engine(), path);
     ASSERT_TRUE(restored);
     EXPECT_FALSE(restored->findEntity(id));
 }

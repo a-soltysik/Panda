@@ -8,7 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/shaders/ShaderCode.hpp>
 #include <variant>
 
@@ -17,7 +17,7 @@ namespace vk::raii
 class Device;
 }
 
-namespace panda
+namespace panda::rendering
 {
 class GraphicsProgram;
 }
@@ -25,18 +25,22 @@ class GraphicsProgram;
 namespace std
 {
 template <>
-struct hash<panda::GraphicsProgram>;
+struct hash<panda::rendering::GraphicsProgram>;
 }
 
-namespace panda
+namespace panda::resources
 {
 class ResourceManager;
+}
 
-namespace core::vulkan::renderer
+namespace panda::core::vulkan::renderer
 {
 class ApplicationShaderBindings;
 class MeshPipelineCache;
 }
+
+namespace panda::rendering
+{
 
 /// @brief Vertex input contract for the camera and any explicit shadow stages.
 enum class ShaderVertexInput : std::uint8_t
@@ -55,15 +59,15 @@ enum class ShaderShadowMode : std::uint8_t
 /// @brief Application stages used when rendering the program into shadow maps.
 struct ShaderShadowStages
 {
-    ShaderCode vertex;                   ///< Required shadow vertex stage.
-    std::optional<ShaderCode> fragment;  ///< Optional depth/discard stage.
+    shaders::ShaderCode vertex;                      ///< Required shadow vertex stage.
+    std::optional<shaders::ShaderCode> fragment {};  ///< Optional depth/discard stage.
 };
 
 /// @brief Stages and draw contracts for one graphics program.
 struct GraphicsProgramDesc
 {
-    ShaderCode vertex;    ///< Camera vertex stage.
-    ShaderCode fragment;  ///< Camera fragment stage.
+    shaders::ShaderCode vertex;    ///< Camera vertex stage.
+    shaders::ShaderCode fragment;  ///< Camera fragment stage.
     ShaderVertexInput vertexInput {
         ShaderVertexInput::StandardMesh};                       ///< Contract shared by camera and shadow variants.
     std::variant<ShaderShadowMode, ShaderShadowStages> shadow;  ///< Choose built-in, explicit or no shadows.
@@ -85,10 +89,10 @@ public:
     [[nodiscard]] auto operator==(const GraphicsProgram& other) const noexcept -> bool;
 
 private:
-    friend class ResourceManager;
-    friend struct std::hash<panda::GraphicsProgram>;
-    friend class core::vulkan::renderer::MeshPipelineCache;
-    friend class core::vulkan::renderer::ApplicationShaderBindings;
+    friend class resources::ResourceManager;
+    friend struct std::hash<panda::rendering::GraphicsProgram>;
+    friend class panda::core::vulkan::renderer::MeshPipelineCache;
+    friend class panda::core::vulkan::renderer::ApplicationShaderBindings;
     struct State;
     struct Identity;
 
@@ -107,11 +111,11 @@ namespace std
 {
 template <>
 /// @brief Hashes GraphicsProgram handles for unordered containers.
-struct hash<panda::GraphicsProgram>
+struct hash<panda::rendering::GraphicsProgram>
 {
     /// @brief Computes a hash consistent with GraphicsProgram equality.
     /// @param program GraphicsProgram handle to hash.
     /// @return Hash value for the program identity.
-    [[nodiscard]] auto operator()(const panda::GraphicsProgram& program) const noexcept -> std::size_t;
+    [[nodiscard]] auto operator()(const panda::rendering::GraphicsProgram& program) const noexcept -> std::size_t;
 };
 }

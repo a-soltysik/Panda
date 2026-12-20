@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeBatch.hpp>
 #include <panda/compute/ComputeProgram.hpp>
 #include <panda/compute/ComputeResources.hpp>
@@ -21,9 +21,20 @@ class Device;
 namespace panda
 {
 class Engine;
-class SubmissionManager;
+}
 
-namespace core::vulkan
+namespace panda::detail
+{
+class EngineImpl;
+}
+
+namespace panda::submission
+{
+class SubmissionManager;
+class CompletionPoint;
+}
+
+namespace panda::core::vulkan
 {
 namespace resources
 {
@@ -41,11 +52,8 @@ struct ComputeManagerCreateInfo;
 }
 }
 
-namespace detail
+namespace panda::compute
 {
-class SubmissionQueue;
-}
-
 /// @brief Submits application-owned Vulkan compute work for one Engine.
 /// This facade is borrowed from Engine and serializes with its rendering and uploads.
 class ComputeManager final
@@ -65,13 +73,15 @@ public:
         -> Result<ComputeBatch>;
 
 private:
-    friend class Engine;
-    friend class SubmissionManager;
-    friend class detail::ComputeBatchImpl;
+    friend class ::panda::Engine;
+    friend class panda::detail::EngineImpl;
+    friend class submission::SubmissionManager;
+    friend class panda::detail::ComputeBatchImpl;
 
     class Impl;
     explicit ComputeManager(core::vulkan::compute::ComputeManagerCreateInfo createInfo);
-    [[nodiscard]] auto submitBatch(const detail::ComputeBatchImpl& batch) const -> Result<CompletionPoint>;
+    [[nodiscard]] auto submitBatch(const panda::detail::ComputeBatchImpl& batch) const
+        -> Result<submission::CompletionPoint>;
     void retainBatch() const noexcept;
     void releaseBatch() const noexcept;
     [[nodiscard]] auto hasActiveBatches() const noexcept -> bool;

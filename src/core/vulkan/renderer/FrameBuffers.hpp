@@ -10,7 +10,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <vector>
 
@@ -43,7 +43,8 @@ public:
                  const vk::PhysicalDeviceLimits& limits,
                  std::size_t frameCount);
     [[nodiscard]] auto initializeFrameBuffers() -> Result<void>;
-    [[nodiscard]] auto update(std::size_t index, const RenderView& view, const ShadowAtlasPlan& plan) -> Result<void>;
+    [[nodiscard]] auto update(std::size_t index, const panda::rendering::RenderView& view, const ShadowAtlasPlan& plan)
+        -> Result<void>;
     [[nodiscard]] auto descriptors(std::size_t index) const -> FrameBufferDescriptors;
     [[nodiscard]] auto meshInstanceBuffer(std::size_t index) const -> vk::Buffer;
     [[nodiscard]] auto meshInstanceOffset(std::size_t index, std::size_t drawIndex) const -> vk::DeviceSize;
@@ -74,10 +75,11 @@ private:
                                             std::uint64_t& capacity,
                                             std::uint64_t requiredCapacity,
                                             vk::BufferUsageFlagBits usage) -> std::expected<void, Error>;
-    [[nodiscard]] static auto writeFrameUniform(FrameResources& frame, const RenderView& view, std::uint32_t lightCount)
-        -> std::expected<void, Error>;
+    [[nodiscard]] static auto writeFrameUniform(FrameResources& frame,
+                                                const panda::rendering::RenderView& view,
+                                                std::uint32_t lightCount) -> std::expected<void, Error>;
     [[nodiscard]] auto ensureMaterialBuffer(FrameResources& frame, std::size_t drawCount) -> std::expected<void, Error>;
-    [[nodiscard]] auto writeDrawInstanceRecords(FrameResources& frame, const RenderView& view)
+    [[nodiscard]] auto writeDrawInstanceRecords(FrameResources& frame, const panda::rendering::RenderView& view)
         -> std::expected<void, Error>;
     [[nodiscard]] auto writeDrawInstanceBuffer(FrameResources& frame) -> std::expected<void, Error>;
     [[nodiscard]] auto ensureLightBuffer(FrameResources& frame, std::size_t lightCount) -> std::expected<void, Error>;
@@ -88,10 +90,11 @@ private:
         -> std::expected<void, Error>;
     [[nodiscard]] auto ensureShadowViewBuffer(FrameResources& frame, std::size_t bufferCount)
         -> std::expected<void, Error>;
-    [[nodiscard]] auto writeMaterialRecords(FrameResources& frame, const RenderView& view)
+    [[nodiscard]] auto writeMaterialRecords(FrameResources& frame, const panda::rendering::RenderView& view)
         -> std::expected<void, Error>;
-    [[nodiscard]] auto writeLightRecords(FrameResources& frame, const RenderView& view, const ShadowAtlasPlan& plan)
-        -> std::expected<void, Error>;
+    [[nodiscard]] auto writeLightRecords(FrameResources& frame,
+                                         const panda::rendering::RenderView& view,
+                                         const ShadowAtlasPlan& plan) -> std::expected<void, Error>;
     [[nodiscard]] auto writeShadowRecords(FrameResources& frame,
                                           const ShadowAtlasPlan& plan,
                                           std::optional<glm::mat4> environmentDepthViewProjection) const

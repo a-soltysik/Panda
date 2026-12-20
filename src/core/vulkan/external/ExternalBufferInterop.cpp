@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -90,11 +90,11 @@ auto queryExternalSupport(const vk::raii::PhysicalDevice& physicalDevice, bool r
 #ifdef _WIN32
     static constexpr auto semaphoreExtension = std::string_view {"VK_KHR_external_semaphore_win32"};
     static constexpr auto semaphoreHandleType = vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueWin32;
-    static constexpr auto publicSemaphoreHandleType = ExternalSemaphoreHandleType::OpaqueWin32;
+    static constexpr auto publicSemaphoreHandleType = panda::interop::ExternalSemaphoreHandleType::OpaqueWin32;
 #elifdef __linux__
     static constexpr auto semaphoreExtension = std::string_view {"VK_KHR_external_semaphore_fd"};
     static constexpr auto semaphoreHandleType = vk::ExternalSemaphoreHandleTypeFlagBits::eOpaqueFd;
-    static constexpr auto publicSemaphoreHandleType = ExternalSemaphoreHandleType::OpaqueFd;
+    static constexpr auto publicSemaphoreHandleType = panda::interop::ExternalSemaphoreHandleType::OpaqueFd;
 #endif
 #if defined(_WIN32) || defined(__linux__)
     if (hasExportableTimelineSemaphore(physicalDevice, *listed, semaphoreExtension, semaphoreHandleType))
@@ -111,18 +111,19 @@ auto ExternalBufferInterop::querySupport(const vk::raii::PhysicalDevice& physica
     -> Result<std::optional<ExternalSupport>>
 {
 #ifdef _WIN32
-    return queryExternalSupport(physicalDevice,
-                                required,
-                                ExternalSupport {.deviceExtensions = {"VK_KHR_external_memory_win32"},
-                                                 .memoryHandleType = vk::ExternalMemoryHandleTypeFlagBits::eOpaqueWin32,
-                                                 .publicHandleType = ExternalMemoryHandleType::OpaqueWin32,
-                                                 .semaphoreHandleType = std::nullopt});
+    return queryExternalSupport(
+        physicalDevice,
+        required,
+        ExternalSupport {.deviceExtensions = {"VK_KHR_external_memory_win32"},
+                         .memoryHandleType = vk::ExternalMemoryHandleTypeFlagBits::eOpaqueWin32,
+                         .publicHandleType = panda::interop::ExternalMemoryHandleType::OpaqueWin32,
+                         .semaphoreHandleType = std::nullopt});
 #elifdef __linux__
     return queryExternalSupport(physicalDevice,
                                 required,
                                 ExternalSupport {.deviceExtensions = {"VK_KHR_external_memory_fd"},
                                                  .memoryHandleType = vk::ExternalMemoryHandleTypeFlagBits::eOpaqueFd,
-                                                 .publicHandleType = ExternalMemoryHandleType::OpaqueFd,
+                                                 .publicHandleType = panda::interop::ExternalMemoryHandleType::OpaqueFd,
                                                  .semaphoreHandleType = std::nullopt});
 #else
     std::ignore = physicalDevice;
@@ -148,7 +149,8 @@ auto ExternalBufferInterop::supportsSemaphoreExport() const noexcept -> bool
     return _support.semaphoreHandleType.has_value();
 }
 
-auto ExternalBufferInterop::createBuffer(const BufferDesc& description) -> Result<ExternalBuffer>
+auto ExternalBufferInterop::createBuffer(const panda::resources::BufferDesc& description)
+    -> Result<panda::interop::ExternalBuffer>
 {
     auto externalBuffer = createBufferWithMemory(description);
     if (!externalBuffer)
@@ -165,7 +167,7 @@ auto ExternalBufferInterop::createBuffer(const BufferDesc& description) -> Resul
     return std::move(*externalBuffer);
 }
 
-auto ExternalBufferInterop::getHandoffBuffer(const Buffer& buffer) const -> Result<HandoffBuffer>
+auto ExternalBufferInterop::getHandoffBuffer(const panda::resources::Buffer& buffer) const -> Result<HandoffBuffer>
 {
     if (!buffer.isValid())
     {
@@ -220,7 +222,7 @@ auto ExternalBufferInterop::submitHandoff(const HandoffBuffer& buffer,
     return *submitted;
 }
 
-auto ExternalBufferInterop::release(const Buffer& buffer) -> Result<std::uint64_t>
+auto ExternalBufferInterop::release(const panda::resources::Buffer& buffer) -> Result<std::uint64_t>
 {
     auto handoff = getHandoffBuffer(buffer);
     if (!handoff)
@@ -248,8 +250,9 @@ auto ExternalBufferInterop::release(const Buffer& buffer) -> Result<std::uint64_
     return signalValue;
 }
 
-auto ExternalBufferInterop::acquire(const Buffer& buffer, std::uint64_t waitValue, std::uint64_t externalSignalValue)
-    -> Result<CompletionPoint>
+auto ExternalBufferInterop::acquire(const panda::resources::Buffer& buffer,
+                                    std::uint64_t waitValue,
+                                    std::uint64_t externalSignalValue) -> Result<panda::submission::CompletionPoint>
 {
     auto handoff = getHandoffBuffer(buffer);
     if (!handoff)
@@ -323,7 +326,7 @@ auto ExternalBufferInterop::drain(std::uint64_t timeoutNanoseconds) -> Result<vo
     {
         return std::unexpected {completed.error()};
     }
-    if (*completed == WaitStatus::Timeout)
+    if (*completed == panda::submission::WaitStatus::Timeout)
     {
         return std::unexpected {makeError(ErrorCode::Timeout, "External handoff completion wait timed out")};
     }
@@ -331,7 +334,8 @@ auto ExternalBufferInterop::drain(std::uint64_t timeoutNanoseconds) -> Result<vo
     return {};
 }
 
-auto ExternalBufferInterop::createBufferWithMemory(const BufferDesc& description) -> Result<ExternalBuffer>
+auto ExternalBufferInterop::createBufferWithMemory(const panda::resources::BufferDesc& description)
+    -> Result<panda::interop::ExternalBuffer>
 {
     auto resource = BufferResource::createExportable(_device, _pool, description, _support.memoryHandleType);
     if (!resource)
@@ -344,9 +348,9 @@ auto ExternalBufferInterop::createBufferWithMemory(const BufferDesc& description
     {
         return std::unexpected {handle.error()};
     }
-    auto memoryHandle = ExternalMemoryHandle {*handle, _support.publicHandleType};
-    auto externalBuffer = ExternalBuffer {};
-    externalBuffer._buffer = Buffer {std::move(*resource)};
+    auto memoryHandle = panda::interop::ExternalMemoryHandle {*handle, _support.publicHandleType};
+    auto externalBuffer = panda::interop::ExternalBuffer {};
+    externalBuffer._buffer = panda::resources::Buffer {std::move(*resource)};
     externalBuffer._handle = std::move(memoryHandle);
     externalBuffer._allocationSize = allocationSize;
     externalBuffer._deviceUuid = _deviceUuid;
@@ -354,12 +358,12 @@ auto ExternalBufferInterop::createBufferWithMemory(const BufferDesc& description
 }
 
 auto ExternalBufferInterop::createSemaphoreResource()
-    -> Result<std::pair<ExternalSemaphoreHandle, std::shared_ptr<ExternalSemaphoreResource>>>
+    -> Result<std::pair<panda::interop::ExternalSemaphoreHandle, std::shared_ptr<ExternalSemaphoreResource>>>
 {
     const auto handleTypes = _support.semaphoreHandleType;
     if (!handleTypes)
     {
-        return std::pair {ExternalSemaphoreHandle {}, std::shared_ptr<ExternalSemaphoreResource> {}};
+        return std::pair {panda::interop::ExternalSemaphoreHandle {}, std::shared_ptr<ExternalSemaphoreResource> {}};
     }
     const auto [nativeHandleType, publicHandleType] = *handleTypes;
     const auto exportInfo = vk::ExportSemaphoreCreateInfo {.handleTypes = nativeHandleType};
@@ -370,7 +374,7 @@ auto ExternalBufferInterop::createSemaphoreResource()
     const auto created = (*_device).createSemaphore(&createInfo, nullptr, &nativeSemaphore, *_device.getDispatcher());
     if (created != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(created)};
+        return std::unexpected {panda::vulkan::makeVulkanError(created)};
     }
     auto semaphoreState = std::make_shared<ExternalSemaphoreResource>(vk::raii::Semaphore {_device, nativeSemaphore});
     const auto exported = exportSemaphoreHandle(nativeSemaphore, nativeHandleType);
@@ -379,7 +383,7 @@ auto ExternalBufferInterop::createSemaphoreResource()
         return std::unexpected {exported.error()};
     }
     return std::pair {
-        ExternalSemaphoreHandle {*exported, publicHandleType},
+        panda::interop::ExternalSemaphoreHandle {*exported, publicHandleType},
         std::move(semaphoreState)
     };
 }
@@ -402,7 +406,7 @@ auto ExternalBufferInterop::exportMemoryHandle(vk::DeviceMemory memory) const ->
 #if defined(_WIN32) || defined(__linux__)
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
 #endif
 #ifdef _WIN32
@@ -432,7 +436,7 @@ auto ExternalBufferInterop::exportSemaphoreHandle(vk::Semaphore semaphore,
 #ifdef _WIN32
     if (exported.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(exported.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(exported.result)};
     }
     // Vulkan returns a HANDLE here; Panda carries opaque native handles as intptr_t.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast, performance-no-int-to-ptr)
@@ -440,7 +444,7 @@ auto ExternalBufferInterop::exportSemaphoreHandle(vk::Semaphore semaphore,
 #elifdef __linux__
     if (exported.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(exported.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(exported.result)};
     }
     return static_cast<std::intptr_t>(exported.value);
 #endif

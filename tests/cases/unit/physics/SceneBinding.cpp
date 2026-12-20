@@ -3,24 +3,24 @@
 #include <chrono>
 #include <expected>
 #include <initializer_list>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/math/Transform.hpp>
-#include <panda/physics/PhysicsWorld.hpp>
-#include <panda/physics/SceneBinding.hpp>
+#include <panda/physics/World.hpp>
+#include <panda/physics/scene/SceneBinding.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/Scene.hpp>
 #include <utility>
 
 namespace
 {
-auto createEntity(panda::scene::Scene& scene, panda::Transform transform = {}) -> panda::scene::Entity
+auto createEntity(panda::scene::Scene& scene, panda::math::Transform transform = {}) -> panda::scene::Entity
 {
     auto entity = scene.createEntity({.name = "Physics object", .localTransform = transform});
     EXPECT_TRUE(entity);
     return entity ? *entity : panda::scene::Entity {};
 }
 
-auto stepAndPublish(panda::physics::SceneBinding& binding) -> bool
+auto stepAndPublish(panda::physics::scene::SceneBinding& binding) -> bool
 {
     const auto result = binding.step();
     return static_cast<bool>(result);
@@ -30,24 +30,24 @@ auto stepAndPublish(panda::physics::SceneBinding& binding) -> bool
 TEST(SceneBindingDeathTest, RejectsInvalidOwnersAtCreation)
 {
     auto scene = panda::scene::Scene {};
-    auto world = panda::physics::PhysicsWorld {};
+    auto world = panda::physics::World {};
     auto liveScene = std::move(scene);
     auto liveWorld = std::move(world);
-    EXPECT_DEATH(std::ignore = panda::physics::SceneBinding::create(liveWorld, scene),
+    EXPECT_DEATH(std::ignore = panda::physics::scene::SceneBinding::create(liveWorld, scene),
                  "Cannot bind a moved-from Scene");
-    EXPECT_DEATH(std::ignore = panda::physics::SceneBinding::create(world, liveScene),
-                 "Cannot bind a moved-from PhysicsWorld");
+    EXPECT_DEATH(std::ignore = panda::physics::scene::SceneBinding::create(world, liveScene),
+                 "Cannot bind a moved-from World");
 }
 
 TEST(SceneBinding, MoveAssignmentTransfersBoundAssociations)
 {
     auto scene = panda::scene::Scene {};
-    auto world = panda::physics::PhysicsWorld {};
+    auto world = panda::physics::World {};
     const auto entity = createEntity(scene);
     const auto body = world.createBody({});
     ASSERT_TRUE(body);
-    auto source = panda::physics::SceneBinding::create(world, scene);
-    auto destination = panda::physics::SceneBinding::create(world, scene);
+    auto source = panda::physics::scene::SceneBinding::create(world, scene);
+    auto destination = panda::physics::scene::SceneBinding::create(world, scene);
     ASSERT_TRUE(source);
     ASSERT_TRUE(destination);
     ASSERT_TRUE(source->bind(*body, entity));
@@ -62,7 +62,7 @@ TEST(SceneBinding, MoveAssignmentTransfersBoundAssociations)
 
 TEST(SceneBinding, SynchronizesEachDueTick)
 {
-    auto world = panda::physics::PhysicsWorld {};
+    auto world = panda::physics::World {};
     auto scene = panda::scene::Scene {};
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {125}));
     const auto entity = createEntity(scene);
@@ -70,7 +70,7 @@ TEST(SceneBinding, SynchronizesEachDueTick)
         .linearVelocity = {1.0F, 0.0F, 0.0F}
     });
     ASSERT_TRUE(body);
-    auto binding = panda::physics::SceneBinding::create(world, scene);
+    auto binding = panda::physics::scene::SceneBinding::create(world, scene);
     ASSERT_TRUE(binding);
     ASSERT_TRUE(binding->bind(*body, entity));
     ASSERT_TRUE(world.update(std::chrono::milliseconds {250}, [&]() -> panda::Result<void> {
@@ -87,7 +87,7 @@ TEST(SceneBinding, SynchronizesEachDueTick)
 
 TEST(SceneBinding, StopsSynchronizingAfterBindingDestruction)
 {
-    auto world = panda::physics::PhysicsWorld {};
+    auto world = panda::physics::World {};
     auto scene = panda::scene::Scene {};
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {125}));
     const auto entity = createEntity(scene);
@@ -96,7 +96,7 @@ TEST(SceneBinding, StopsSynchronizingAfterBindingDestruction)
     });
     ASSERT_TRUE(body);
     {
-        auto binding = panda::physics::SceneBinding::create(world, scene);
+        auto binding = panda::physics::scene::SceneBinding::create(world, scene);
         ASSERT_TRUE(binding);
         ASSERT_TRUE(binding->bind(*body, entity));
         ASSERT_TRUE(binding->step());
@@ -109,7 +109,7 @@ TEST(SceneBinding, StopsSynchronizingAfterBindingDestruction)
 TEST(SceneBinding, PublishesDynamicMotionAndAcceptsExplicitTeleport)
 {
     auto scene = panda::scene::Scene {};
-    auto world = panda::physics::PhysicsWorld {};
+    auto world = panda::physics::World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {100}));
     const auto entity = createEntity(scene,
@@ -118,7 +118,7 @@ TEST(SceneBinding, PublishesDynamicMotionAndAcceptsExplicitTeleport)
     });
     const auto body = world.createBody({});
     ASSERT_TRUE(body);
-    auto binding = panda::physics::SceneBinding::create(world, scene);
+    auto binding = panda::physics::scene::SceneBinding::create(world, scene);
     ASSERT_TRUE(binding);
     ASSERT_TRUE(binding->bind(*body, entity));
     ASSERT_TRUE(world.setLinearVelocity(*body, {1.0F, 0.0F, 0.0F}));
@@ -149,13 +149,13 @@ TEST(SceneBinding, PublishesDynamicMotionAndAcceptsExplicitTeleport)
 TEST(SceneBinding, UsesKinematicEntityChangesAsTargets)
 {
     auto scene = panda::scene::Scene {};
-    auto world = panda::physics::PhysicsWorld {};
+    auto world = panda::physics::World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {100}));
     const auto entity = createEntity(scene);
     const auto body = world.createBody({.type = panda::physics::BodyType::Kinematic});
     ASSERT_TRUE(body);
-    auto binding = panda::physics::SceneBinding::create(world, scene);
+    auto binding = panda::physics::scene::SceneBinding::create(world, scene);
     ASSERT_TRUE(binding);
     ASSERT_TRUE(binding->bind(*body, entity));
     auto transform = scene.getLocalTransform(entity);
@@ -170,14 +170,14 @@ TEST(SceneBinding, UsesKinematicEntityChangesAsTargets)
 TEST(SceneBinding, RejectsUnsupportedTransformsAndRequiresExplicitStaticReconfiguration)
 {
     auto scene = panda::scene::Scene {};
-    auto world = panda::physics::PhysicsWorld {};
+    auto world = panda::physics::World {};
     const auto scaled = createEntity(scene,
                                      {
                                          .scale = {2.0F, 1.0F, 1.0F}
     });
     const auto scaledBody = world.createBody({});
     ASSERT_TRUE(scaledBody);
-    auto binding = panda::physics::SceneBinding::create(world, scene);
+    auto binding = panda::physics::scene::SceneBinding::create(world, scene);
     ASSERT_TRUE(binding);
     EXPECT_FALSE(binding->bind(*scaledBody, scaled));
 
@@ -213,11 +213,11 @@ TEST(SceneBinding, RejectsUnsupportedTransformsAndRequiresExplicitStaticReconfig
 TEST(SceneBinding, DetachesDeletedEntitiesAndRejectsDuplicateBindings)
 {
     auto scene = panda::scene::Scene {};
-    auto world = panda::physics::PhysicsWorld {};
+    auto world = panda::physics::World {};
     const auto entity = createEntity(scene);
     const auto body = world.createBody({});
     ASSERT_TRUE(body);
-    auto binding = panda::physics::SceneBinding::create(world, scene);
+    auto binding = panda::physics::scene::SceneBinding::create(world, scene);
     ASSERT_TRUE(binding);
     ASSERT_TRUE(binding->bind(*body, entity));
     EXPECT_FALSE(binding->bind(*body, entity));
@@ -231,10 +231,10 @@ TEST(SceneBinding, PropagatesStaleAndForeignEntityErrors)
 {
     auto scene = panda::scene::Scene {};
     auto other = panda::scene::Scene {};
-    auto world = panda::physics::PhysicsWorld {};
+    auto world = panda::physics::World {};
     const auto body = world.createBody({});
     ASSERT_TRUE(body);
-    auto binding = panda::physics::SceneBinding::create(world, scene);
+    auto binding = panda::physics::scene::SceneBinding::create(world, scene);
     ASSERT_TRUE(binding);
     const auto stale = createEntity(scene);
     ASSERT_TRUE(scene.destroyEntity(stale));

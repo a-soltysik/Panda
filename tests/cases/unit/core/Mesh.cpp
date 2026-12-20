@@ -5,7 +5,7 @@
 
 TEST(Mesh, EmptyHandleReportsNoStorage)
 {
-    const auto mesh = panda::Mesh {};
+    const auto mesh = panda::resources::Mesh {};
 
     EXPECT_FALSE(mesh.isValid());
     EXPECT_EQ(mesh.getId(), 0U);
@@ -20,12 +20,12 @@ TEST(Mesh, EmptyHandleReportsNoStorage)
 
 TEST(Mesh, CopyAndMoveOperationsPreserveEmptyHandleSemantics)
 {
-    auto original = panda::Mesh {};
+    auto original = panda::resources::Mesh {};
     auto copied = original;
-    auto copyAssigned = panda::Mesh {};
+    auto copyAssigned = panda::resources::Mesh {};
     copyAssigned = original;
     auto moved = std::move(copied);
-    auto moveAssigned = panda::Mesh {};
+    auto moveAssigned = panda::resources::Mesh {};
     moveAssigned = std::move(copyAssigned);
 
     EXPECT_FALSE(original.isValid());

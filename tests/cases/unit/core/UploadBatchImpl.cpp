@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <panda/resources/PixelFormat.hpp>
@@ -64,17 +64,17 @@ using testing::Ref;
 using testing::Return;
 using testing::ReturnRef;
 
-auto bufferDescription(std::uint64_t size) -> panda::BufferDesc
+auto bufferDescription(std::uint64_t size) -> panda::resources::BufferDesc
 {
-    return {.sizeBytes = size, .usage = ::panda::BufferUsage::TransferDestination};
+    return {.sizeBytes = size, .usage = ::panda::resources::BufferUsage::TransferDestination};
 }
 
-auto textureDescription() -> panda::TextureDesc
+auto textureDescription() -> panda::resources::TextureDesc
 {
     return {
         .extent = glm::uvec2 {16, 16},
-        .format = ::panda::PixelFormat::Rgba8Unorm,
-        .usage = ::panda::TextureUsage::TransferDestination | ::panda::TextureUsage::Sampled
+        .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = ::panda::resources::TextureUsage::TransferDestination | ::panda::resources::TextureUsage::Sampled
     };
 }
 
@@ -127,7 +127,8 @@ protected:
     {
         const auto description = bufferDescription(size);
         // GMock's WillOnce wrapper triggers a false-positive leak report in clang-analyzer.
-        EXPECT_CALL(buffers, create(Ref(device), Ref(*pool), testing::Field(&panda::BufferDesc::sizeBytes, size)))
+        EXPECT_CALL(buffers,
+                    create(Ref(device), Ref(*pool), testing::Field(&panda::resources::BufferDesc::sizeBytes, size)))
             .Times(1)
             .WillRepeatedly(Return(panda::Result<void> {}));
         auto created = BufferResource::create(device, *pool, description);
@@ -135,7 +136,8 @@ protected:
         return created ? std::move(*created) : nullptr;
     }
 
-    auto makeTexture(const panda::TextureDesc& description = textureDescription()) -> std::shared_ptr<TextureResource>
+    auto makeTexture(const panda::resources::TextureDesc& description = textureDescription())
+        -> std::shared_ptr<TextureResource>
     {
         // GMock's WillOnce wrapper triggers a false-positive leak report in clang-analyzer.
         EXPECT_CALL(textures, create(Ref(device), Ref(*pool), _))
@@ -148,10 +150,10 @@ protected:
 
     auto makeMesh() -> std::shared_ptr<MeshResource>
     {
-        const auto description = panda::MeshDesc {
+        const auto description = panda::resources::MeshDesc {
             .vertexCount = 3,
             .vertexStrideBytes = 4,
-            .indices = panda::MeshIndexDesc {.count = 3, .type = panda::MeshIndexType::UInt16},
+            .indices = panda::resources::MeshIndexDesc {.count = 3, .type = panda::resources::MeshIndexType::UInt16},
             .attributes = {}
         };
         meshVertexBuffer = makeBuffer(12);
@@ -255,7 +257,7 @@ TEST_F(UploadBatchImplTest, ReusesStagingAndKeepsOrderedBufferWritesForRetry)
     ASSERT_TRUE(batch->write(destination, 12, first));
     ASSERT_TRUE(batch->write(destination, 24, second));
 
-    const auto failure = panda::Result<panda::CompletionPoint> {
+    const auto failure = panda::Result<panda::submission::CompletionPoint> {
         std::unexpected {panda::makeError(panda::ErrorCode::ResourceExhausted, "Controlled submit failure")}};
     EXPECT_CALL(managerMock, submit(Ref(*manager), _, _))
         .WillOnce([&](UploadManager&,
@@ -286,7 +288,7 @@ TEST_F(UploadBatchImplTest, ReusesStagingAndKeepsOrderedBufferWritesForRetry)
                       std::span<const std::shared_ptr<BufferResource>> pages) {
             EXPECT_EQ(writes.size(), 2);
             EXPECT_EQ(pages.size(), 1);
-            return panda::Result<panda::CompletionPoint> {panda::CompletionPoint {}};
+            return panda::Result<panda::submission::CompletionPoint> {panda::submission::CompletionPoint {}};
         });
 
     const auto failed = batch->submit();
@@ -342,7 +344,7 @@ TEST_F(UploadBatchImplTest, StagesVertexAndIndexWritesAsOneOrderedMeshOperation)
             EXPECT_EQ(pages.size(), 1);
             if (writes.size() != 2 || pages.size() != 1)
             {
-                return panda::Result<panda::CompletionPoint> {panda::CompletionPoint {}};
+                return panda::Result<panda::submission::CompletionPoint> {panda::submission::CompletionPoint {}};
             }
             const auto& vertexWrite = std::get<BufferUpload>(writes[0]);
             const auto& indexWrite = std::get<BufferUpload>(writes[1]);
@@ -354,7 +356,7 @@ TEST_F(UploadBatchImplTest, StagesVertexAndIndexWritesAsOneOrderedMeshOperation)
             EXPECT_EQ(indexWrite.size, indices.size());
             EXPECT_EQ(vertexWrite.staging, page);
             EXPECT_EQ(indexWrite.staging, page);
-            return panda::Result<panda::CompletionPoint> {panda::CompletionPoint {}};
+            return panda::Result<panda::submission::CompletionPoint> {panda::submission::CompletionPoint {}};
         });
 
     EXPECT_TRUE(batch->submit());
@@ -367,11 +369,11 @@ TEST_F(UploadBatchImplTest, AlignsTextureRegionsAndCommitsOneReservationAfterSub
     auto batch = makeBatch();
     const auto firstBytes = std::array {std::byte {1}, std::byte {2}, std::byte {3}};
     const auto secondBytes = std::array {std::byte {4}, std::byte {5}};
-    const auto firstRegion = panda::TextureUploadRegion {
+    const auto firstRegion = panda::submission::TextureUploadRegion {
         .offsetTexels = {0, 0},
         .extent = {1, 1}
     };
-    const auto secondRegion = panda::TextureUploadRegion {
+    const auto secondRegion = panda::submission::TextureUploadRegion {
         .offsetTexels = {1, 0},
         .extent = {1, 1}
     };
@@ -397,7 +399,7 @@ TEST_F(UploadBatchImplTest, AlignsTextureRegionsAndCommitsOneReservationAfterSub
             EXPECT_EQ(pages.size(), 1);
             if (writes.size() != 2 || pages.size() != 1)
             {
-                return panda::Result<panda::CompletionPoint> {panda::CompletionPoint {}};
+                return panda::Result<panda::submission::CompletionPoint> {panda::submission::CompletionPoint {}};
             }
             const auto& firstWrite = std::get<TextureUpload>(writes[0]);
             const auto& secondWrite = std::get<TextureUpload>(writes[1]);
@@ -407,7 +409,7 @@ TEST_F(UploadBatchImplTest, AlignsTextureRegionsAndCommitsOneReservationAfterSub
             EXPECT_EQ(secondWrite.stagingOffset, 4);
             EXPECT_EQ(firstWrite.bufferRowLength, 4);
             EXPECT_EQ(secondWrite.bufferRowLength, 4);
-            return panda::Result<panda::CompletionPoint> {panda::CompletionPoint {}};
+            return panda::Result<panda::submission::CompletionPoint> {panda::submission::CompletionPoint {}};
         });
     EXPECT_CALL(textures, commitUpload(Ref(*texture), _));
 
@@ -419,7 +421,7 @@ TEST_F(UploadBatchImplTest, CancelsTextureReservationWhenStagingFails)
     auto texture = makeTexture();
     auto batch = makeBatch();
     const auto bytes = std::array {std::byte {1}, std::byte {2}};
-    const auto region = panda::TextureUploadRegion {
+    const auto region = panda::submission::TextureUploadRegion {
         .offsetTexels = {0, 0},
         .extent = {1, 1}
     };
@@ -441,11 +443,11 @@ TEST_F(UploadBatchImplTest, CancelsTextureReservationWhenStagingFails)
 TEST_F(UploadBatchImplTest, CancelsGeneratedTextureReservationWhenMipGenerationFails)
 {
     auto description = textureDescription();
-    description.mipPolicy = panda::TextureMipPolicy::Generate;
+    description.mipPolicy = panda::resources::TextureMipPolicy::Generate;
     auto texture = makeTexture(description);
     auto batch = makeBatch();
     const auto bytes = std::array {std::byte {1}, std::byte {2}, std::byte {3}};
-    const auto region = panda::TextureUploadRegion {
+    const auto region = panda::submission::TextureUploadRegion {
         .extent = {16, 16}
     };
     EXPECT_CALL(managerMock, validateTextureWrite(Ref(*manager), texture, _, bytes.size()))
@@ -464,11 +466,11 @@ TEST_F(UploadBatchImplTest, CancelsGeneratedTextureReservationWhenMipGenerationF
 TEST_F(UploadBatchImplTest, CancelsGeneratedTextureReservationWhenMipStagingFails)
 {
     auto description = textureDescription();
-    description.mipPolicy = panda::TextureMipPolicy::Generate;
+    description.mipPolicy = panda::resources::TextureMipPolicy::Generate;
     auto texture = makeTexture(description);
     auto batch = makeBatch();
     const auto bytes = std::vector<std::byte>(std::size_t {1024}, std::byte {0xff});
-    const auto region = panda::TextureUploadRegion {
+    const auto region = panda::submission::TextureUploadRegion {
         .extent = {16, 16}
     };
     EXPECT_CALL(managerMock, validateTextureWrite(Ref(*manager), texture, _, bytes.size()))
@@ -491,13 +493,13 @@ TEST_F(UploadBatchImplTest, CancelsGeneratedTextureReservationWhenMipStagingFail
 
 TEST_F(UploadBatchImplTest, RollsBackFailedEnvironmentStagingAndAllowsRetry)
 {
-    const auto textureDescription = panda::TextureDesc {
+    const auto textureDescription = panda::resources::TextureDesc {
         .extent = {16, 16},
-        .format = panda::PixelFormat::Rgba16Float,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::GenerateSpecularEnvironment,
+        .format = panda::resources::PixelFormat::Rgba16Float,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::GenerateSpecularEnvironment,
         .specularEnvironmentSamplesPerTexel = 8,
-        .type = panda::TextureType::CubeMap
+        .type = panda::resources::TextureType::CubeMap
     };
     auto texture = makeTexture(textureDescription);
     auto destination = makeBuffer(64);
@@ -585,7 +587,7 @@ TEST_F(UploadBatchImplTest, RollsBackFailedEnvironmentStagingAndAllowsRetry)
             EXPECT_EQ(writes.size(), 31U);
             if (writes.size() != 31U)
             {
-                return panda::Result<panda::CompletionPoint> {panda::CompletionPoint {}};
+                return panda::Result<panda::submission::CompletionPoint> {panda::submission::CompletionPoint {}};
             }
             EXPECT_THAT(pagesUsed,
                         testing::ElementsAre(stagingPages.at(0),
@@ -593,7 +595,7 @@ TEST_F(UploadBatchImplTest, RollsBackFailedEnvironmentStagingAndAllowsRetry)
                                              stagingPages.at(3),
                                              stagingPages.at(4),
                                              stagingPages.at(5)));
-            return panda::Result<panda::CompletionPoint> {panda::CompletionPoint {}};
+            return panda::Result<panda::submission::CompletionPoint> {panda::submission::CompletionPoint {}};
         });
     EXPECT_CALL(textures, commitUpload(Ref(*texture), _));
 
@@ -602,20 +604,20 @@ TEST_F(UploadBatchImplTest, RollsBackFailedEnvironmentStagingAndAllowsRetry)
 
 TEST_F(UploadBatchImplTest, RetriesAfterEnvironmentReservationFailureAndReleasesPendingUpload)
 {
-    const auto description = panda::TextureDesc {
+    const auto description = panda::resources::TextureDesc {
         .extent = {2, 2},
-        .format = panda::PixelFormat::Rgba16Float,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::GenerateSpecularEnvironment,
+        .format = panda::resources::PixelFormat::Rgba16Float,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::GenerateSpecularEnvironment,
         .specularEnvironmentSamplesPerTexel = 8,
-        .type = panda::TextureType::CubeMap
+        .type = panda::resources::TextureType::CubeMap
     };
     auto texture = makeTexture(description);
     auto batch = makeBatch();
     auto facePixels = std::array<std::uint16_t, 16> {};
     facePixels.fill(0x3c00);
     const auto faceBytes = std::as_bytes(std::span {facePixels});
-    const auto region = panda::TextureUploadRegion {
+    const auto region = panda::submission::TextureUploadRegion {
         .extent = {2, 2}
     };
     EXPECT_CALL(managerMock, validateTextureWrite(Ref(*manager), texture, _, faceBytes.size()))
@@ -650,13 +652,13 @@ TEST_F(UploadBatchImplTest, RejectsNonBaseMipForGeneratedEnvironmentInput)
 {
     auto description = textureDescription();
     description.extent = {2, 2};
-    description.format = panda::PixelFormat::Rgba16Float;
-    description.mipPolicy = panda::TextureMipPolicy::GenerateSpecularEnvironment;
-    description.type = panda::TextureType::CubeMap;
+    description.format = panda::resources::PixelFormat::Rgba16Float;
+    description.mipPolicy = panda::resources::TextureMipPolicy::GenerateSpecularEnvironment;
+    description.type = panda::resources::TextureType::CubeMap;
     auto texture = makeTexture(description);
     auto batch = makeBatch();
     const auto facePixels = std::array<std::uint16_t, 4> {0x3c00, 0x3c00, 0x3c00, 0x3c00};
-    const auto region = panda::TextureUploadRegion {
+    const auto region = panda::submission::TextureUploadRegion {
         .extent = {1, 1},
         .mipLevel = 1
     };

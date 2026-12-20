@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/BufferRange.hpp>
@@ -42,11 +42,13 @@ public:
                               resources::MemoryPool& pool,
                               std::size_t frameCount);
 
-    [[nodiscard]] auto prepare(std::size_t frameIndex, const RenderView& view) -> Result<void>;
-    [[nodiscard]] auto getPipelineLayout(const std::shared_ptr<const GraphicsProgram::State>& program) const
-        -> vk::PipelineLayout;
+    [[nodiscard]] auto prepare(std::size_t frameIndex, const panda::rendering::RenderView& view) -> Result<void>;
+    [[nodiscard]] auto getPipelineLayout(
+        const std::shared_ptr<const panda::rendering::GraphicsProgram::State>& program) const -> vk::PipelineLayout;
     void bind(vk::CommandBuffer command, DrawBindingIndex index) const;
-    void bindForShadow(vk::CommandBuffer command, DrawBindingIndex index, const GraphicsProgram& program) const;
+    void bindForShadow(vk::CommandBuffer command,
+                       DrawBindingIndex index,
+                       const panda::rendering::GraphicsProgram& program) const;
 
 private:
     struct SetLayout
@@ -64,7 +66,7 @@ private:
     struct BoundResource
     {
         std::shared_ptr<::panda::detail::BufferResource> owner;
-        Texture texture;
+        panda::resources::Texture texture;
         vk::DescriptorBufferInfo bufferInfo {};
         vk::DescriptorImageInfo imageInfo {};
     };
@@ -82,7 +84,8 @@ private:
         std::vector<BoundSet> sets;
     };
 
-    [[nodiscard]] auto createLayout(const GraphicsProgram::State& program) const -> Result<ProgramLayout>;
+    [[nodiscard]] auto createLayout(const panda::rendering::GraphicsProgram::State& program) const
+        -> Result<ProgramLayout>;
     [[nodiscard]] auto validateSetLayouts(std::span<const SetLayout> sets) const -> Result<void>;
     [[nodiscard]] static auto createSetLayouts(
         std::uint32_t firstSet,
@@ -91,33 +94,35 @@ private:
         -> Result<std::vector<SetLayout>>;
     [[nodiscard]] auto createNativeSetLayouts(ProgramLayout& layout) const
         -> Result<std::vector<vk::DescriptorSetLayout>>;
-    [[nodiscard]] auto getOrCreateLayout(const std::shared_ptr<const GraphicsProgram::State>& program)
+    [[nodiscard]] auto getOrCreateLayout(const std::shared_ptr<const panda::rendering::GraphicsProgram::State>& program)
         -> Result<const ProgramLayout*>;
     [[nodiscard]] auto prepareMeshDraws(std::size_t frameIndex,
-                                        std::span<const MeshDraw> draws,
+                                        std::span<const panda::rendering::MeshDraw> draws,
                                         std::map<std::size_t, DrawBindings>& bindings) -> Result<void>;
     [[nodiscard]] auto prepareProceduralDraws(std::size_t frameIndex,
-                                              std::span<const ProceduralDraw> draws,
+                                              std::span<const panda::rendering::ProceduralDraw> draws,
                                               std::size_t firstDrawIndex,
                                               std::map<std::size_t, DrawBindings>& bindings) -> Result<void>;
-    [[nodiscard]] auto prepareDraw(std::size_t frameIndex, const MeshDraw& draw) -> Result<DrawBindings>;
-    [[nodiscard]] auto prepareProceduralDraw(std::size_t frameIndex, const ProceduralDraw& draw)
+    [[nodiscard]] auto prepareDraw(std::size_t frameIndex, const panda::rendering::MeshDraw& draw)
+        -> Result<DrawBindings>;
+    [[nodiscard]] auto prepareProceduralDraw(std::size_t frameIndex, const panda::rendering::ProceduralDraw& draw)
         -> Result<DrawBindings>;
     [[nodiscard]] auto prepareProgram(std::size_t frameIndex,
-                                      const std::shared_ptr<const GraphicsProgram::State>& program,
-                                      std::span<const ShaderResourceBinding> resources) -> Result<DrawBindings>;
+                                      const std::shared_ptr<const panda::rendering::GraphicsProgram::State>& program,
+                                      std::span<const panda::rendering::ShaderResourceBinding> resources)
+        -> Result<DrawBindings>;
     [[nodiscard]] auto bindResources(std::size_t frameIndex,
-                                     const GraphicsProgram::State& program,
-                                     std::span<const ShaderResourceBinding> resources,
+                                     const panda::rendering::GraphicsProgram::State& program,
+                                     std::span<const panda::rendering::ShaderResourceBinding> resources,
                                      const ProgramLayout& layout) const -> Result<DrawBindings>;
     [[nodiscard]] auto bindSets(std::size_t frameIndex,
                                 const ShaderProgramLayout& reflection,
-                                std::span<const ShaderResourceBinding> resources,
+                                std::span<const panda::rendering::ShaderResourceBinding> resources,
                                 const ProgramLayout& layout) const -> Result<std::vector<BoundSet>>;
     [[nodiscard]] auto resolveResources(std::size_t frameIndex,
                                         const ShaderProgramLayout& reflection,
                                         std::uint32_t setIndex,
-                                        std::span<const ShaderResourceBinding> resources) const
+                                        std::span<const panda::rendering::ShaderResourceBinding> resources) const
         -> Result<std::vector<BoundResource>>;
     [[nodiscard]] auto prepareSet(const SetLayout& layout,
                                   std::uint32_t index,
@@ -128,14 +133,15 @@ private:
         -> std::vector<vk::WriteDescriptorSet>;
     [[nodiscard]] auto createResource(std::size_t frameIndex,
                                       const ShaderProgramDescriptor& binding,
-                                      const ShaderResourceBinding& resource) const -> Result<BoundResource>;
-    [[nodiscard]] auto createUniform(const ShaderProgramDescriptor& binding, const ShaderUniformBlock& value) const
+                                      const panda::rendering::ShaderResourceBinding& resource) const
         -> Result<BoundResource>;
-    [[nodiscard]] auto resolveStorage(const ShaderProgramDescriptor& binding, const BufferRange& range) const
-        -> Result<BoundResource>;
+    [[nodiscard]] auto createUniform(const ShaderProgramDescriptor& binding,
+                                     const panda::rendering::ShaderUniformBlock& value) const -> Result<BoundResource>;
+    [[nodiscard]] auto resolveStorage(const ShaderProgramDescriptor& binding,
+                                      const panda::resources::BufferRange& range) const -> Result<BoundResource>;
     [[nodiscard]] auto resolveTexture(std::size_t frameIndex,
                                       const ShaderProgramDescriptor& binding,
-                                      const Texture& value) const -> Result<BoundResource>;
+                                      const panda::resources::Texture& value) const -> Result<BoundResource>;
 
     const vk::raii::Device& _device;
     FrameBindings& _frameBindings;

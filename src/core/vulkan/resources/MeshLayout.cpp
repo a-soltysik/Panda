@@ -9,7 +9,7 @@
 #include <expected>
 #include <numeric>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/geometry/VertexLayout.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <utility>
@@ -19,19 +19,19 @@ namespace panda::core::vulkan::resources
 {
 namespace
 {
-auto indexElementSize(MeshIndexType type) -> std::optional<std::uint64_t>
+auto indexElementSize(panda::resources::MeshIndexType type) -> std::optional<std::uint64_t>
 {
     switch (type)
     {
-    case MeshIndexType::UInt16:
+    case panda::resources::MeshIndexType::UInt16:
         return 2;
-    case MeshIndexType::UInt32:
+    case panda::resources::MeshIndexType::UInt32:
         return 4;
     }
     return std::nullopt;
 }
 
-auto calculateIndexSize(const std::optional<MeshIndexDesc>& indices) -> Result<std::uint64_t>
+auto calculateIndexSize(const std::optional<panda::resources::MeshIndexDesc>& indices) -> Result<std::uint64_t>
 {
     if (!indices)
     {
@@ -49,44 +49,46 @@ auto calculateIndexSize(const std::optional<MeshIndexDesc>& indices) -> Result<s
     return static_cast<std::uint64_t>(indices->count) * *elementSize;
 }
 
-auto attributeSize(VertexAttributeFormat format) -> std::optional<std::uint32_t>
+auto attributeSize(panda::geometry::VertexAttributeFormat format) -> std::optional<std::uint32_t>
 {
     switch (format)
     {
-    case VertexAttributeFormat::Float2:
+    case panda::geometry::VertexAttributeFormat::Float2:
         return 8;
-    case VertexAttributeFormat::Float3:
+    case panda::geometry::VertexAttributeFormat::Float3:
         return 12;
-    case VertexAttributeFormat::Float4:
+    case panda::geometry::VertexAttributeFormat::Float4:
         return 16;
     }
     return std::nullopt;
 }
 
-auto expectedFormat(VertexAttributeSemantic semantic) -> std::optional<VertexAttributeFormat>
+auto expectedFormat(panda::geometry::VertexAttributeSemantic semantic)
+    -> std::optional<panda::geometry::VertexAttributeFormat>
 {
     switch (semantic)
     {
-    case VertexAttributeSemantic::Position:
-    case VertexAttributeSemantic::Normal:
-        return VertexAttributeFormat::Float3;
-    case VertexAttributeSemantic::TexCoord0:
-        return VertexAttributeFormat::Float2;
-    case VertexAttributeSemantic::Tangent:
-    case VertexAttributeSemantic::Color:
-        return VertexAttributeFormat::Float4;
+    case panda::geometry::VertexAttributeSemantic::Position:
+    case panda::geometry::VertexAttributeSemantic::Normal:
+        return panda::geometry::VertexAttributeFormat::Float3;
+    case panda::geometry::VertexAttributeSemantic::TexCoord0:
+        return panda::geometry::VertexAttributeFormat::Float2;
+    case panda::geometry::VertexAttributeSemantic::Tangent:
+    case panda::geometry::VertexAttributeSemantic::Color:
+        return panda::geometry::VertexAttributeFormat::Float4;
     }
     return std::nullopt;
 }
 
 struct ValidatedAttribute
 {
-    VertexAttributeSemantic semantic;
+    panda::geometry::VertexAttributeSemantic semantic;
     std::uint64_t start;
     std::uint64_t end;
 };
 
-auto validateAttribute(const VertexAttribute& attribute, std::uint32_t vertexStride) -> Result<ValidatedAttribute>
+auto validateAttribute(const panda::geometry::VertexAttribute& attribute, std::uint32_t vertexStride)
+    -> Result<ValidatedAttribute>
 {
     const auto size = attributeSize(attribute.format);
     const auto format = expectedFormat(attribute.semantic);
@@ -102,11 +104,11 @@ auto validateAttribute(const VertexAttribute& attribute, std::uint32_t vertexStr
 auto hasPosition(const std::vector<ValidatedAttribute>& attributes) -> bool
 {
     return std::ranges::any_of(attributes, [](const auto& attribute) {
-        return attribute.semantic == VertexAttributeSemantic::Position;
+        return attribute.semantic == panda::geometry::VertexAttributeSemantic::Position;
     });
 }
 
-auto vertexAttributeMask(const std::vector<VertexAttribute>& attributes) -> std::uint32_t
+auto vertexAttributeMask(const std::vector<panda::geometry::VertexAttribute>& attributes) -> std::uint32_t
 {
     return std::accumulate(attributes.begin(),
                            attributes.end(),
@@ -129,7 +131,7 @@ auto validateNonOverlappingAttributes(std::vector<ValidatedAttribute>& attribute
     return {};
 }
 
-auto appendValidatedAttribute(const VertexAttribute& attribute,
+auto appendValidatedAttribute(const panda::geometry::VertexAttribute& attribute,
                               std::uint32_t vertexStride,
                               std::vector<ValidatedAttribute>& attributes) -> Result<void>
 {
@@ -148,7 +150,7 @@ auto appendValidatedAttribute(const VertexAttribute& attribute,
     return {};
 }
 
-auto validateAttributes(const MeshDesc& description) -> Result<void>
+auto validateAttributes(const panda::resources::MeshDesc& description) -> Result<void>
 {
     if (description.attributes.empty())
     {
@@ -173,7 +175,7 @@ auto validateAttributes(const MeshDesc& description) -> Result<void>
 }
 }
 
-auto MeshLayout::create(MeshDesc description) -> Result<MeshLayout>
+auto MeshLayout::create(panda::resources::MeshDesc description) -> Result<MeshLayout>
 {
     if (description.vertexCount == 0 || description.vertexStrideBytes == 0)
     {
@@ -207,12 +209,12 @@ auto MeshLayout::getVertexStride() const noexcept -> std::uint32_t
     return _description.vertexStrideBytes;
 }
 
-auto MeshLayout::getVertexAttributes() const noexcept -> const std::vector<VertexAttribute>&
+auto MeshLayout::getVertexAttributes() const noexcept -> const std::vector<panda::geometry::VertexAttribute>&
 {
     return _description.attributes;
 }
 
-auto MeshLayout::hasVertexAttribute(VertexAttributeSemantic semantic) const noexcept -> bool
+auto MeshLayout::hasVertexAttribute(panda::geometry::VertexAttributeSemantic semantic) const noexcept -> bool
 {
     return (_vertexAttributeMask & (std::uint32_t {1} << std::to_underlying(semantic))) != 0;
 }
@@ -222,7 +224,7 @@ auto MeshLayout::getVertexSize() const noexcept -> std::uint64_t
     return _vertexSize;
 }
 
-auto MeshLayout::getIndices() const noexcept -> const std::optional<MeshIndexDesc>&
+auto MeshLayout::getIndices() const noexcept -> const std::optional<panda::resources::MeshIndexDesc>&
 {
     return _description.indices;
 }

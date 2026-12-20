@@ -2,7 +2,7 @@
 
 ## Goal and boundary
 
-An application imports a model beneath an asset root and adds its supported static content to a `Scene`. The flow starts with a live `Engine`, a root directory and a relative model path; it ends with a complete `ImportedInstance` or an error. `Importer::loadModel()` reads and uploads the asset. `ImportedAsset::instantiate()` registers its materials and builds the source node hierarchy in the target Scene.
+An application imports a model beneath an asset root and adds its supported static content to a `Scene`. The flow starts with a live `Engine`, a root directory and a relative model path; it ends with a complete `ImportedInstance` or an error. `loadModel()` reads and uploads the asset. `ImportedAsset::instantiate()` registers its materials and builds the source node hierarchy in the target Scene.
 
 This path imports static mesh content. The importer reports unsupported or omitted features; see the [import contract](../design/contracts/scene.md#import-adapter) for the checked format subset and feature limits.
 
@@ -14,7 +14,7 @@ This path imports static mesh content. The importer reports unsupported or omitt
 
 ## Main flow
 
-1. **Resolve and read the asset.** The application calls `Importer::loadModel(engine, assetRoot, relativeSource, options)`. Panda requires a relative source file beneath the root and resolves referenced textures and other sidecars relative to the model directory while keeping them under the same root.
+1. **Resolve and read the asset.** The application calls `loadModel(engine, assetRoot, relativeSource, options)`. Panda requires a relative source file beneath the root and resolves referenced textures and other sidecars relative to the model directory while keeping them under the same root.
 2. **Prepare the imported asset.** Assimp produces a node tree with local transforms, mesh selectors, materials and texture selectors. Panda converts supported static content, uploads its meshes and textures, and returns their handles with source origins and any warnings.
 3. **Build the Scene instance.** The application calls `ImportedAsset::instantiate(scene, parent)`. Panda registers the imported materials, creates the entity hierarchy and attaches each mesh to its material.
 4. **Publish the instance.** On success, the Scene contains the complete imported tree and the application receives its root and selector mappings.

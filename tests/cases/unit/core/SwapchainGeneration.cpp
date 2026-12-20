@@ -10,7 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
 namespace
 {

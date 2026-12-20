@@ -6,7 +6,7 @@
 #include <memory>
 #include <optional>
 #include <panda/DeviceUuid.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/interop/ExternalBuffer.hpp>
 #include <panda/interop/ExternalSemaphoreHandle.hpp>
 #include <panda/resources/Buffer.hpp>
@@ -35,8 +35,9 @@ struct ExternalSupport
 {
     std::vector<std::string> deviceExtensions;
     vk::ExternalMemoryHandleTypeFlagBits memoryHandleType;
-    ExternalMemoryHandleType publicHandleType;
-    std::optional<std::pair<vk::ExternalSemaphoreHandleTypeFlagBits, ExternalSemaphoreHandleType>> semaphoreHandleType;
+    panda::interop::ExternalMemoryHandleType publicHandleType;
+    std::optional<std::pair<vk::ExternalSemaphoreHandleTypeFlagBits, panda::interop::ExternalSemaphoreHandleType>>
+        semaphoreHandleType;
 };
 
 class ExternalBufferInterop final
@@ -64,30 +65,33 @@ public:
     auto operator=(ExternalBufferInterop&&) -> ExternalBufferInterop& = delete;
 
     [[nodiscard]] auto supportsSemaphoreExport() const noexcept -> bool;
-    [[nodiscard]] auto createBuffer(const BufferDesc& description) -> Result<ExternalBuffer>;
-    [[nodiscard]] auto release(const Buffer& buffer) -> Result<std::uint64_t>;
-    [[nodiscard]] auto acquire(const Buffer& buffer, std::uint64_t waitValue, std::uint64_t externalSignalValue)
-        -> Result<CompletionPoint>;
+    [[nodiscard]] auto createBuffer(const panda::resources::BufferDesc& description)
+        -> Result<panda::interop::ExternalBuffer>;
+    [[nodiscard]] auto release(const panda::resources::Buffer& buffer) -> Result<std::uint64_t>;
+    [[nodiscard]] auto acquire(const panda::resources::Buffer& buffer,
+                               std::uint64_t waitValue,
+                               std::uint64_t externalSignalValue) -> Result<panda::submission::CompletionPoint>;
     [[nodiscard]] auto drain(std::uint64_t timeoutNanoseconds) -> Result<void>;
 
 private:
     struct HandoffBuffer
     {
-        Buffer owner;
+        panda::resources::Buffer owner;
         std::shared_ptr<BufferResource> resource;
         std::shared_ptr<ExternalSemaphoreResource> semaphore;
     };
 
-    [[nodiscard]] auto getHandoffBuffer(const Buffer& buffer) const -> Result<HandoffBuffer>;
+    [[nodiscard]] auto getHandoffBuffer(const panda::resources::Buffer& buffer) const -> Result<HandoffBuffer>;
     [[nodiscard]] auto submitHandoff(const HandoffBuffer& buffer,
                                      ExternalBufferOwnershipTransferDirection direction,
                                      std::uint64_t semaphoreValue) -> Result<std::uint64_t>;
     [[nodiscard]] auto prepareHandoff() -> Result<void>;
     [[nodiscard]] auto collectCompleted() -> Result<void>;
     [[nodiscard]] auto collectPending() -> Result<void>;
-    [[nodiscard]] auto createBufferWithMemory(const BufferDesc& description) -> Result<ExternalBuffer>;
+    [[nodiscard]] auto createBufferWithMemory(const panda::resources::BufferDesc& description)
+        -> Result<panda::interop::ExternalBuffer>;
     [[nodiscard]] auto createSemaphoreResource()
-        -> Result<std::pair<ExternalSemaphoreHandle, std::shared_ptr<ExternalSemaphoreResource>>>;
+        -> Result<std::pair<panda::interop::ExternalSemaphoreHandle, std::shared_ptr<ExternalSemaphoreResource>>>;
     [[nodiscard]] auto exportMemoryHandle(vk::DeviceMemory memory) const -> Result<std::intptr_t>;
     [[nodiscard]] auto exportSemaphoreHandle(vk::Semaphore semaphore,
                                              vk::ExternalSemaphoreHandleTypeFlagBits handleType) const

@@ -3,15 +3,15 @@
 // clang-format on
 
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/PerformanceManager.hpp>
 #include <vector>
 
 #include "PerformanceManagerImpl.hpp"
 
-namespace panda
+namespace panda::rendering
 {
-PerformanceManager::PerformanceManager(detail::PerformanceManagerImpl& implementation) noexcept
+PerformanceManager::PerformanceManager(panda::detail::PerformanceManagerImpl& implementation) noexcept
     : _implementation {implementation}
 {
 }

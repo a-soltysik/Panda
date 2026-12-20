@@ -12,7 +12,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <tuple>
 #include <utility>
@@ -149,8 +149,8 @@ TEST_F(OffscreenRenderBackendTest, UninitializedShellDrainsWithoutNativeWork)
 
 TEST_F(OffscreenRenderBackendTest, RejectsCaptureRequestsWithAnyMissingVulkanHandle)
 {
-    const auto view = panda::RenderView {};
-    const auto target = panda::OffscreenTarget {};
+    const auto view = panda::rendering::RenderView {};
+    const auto target = panda::rendering::OffscreenTarget {};
     auto submittedValue = std::uint64_t {};
     auto performanceSlot = std::optional<std::size_t> {};
     const auto image = vk::Image {fakeHandle<VkImage>(30)};

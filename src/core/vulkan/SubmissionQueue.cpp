@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -58,7 +58,7 @@ auto SubmissionQueue::initialize(vk::PhysicalDevice physicalDevice) -> Result<vo
     const auto result = (*_device).createSemaphore(&info, nullptr, &semaphore, *_device.getDispatcher());
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     _timeline = vk::raii::Semaphore {_device, semaphore};
     return {};
@@ -70,7 +70,7 @@ auto SubmissionQueue::refreshCompleted() -> Result<void>
     if (read.result != vk::Result::eSuccess)
     {
         _deviceLost = read.result == vk::Result::eErrorDeviceLost;
-        return std::unexpected {makeVulkanError(read.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(read.result)};
     }
     if (read.value < _completed || read.value > _committed)
     {
@@ -85,7 +85,7 @@ auto SubmissionQueue::prepareSubmit() -> Result<void>
     expect(*_timeline != vk::Semaphore {}, "Submission queue has no timeline");
     if (_deviceLost)
     {
-        return std::unexpected {makeVulkanError(vk::Result::eErrorDeviceLost)};
+        return std::unexpected {panda::vulkan::makeVulkanError(vk::Result::eErrorDeviceLost)};
     }
     if (_committed == std::numeric_limits<std::uint64_t>::max())
     {
@@ -213,7 +213,7 @@ auto SubmissionQueue::submit(vk::CommandBuffer command, const SubmissionSync& sy
     if (result != vk::Result::eSuccess)
     {
         _deviceLost = result == vk::Result::eErrorDeviceLost;
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     _committed = value;
     return value;
@@ -229,16 +229,16 @@ auto SubmissionQueue::isDeviceLost() const -> bool
     return _deviceLost;
 }
 
-auto SubmissionQueue::getPoint(std::uint64_t value) const -> CompletionPoint
+auto SubmissionQueue::getPoint(std::uint64_t value) const -> panda::submission::CompletionPoint
 {
     expect(value != 0 && value <= _committed, "Completion point must identify committed work");
-    auto point = CompletionPoint {};
+    auto point = panda::submission::CompletionPoint {};
     point._contextId = _id;
     point._value = value;
     return point;
 }
 
-auto SubmissionQueue::validatePoint(CompletionPoint point) const -> Result<void>
+auto SubmissionQueue::validatePoint(panda::submission::CompletionPoint point) const -> Result<void>
 {
     if (!point.isValid() || point._contextId != _id || point._value > _committed)
     {
@@ -248,7 +248,7 @@ auto SubmissionQueue::validatePoint(CompletionPoint point) const -> Result<void>
     return {};
 }
 
-auto SubmissionQueue::poll(CompletionPoint point) -> Result<bool>
+auto SubmissionQueue::poll(panda::submission::CompletionPoint point) -> Result<bool>
 {
     const auto valid = validatePoint(point);
     if (!valid)
@@ -257,49 +257,51 @@ auto SubmissionQueue::poll(CompletionPoint point) -> Result<bool>
     }
     if (_deviceLost)
     {
-        return std::unexpected {makeVulkanError(vk::Result::eErrorDeviceLost)};
+        return std::unexpected {panda::vulkan::makeVulkanError(vk::Result::eErrorDeviceLost)};
     }
     return refreshCompleted().transform([&] {
         return _completed >= point._value;
     });
 }
 
-auto SubmissionQueue::waitValue(std::uint64_t timelineValue, std::uint64_t timeoutNanoseconds) -> Result<WaitStatus>
+auto SubmissionQueue::waitValue(std::uint64_t timelineValue, std::uint64_t timeoutNanoseconds)
+    -> Result<panda::submission::WaitStatus>
 {
     expect(timelineValue <= _committed, "Cannot wait for uncommitted work");
     if (_deviceLost)
     {
-        return std::unexpected {makeVulkanError(vk::Result::eErrorDeviceLost)};
+        return std::unexpected {panda::vulkan::makeVulkanError(vk::Result::eErrorDeviceLost)};
     }
     if (timelineValue <= _completed)
     {
-        return WaitStatus::Completed;
+        return panda::submission::WaitStatus::Completed;
     }
     const auto semaphore = *_timeline;
     const auto info = vk::SemaphoreWaitInfo {.semaphoreCount = 1, .pSemaphores = &semaphore, .pValues = &timelineValue};
     const auto result = _device.waitSemaphores(info, timeoutNanoseconds);
     if (result == vk::Result::eTimeout)
     {
-        return WaitStatus::Timeout;
+        return panda::submission::WaitStatus::Timeout;
     }
     if (result != vk::Result::eSuccess)
     {
         _deviceLost = result == vk::Result::eErrorDeviceLost;
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     _completed = std::max(_completed, timelineValue);
-    return WaitStatus::Completed;
+    return panda::submission::WaitStatus::Completed;
 }
 
-auto SubmissionQueue::wait(CompletionPoint point, std::uint64_t timeout) -> Result<WaitStatus>
+auto SubmissionQueue::wait(panda::submission::CompletionPoint point, std::uint64_t timeout)
+    -> Result<panda::submission::WaitStatus>
 {
     return validatePoint(point).and_then([&] {
         return waitValue(point._value, timeout);
     });
 }
 
-auto SubmissionQueue::validateCompletionCoversRender(CompletionPoint point, std::uint64_t renderCompletionValue) const
-    -> Result<void>
+auto SubmissionQueue::validateCompletionCoversRender(panda::submission::CompletionPoint point,
+                                                     std::uint64_t renderCompletionValue) const -> Result<void>
 {
     if (const auto valid = validatePoint(point); !valid)
     {

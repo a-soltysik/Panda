@@ -8,9 +8,9 @@
 #include <iostream>
 #include <memory>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/geometry/Cube.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/FrameResult.hpp>
@@ -19,7 +19,7 @@
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
 #include <panda/submission/UploadBatch.hpp>
-#include <panda/tools/gui/Window.hpp>
+#include <panda/window/Window.hpp>
 #include <span>
 #include <tuple>
 
@@ -27,8 +27,8 @@ namespace
 {
 struct SceneResources
 {
-    panda::Mesh cube;
-    panda::Texture texture;
+    panda::resources::Mesh cube;
+    panda::resources::Texture texture;
 };
 
 auto createSceneResources(const panda::Engine& engine) -> SceneResources
@@ -39,16 +39,16 @@ auto createSceneResources(const panda::Engine& engine) -> SceneResources
         std::array {std::byte {0xf5}, std::byte {0xc9}, std::byte {0x56}, std::byte {0xff}},
         std::array {std::byte {0x42}, std::byte {0x54}, std::byte {0x91}, std::byte {0xff}},
     };
-    const auto geometry = panda::createCubeGeometry();
+    const auto geometry = panda::geometry::createCubeGeometry();
     auto resources = SceneResources {
         .cube = panda::expect(engine.getResourceManager().createMeshForGeometry(geometry), "Create cube mesh"),
-        .texture =
-            panda::expect(engine.getResourceManager().createTexture(
-                              {.extent = {2, 2},
-                                                                                  .format = panda::PixelFormat::Rgba8Srgb,
-                                                                                  .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled}
-                              ),
-                          "Create cube texture"),
+        .texture = panda::expect(
+            engine.getResourceManager().createTexture({.extent = {2, 2},
+                                                       .format = panda::resources::PixelFormat::Rgba8Srgb,
+                                                       .usage = panda::resources::TextureUsage::TransferDestination |
+                                                                panda::resources::TextureUsage::Sampled}
+            ),
+            "Create cube texture"),
     };
     auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(resources.cube, geometry), "Upload cube geometry");
@@ -57,48 +57,47 @@ auto createSceneResources(const panda::Engine& engine) -> SceneResources
     return resources;
 }
 
-auto createCamera(glm::uvec2 extent) -> panda::RenderCamera
+auto createCamera(glm::uvec2 extent) -> panda::rendering::RenderCamera
 {
-    return panda::expect(panda::createRenderCamera({
-                             .position = {3.0F, 2.4F, 4.0F},
-                             .target = {},
-                             .up = {0.0F, 1.0F, 0.0F},
-                             .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
-                             .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(48.0F),
-                                          .nearPlane = 0.1F,
-                                          .farPlane = 20.0F}
+    return panda::expect(
+        panda::rendering::createRenderCamera({
+            .position = {3.0F, 2.4F, 4.0F},
+            .target = {},
+            .up = {0.0F, 1.0F, 0.0F},
+            .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
+            .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(48.0F),
+                         .nearPlane = 0.1F,
+                         .farPlane = 20.0F}
     }),
-                         "Create camera");
+        "Create camera");
 }
 
-auto createView(const SceneResources& resources, glm::uvec2 extent) -> panda::RenderView
+auto createView(const SceneResources& resources, glm::uvec2 extent) -> panda::rendering::RenderView
 {
-    auto material = panda::Material {};
+    auto material = panda::rendering::Material {};
     material.baseColorTexture = resources.texture;
     return {.camera = createCamera(extent),
-            .lights = {panda::DirectionalLight {.direction = {-0.5F, -0.8F, -0.6F}, .settings = {.shadow = {}}}},
-            .meshes = {{.mesh = resources.cube, .material = material, .shaderResources = {}}},
-            .environment = {},
-            .skybox = {},
-            .proceduralDraws = {}};
+            .lights = {panda::rendering::DirectionalLight {.direction = {-0.5F, -0.8F, -0.6F}}},
+            .meshes = {{.mesh = resources.cube, .material = material}}};
 }
 
-auto continueAfterPresentation(const panda::FrameResult& frame) -> panda::Result<panda::tools::Window::LoopAction>
+auto continueAfterPresentation(const panda::rendering::FrameResult& frame)
+    -> panda::Result<panda::window::Window::LoopAction>
 {
     if (!frame.presentation)
     {
         return std::unexpected {frame.presentation.error()};
     }
-    return panda::tools::Window::LoopAction::Continue;
+    return panda::window::Window::LoopAction::Continue;
 }
 
-void run(const panda::tools::Window& window,
+void run(const panda::window::Window& window,
          const panda::Engine& engine,
          const SceneResources& resources,
          glm::uvec2 initialExtent)
 {
     auto view = createView(resources, initialExtent);
-    panda::expect(window.runLoop([&](panda::tools::Window::FrameInfo frame) {
+    panda::expect(window.runLoop([&](panda::window::Window::FrameInfo frame) {
         view.camera = createCamera(frame.framebufferExtent);
         return engine.getWindowRenderer().beginFrame().and_then([&](auto&& scope) {
             return scope.render(view).and_then(continueAfterPresentation);
@@ -115,10 +114,11 @@ auto main() -> int
         std::ignore = panda::log::Logger::instance().addSink(std::make_unique<panda::log::StreamSink>(std::clog));
         static constexpr auto initialExtent = glm::uvec2 {1280, 720};
         const auto window =
-            panda::expect(panda::tools::Window::create(initialExtent, "Panda - First frame"), "Create window");
+            panda::expect(panda::window::Window::create(initialExtent, "Panda - First frame"), "Create window");
         const auto engine =
             panda::expect(panda::Engine::createWithSurface(window, {.applicationName = "Panda first frame"}),
                           "Create Engine");
+        panda::expect(engine.getFeatures().windowRenderingEnabled, "Window rendering is not enabled");
         const auto resources = createSceneResources(engine);
         run(window, engine, resources, initialExtent);
         return EXIT_SUCCESS;

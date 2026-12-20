@@ -1,6 +1,6 @@
 #pragma once
 #include <cstddef>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
 #include "SceneState.hpp"
 
@@ -11,7 +11,7 @@ class SceneRenderViewBuilder final
 public:
     explicit SceneRenderViewBuilder(SceneState& scene);
 
-    [[nodiscard]] auto build(float aspectRatio) -> Result<RenderView>;
+    [[nodiscard]] auto build(float aspectRatio) -> Result<panda::rendering::RenderView>;
 
 private:
     struct CameraProjectionInput
@@ -20,15 +20,18 @@ private:
         const glm::mat4& projection;
     };
 
-    [[nodiscard]] static auto makeCameraFromProjection(CameraProjectionInput input) -> Result<RenderCamera>;
-    [[nodiscard]] static auto makeCamera(const glm::mat4& world, const PerspectiveLens& lens, float aspectRatio)
-        -> Result<RenderCamera>;
-    [[nodiscard]] static auto makeCamera(const glm::mat4& world, const OrthographicLens& lens, float aspectRatio)
-        -> Result<RenderCamera>;
-    [[nodiscard]] auto activeRenderCamera(float aspectRatio) -> Result<RenderCamera>;
-    [[nodiscard]] auto appendRenderObject(std::size_t index, RenderView& view) -> Result<void>;
-    [[nodiscard]] auto appendLight(std::size_t index, RenderView& view) -> Result<void>;
-    [[nodiscard]] auto collectRenderObjects(RenderView& view) -> Result<void>;
+    [[nodiscard]] static auto makeCameraFromProjection(CameraProjectionInput input)
+        -> Result<panda::rendering::RenderCamera>;
+    [[nodiscard]] static auto makeCamera(const glm::mat4& world,
+                                         const panda::rendering::PerspectiveLens& lens,
+                                         float aspectRatio) -> Result<panda::rendering::RenderCamera>;
+    [[nodiscard]] static auto makeCamera(const glm::mat4& world,
+                                         const panda::rendering::OrthographicLens& lens,
+                                         float aspectRatio) -> Result<panda::rendering::RenderCamera>;
+    [[nodiscard]] auto activeRenderCamera(float aspectRatio) -> Result<panda::rendering::RenderCamera>;
+    [[nodiscard]] auto appendRenderObject(std::size_t index, panda::rendering::RenderView& view) -> Result<void>;
+    [[nodiscard]] auto appendLight(std::size_t index, panda::rendering::RenderView& view) -> Result<void>;
+    [[nodiscard]] auto collectRenderObjects(panda::rendering::RenderView& view) -> Result<void>;
 
     SceneState& _scene;
 };

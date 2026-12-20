@@ -12,7 +12,7 @@
 #include <variant>
 #include <vector>
 
-namespace panda
+namespace panda::rendering
 {
 /// @brief Owning copy of an application uniform block in its GLSL layout.
 struct ShaderUniformBlock
@@ -27,7 +27,7 @@ struct ShaderResourceBinding
     /// GLSL descriptor instance name preserved in SPIR-V reflection.
     std::string name;
     /// Uniform bytes, a read-only storage range, or an uploaded sampled 2D/cube texture.
-    std::variant<ShaderUniformBlock, BufferRange, Texture> resource;
+    std::variant<ShaderUniformBlock, resources::BufferRange, resources::Texture> resource;
 };
 
 /// @brief Immutable owning snapshot of application bindings validated when used by a draw.

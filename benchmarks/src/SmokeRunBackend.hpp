@@ -65,7 +65,7 @@ public:
 
     [[nodiscard]] virtual auto submitFrame() -> std::expected<FrameStatus, Failure> = 0;
     [[nodiscard]] virtual auto takeAvailableSamples()
-        -> std::expected<std::vector<panda::FramePerformanceSample>, Failure> = 0;
+        -> std::expected<std::vector<panda::rendering::FramePerformanceSample>, Failure> = 0;
     [[nodiscard]] virtual auto processInput() -> std::expected<void, Failure> = 0;
     [[nodiscard]] virtual auto waitForLastFrame(std::chrono::nanoseconds timeout) -> std::expected<void, Failure> = 0;
     virtual void teardown() = 0;

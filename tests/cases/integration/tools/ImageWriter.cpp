@@ -11,7 +11,7 @@
 #include <ios>
 #include <iterator>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/image/Rgba8Image.hpp>
 #include <panda/tools/image/Writer.hpp>
 #include <span>
@@ -22,7 +22,7 @@
 
 namespace
 {
-using panda::Rgba8Image;
+using panda::image::Rgba8Image;
 using panda::tools::image::writeBmp;
 using panda::tools::image::writeJpeg;
 using panda::tools::image::writePng;

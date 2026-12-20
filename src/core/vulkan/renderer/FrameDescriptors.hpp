@@ -53,10 +53,13 @@ public:
     [[nodiscard]] auto textureLayout() const noexcept -> vk::DescriptorSetLayout;
 
     [[nodiscard]] auto materialTextureBindings() const -> std::vector<vk::DescriptorSetLayoutBinding>;
-    void write(std::size_t index, const FrameBufferDescriptors& buffers, FrameViews views, const RenderView& view);
+    void write(std::size_t index,
+               const FrameBufferDescriptors& buffers,
+               FrameViews views,
+               const panda::rendering::RenderView& view);
 
 private:
-    void writeEnvironment(vk::DescriptorSet descriptorSet, const RenderView& view);
+    void writeEnvironment(vk::DescriptorSet descriptorSet, const panda::rendering::RenderView& view);
     [[nodiscard]] auto reflectShaderBindings(std::uint32_t maxSets) -> Result<void>;
     [[nodiscard]] auto createLayout(std::uint32_t set) const -> Result<vk::DescriptorSetLayout>;
     [[nodiscard]] auto descriptorSetLayouts() -> Result<std::vector<vk::DescriptorSetLayout>>;

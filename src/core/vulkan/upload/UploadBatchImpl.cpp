@@ -14,7 +14,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Texture.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
@@ -454,9 +454,9 @@ auto UploadBatchImpl::write(const std::shared_ptr<MeshResource>& destination,
 
 auto UploadBatchImpl::write(const std::shared_ptr<TextureResource>& destination,
                             std::span<const std::byte> bytes,
-                            const TextureUploadRegion& region) -> Result<void>
+                            const panda::submission::TextureUploadRegion& region) -> Result<void>
 {
-    if (destination && destination->getMipPolicy() == TextureMipPolicy::GenerateSpecularEnvironment)
+    if (destination && destination->getMipPolicy() == panda::resources::TextureMipPolicy::GenerateSpecularEnvironment)
     {
         return appendGeneratedEnvironmentFace(destination, bytes, region);
     }
@@ -465,13 +465,15 @@ auto UploadBatchImpl::write(const std::shared_ptr<TextureResource>& destination,
     {
         return std::unexpected {request.error()};
     }
-    return request->destination->getMipPolicy() == TextureMipPolicy::Generate ? appendGeneratedTextureMips(*request)
-                                                                              : appendTextureMip(*request);
+    return request->destination->getMipPolicy() == panda::resources::TextureMipPolicy::Generate
+               ? appendGeneratedTextureMips(*request)
+               : appendTextureMip(*request);
 }
 
 auto UploadBatchImpl::prepareTextureMipWrite(const std::shared_ptr<TextureResource>& destination,
                                              std::span<const std::byte> bytes,
-                                             const TextureUploadRegion& region) -> Result<TextureMipWriteRequest>
+                                             const panda::submission::TextureUploadRegion& region)
+    -> Result<TextureMipWriteRequest>
 {
     const auto layout = _manager.validateTextureWrite(destination, region, bytes.size());
     if (!layout)
@@ -497,22 +499,23 @@ auto UploadBatchImpl::prepareTextureMipWrite(const std::shared_ptr<TextureResour
 }
 
 auto UploadBatchImpl::isTextureMipWriteDuplicate(const std::shared_ptr<TextureResource>& destination,
-                                                 const TextureUploadRegion& region,
+                                                 const panda::submission::TextureUploadRegion& region,
                                                  bool alreadyInBatch) const -> bool
 {
     const auto mipPolicy = destination->getMipPolicy();
-    return (mipPolicy == TextureMipPolicy::Generate && alreadyInBatch) ||
-           ((mipPolicy == TextureMipPolicy::Supplied || destination->getPublicType() == TextureType::CubeMap) &&
+    return (mipPolicy == panda::resources::TextureMipPolicy::Generate && alreadyInBatch) ||
+           ((mipPolicy == panda::resources::TextureMipPolicy::Supplied ||
+             destination->getPublicType() == panda::resources::TextureType::CubeMap) &&
             hasTextureMip(destination, region.mipLevel, region.arrayLayer));
 }
 
 auto UploadBatchImpl::createGeneratedEnvironmentFace(const std::shared_ptr<TextureResource>& destination,
                                                      std::span<const std::byte> bytes,
-                                                     const TextureUploadRegion& region)
+                                                     const panda::submission::TextureUploadRegion& region)
     -> Result<std::vector<std::uint16_t>>
 {
-    if (!destination || destination->getPublicType() != TextureType::CubeMap ||
-        destination->getMipPolicy() != TextureMipPolicy::GenerateSpecularEnvironment)
+    if (!destination || destination->getPublicType() != panda::resources::TextureType::CubeMap ||
+        destination->getMipPolicy() != panda::resources::TextureMipPolicy::GenerateSpecularEnvironment)
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Generated environment upload needs a cubemap texture")};
@@ -532,7 +535,8 @@ auto UploadBatchImpl::createGeneratedEnvironmentFace(const std::shared_ptr<Textu
 
 auto UploadBatchImpl::appendGeneratedEnvironmentFace(const std::shared_ptr<TextureResource>& destination,
                                                      std::span<const std::byte> bytes,
-                                                     const TextureUploadRegion& region) -> Result<void>
+                                                     const panda::submission::TextureUploadRegion& region)
+    -> Result<void>
 {
     auto face = createGeneratedEnvironmentFace(destination, bytes, region);
     if (!face)
@@ -670,7 +674,8 @@ auto UploadBatchImpl::createEnvironmentFaceUpload(const std::shared_ptr<TextureR
 {
     const auto pixels = std::span {mip.faces.at(face)};
     const auto bytes = std::as_bytes(pixels);
-    const auto region = TextureUploadRegion {.extent = mip.extent, .mipLevel = mipLevel, .arrayLayer = face};
+    const auto region =
+        panda::submission::TextureUploadRegion {.extent = mip.extent, .mipLevel = mipLevel, .arrayLayer = face};
     const auto layout = _manager.validateTextureWrite(destination, region, bytes.size());
     if (!layout)
     {
@@ -754,7 +759,7 @@ auto UploadBatchImpl::createGeneratedMipUploads(const TextureMipWriteRequest& re
     uploads.reserve(mipChain.size());
     for (auto mipLevel = std::uint32_t {}; mipLevel < mipChain.size(); ++mipLevel)
     {
-        const auto mipRegion = TextureUploadRegion {
+        const auto mipRegion = panda::submission::TextureUploadRegion {
             .extent = {std::max(1U, extent.width >> mipLevel), std::max(1U, extent.height >> mipLevel)},
             .mipLevel = mipLevel
         };
@@ -861,8 +866,8 @@ auto UploadBatchImpl::validateSuppliedMipChains() const -> Result<void>
     {
         const auto* first = std::get_if<TextureUpload>(&_writes.at(index));
         if (first == nullptr ||
-            (first->destination->getMipPolicy() != TextureMipPolicy::Supplied &&
-             first->destination->getPublicType() != TextureType::CubeMap) ||
+            (first->destination->getMipPolicy() != panda::resources::TextureMipPolicy::Supplied &&
+             first->destination->getPublicType() != panda::resources::TextureType::CubeMap) ||
             !isFirstSuppliedMipUpload(index, *first))
         {
             continue;
@@ -876,7 +881,7 @@ auto UploadBatchImpl::validateSuppliedMipChains() const -> Result<void>
     return {};
 }
 
-auto UploadBatchImpl::submit() -> Result<CompletionPoint>
+auto UploadBatchImpl::submit() -> Result<panda::submission::CompletionPoint>
 {
     if (!_generatedEnvironmentWrites.empty())
     {

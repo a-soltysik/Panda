@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <vector>
 
@@ -20,7 +20,7 @@ class VulkanBufferReadback final
 {
 public:
     [[nodiscard]] static auto create(const Engine& context,
-                                     const Buffer& source,
+                                     const panda::resources::Buffer& source,
                                      std::uint64_t sourceOffset = 0,
                                      std::uint64_t copySize = 4,
                                      std::size_t copyCount = 2) -> Result<std::unique_ptr<VulkanBufferReadback>>;
@@ -34,7 +34,7 @@ public:
     [[nodiscard]] auto readBytes() -> Result<std::vector<std::byte>>;
 
 private:
-    VulkanBufferReadback(Buffer source,
+    VulkanBufferReadback(panda::resources::Buffer source,
                          std::shared_ptr<detail::BufferResource> destination,
                          std::uint64_t sourceOffset,
                          std::uint64_t copySize,
@@ -44,7 +44,7 @@ private:
     void recordCopy(vk::CommandBuffer command) const;
     [[nodiscard]] auto wait() const -> Result<void>;
 
-    Buffer _source;
+    panda::resources::Buffer _source;
     std::shared_ptr<detail::BufferResource> _destination;
     vk::Device _device;
     vk::Queue _queue;

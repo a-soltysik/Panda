@@ -2,7 +2,7 @@
 
 #include <cstdint>
 #include <map>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
 namespace panda::core::vulkan::resources
 {

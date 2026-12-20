@@ -4,7 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
+#include <panda/compute/ComputeManager.hpp>
 #include <panda/compute/ComputeResources.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <span>
@@ -18,11 +19,7 @@ namespace panda::core::vulkan::resources
 class MemoryPool;
 }
 
-namespace panda
-{
-class ComputeManager;
-
-namespace detail
+namespace panda::detail
 {
 class BufferResource;
 class ComputeCommand;
@@ -30,9 +27,9 @@ class ComputeCommand;
 class ComputeBatchImpl final
 {
 public:
-    ComputeBatchImpl(const ComputeManager& manager,
+    ComputeBatchImpl(const compute::ComputeManager& manager,
                      std::shared_ptr<const ComputeProgramState> program,
-                     ComputeResources resources,
+                     compute::ComputeResources resources,
                      std::array<std::uint32_t, 3> maximumGroupCounts);
     ~ComputeBatchImpl();
     ComputeBatchImpl(const ComputeBatchImpl&) = delete;
@@ -42,10 +39,10 @@ public:
 
     [[nodiscard]] auto setPushConstants(std::span<const std::byte> bytes) -> Result<void>;
     [[nodiscard]] auto dispatch(std::uint32_t x, std::uint32_t y, std::uint32_t z) -> Result<void>;
-    [[nodiscard]] auto submit() -> Result<CompletionPoint>;
+    [[nodiscard]] auto submit() const -> Result<submission::CompletionPoint>;
 
 private:
-    friend class ::panda::ComputeManager;
+    friend class compute::ComputeManager;
 
     [[nodiscard]] auto validateResources(const vk::raii::Device& device,
                                          const core::vulkan::resources::MemoryPool& pool) const
@@ -67,13 +64,12 @@ private:
 
     using Operation = std::variant<PushConstants, Dispatch>;
 
-    const ComputeManager& _manager;
+    const compute::ComputeManager& _manager;
     std::shared_ptr<const ComputeProgramState> _program;
-    ComputeResources _resources;
+    compute::ComputeResources _resources;
     std::array<std::uint32_t, 3> _maximumGroupCounts;
     std::vector<Operation> _operations;
     bool _hasDispatch {false};
     bool _pushConstantsSet {false};
 };
-}
 }

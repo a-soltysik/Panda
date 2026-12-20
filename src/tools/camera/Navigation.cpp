@@ -10,12 +10,14 @@
 #include <glm/ext/vector_float3.hpp>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/math/Transform.hpp>
 #include <panda/tools/camera/Navigation.hpp>
 
 namespace panda::tools::camera
 {
+using panda::math::Transform;
+
 namespace
 {
 auto isFinite(float value) -> bool
@@ -81,7 +83,7 @@ auto validate(const NavigationBindings& bindings) -> Result<void>
     return validateNavigationSettings(bindings);
 }
 
-void applyKeyboardMovement(Transform& pose,
+void applyKeyboardMovement(panda::math::Transform& pose,
                            const NavigationBindings& bindings,
                            const ImGuiIO& imguiIo,
                            float deltaSeconds)
@@ -103,7 +105,7 @@ void applyKeyboardMovement(Transform& pose,
     }
 }
 
-void applyMouseLook(Transform& pose, const NavigationBindings& bindings, const ImGuiIO& imguiIo)
+void applyMouseLook(panda::math::Transform& pose, const NavigationBindings& bindings, const ImGuiIO& imguiIo)
 {
     if (imguiIo.WantCaptureMouse || !ImGui::IsMouseDown(bindings.lookButton) ||
         (imguiIo.MouseDelta.x == 0.0F && imguiIo.MouseDelta.y == 0.0F))
@@ -123,7 +125,8 @@ void applyMouseLook(Transform& pose, const NavigationBindings& bindings, const I
 }
 }
 
-auto navigate(const Transform& pose, const NavigationBindings& bindings, float deltaSeconds) -> Result<Transform>
+auto navigate(const panda::math::Transform& pose, const NavigationBindings& bindings, float deltaSeconds)
+    -> Result<panda::math::Transform>
 {
     if (const auto valid = validate(bindings); !valid)
     {

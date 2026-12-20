@@ -3,7 +3,7 @@
 #include <iostream>
 #include <memory>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <span>
 #include <tuple>
 

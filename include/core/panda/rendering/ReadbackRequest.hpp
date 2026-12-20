@@ -5,11 +5,11 @@
 
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/image/Rgba8Image.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 
-namespace panda
+namespace panda::rendering
 {
 namespace detail
 {
@@ -34,19 +34,20 @@ public:
     ~ReadbackRequest();
 
     /// @brief Returns the completion point for the submitted copy.
-    [[nodiscard]] auto getCompletionPoint() const -> CompletionPoint;
+    [[nodiscard]] auto getCompletionPoint() const -> submission::CompletionPoint;
 
     /// @brief Receives the copied pixels if GPU work is complete, without waiting.
     /// @return Pixels and consumes the request when ready, an empty optional while pending, or InvalidArgument
     /// after the request has been consumed.
-    [[nodiscard]] auto tryRead() -> Result<std::optional<Rgba8Image>>;
+    [[nodiscard]] auto tryRead() -> Result<std::optional<image::Rgba8Image>>;
 
 private:
     friend class OffscreenRenderer;
-    ReadbackRequest(std::unique_ptr<detail::ReadbackRequestImpl> implementation, CompletionPoint completion);
+    ReadbackRequest(std::unique_ptr<detail::ReadbackRequestImpl> implementation,
+                    submission::CompletionPoint completion);
 
     std::unique_ptr<detail::ReadbackRequestImpl> _implementation;
-    CompletionPoint _completion;
+    submission::CompletionPoint _completion;
     bool _consumed {false};
 };
 }

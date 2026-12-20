@@ -2,7 +2,7 @@
 #include <gmock/gmock.h>
 
 #include <expected>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
 #include <string>
 #include <vector>
@@ -10,7 +10,7 @@
 
 namespace panda::test
 {
-class WindowSurfaceMock : public WindowSurface
+class WindowSurfaceMock : public panda::vulkan::WindowSurface
 {
 public:
     using ExtensionResult = std::expected<std::vector<std::string>, Error>;

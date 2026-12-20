@@ -4,7 +4,7 @@
 // clang-format on
 
 #include <cstdint>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 
 #include "ScopedMock.hpp"
@@ -58,7 +58,7 @@ auto SubmissionQueue::submitExternalSignal(vk::CommandBuffer command, vk::Semaph
 }
 
 // cppcheck-suppress functionStatic
-auto SubmissionQueue::getPoint(std::uint64_t value) const -> CompletionPoint
+auto SubmissionQueue::getPoint(std::uint64_t value) const -> panda::submission::CompletionPoint
 {
     return test::ScopedMock<test::SubmissionQueueMock>::getActiveMock().getPoint(value);
 }
@@ -76,26 +76,27 @@ auto SubmissionQueue::isDeviceLost() const -> bool
 }
 
 // cppcheck-suppress functionStatic
-auto SubmissionQueue::poll(CompletionPoint point) -> Result<bool>
+auto SubmissionQueue::poll(panda::submission::CompletionPoint point) -> Result<bool>
 {
     return test::ScopedMock<test::SubmissionQueueMock>::getActiveMock().poll(point);
 }
 
 // cppcheck-suppress functionStatic
-auto SubmissionQueue::wait(CompletionPoint point, std::uint64_t timeout) -> Result<WaitStatus>
+auto SubmissionQueue::wait(panda::submission::CompletionPoint point, std::uint64_t timeout)
+    -> Result<panda::submission::WaitStatus>
 {
     return test::ScopedMock<test::SubmissionQueueMock>::getActiveMock().wait(point, timeout);
 }
 
 // cppcheck-suppress functionStatic
-auto SubmissionQueue::waitValue(std::uint64_t value, std::uint64_t timeout) -> Result<WaitStatus>
+auto SubmissionQueue::waitValue(std::uint64_t value, std::uint64_t timeout) -> Result<panda::submission::WaitStatus>
 {
     return test::ScopedMock<test::SubmissionQueueMock>::getActiveMock().waitValue(value, timeout);
 }
 
 // cppcheck-suppress functionStatic
-auto SubmissionQueue::validateCompletionCoversRender(CompletionPoint point, std::uint64_t renderCompletionValue) const
-    -> Result<void>
+auto SubmissionQueue::validateCompletionCoversRender(panda::submission::CompletionPoint point,
+                                                     std::uint64_t renderCompletionValue) const -> Result<void>
 {
     return test::ScopedMock<test::SubmissionQueueMock>::getActiveMock().validateCompletionCoversRender(
         point,

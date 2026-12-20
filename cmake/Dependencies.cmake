@@ -164,7 +164,7 @@ if (PANDA_BUILD_BENCHMARKS)
     )
 endif ()
 
-if(PANDA_BUILD_BENCHMARKS OR PANDA_BUILD_SCENE_FILE_IO)
+if(PANDA_BUILD_BENCHMARKS OR PANDA_BUILD_SCENE_IO)
     # JSON is private to the Scene module and optional benchmark executable.
     panda_add_dependency(nlohmann_json 3.12.0
             GIT_TAG v3.12.0

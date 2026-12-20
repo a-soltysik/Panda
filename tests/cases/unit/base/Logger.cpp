@@ -7,7 +7,7 @@
 #include <expected>
 #include <format>
 #include <memory>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <source_location>
 #include <string>
 #include <string_view>

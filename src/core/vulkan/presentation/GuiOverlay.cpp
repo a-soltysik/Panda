@@ -10,8 +10,8 @@
 #    include <expected>
 #    include <memory>
 #    include <optional>
-#    include <panda/base/Error.hpp>
-#    include <panda/diagnostics/Logger.hpp>
+#    include <panda/Error.hpp>
+#    include <panda/diagnostics/log/Logger.hpp>
 #    include <string>
 #    include <utility>
 #    include <vulkan/vulkan.hpp>

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/geometry/VertexLayout.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <utility>
@@ -16,7 +16,7 @@ TEST(MeshLayout, ComputesVertexAndSixteenBitIndexStorage)
     const auto layout = panda::core::vulkan::resources::MeshLayout::create({
         .vertexCount = 3,
         .vertexStrideBytes = 20,
-        .indices = panda::MeshIndexDesc {.count = 6, .type = panda::MeshIndexType::UInt16},
+        .indices = panda::resources::MeshIndexDesc {.count = 6, .type = panda::resources::MeshIndexType::UInt16},
         .attributes = {}
     });
 
@@ -25,9 +25,9 @@ TEST(MeshLayout, ComputesVertexAndSixteenBitIndexStorage)
     EXPECT_EQ(layout->getVertexStride(), 20);
     EXPECT_EQ(layout->getVertexSize(), 60);
     ASSERT_TRUE(layout->getIndices().has_value());
-    const auto indices = layout->getIndices().value_or(panda::MeshIndexDesc {});
+    const auto indices = layout->getIndices().value_or(panda::resources::MeshIndexDesc {});
     EXPECT_EQ(indices.count, 6);
-    EXPECT_EQ(indices.type, panda::MeshIndexType::UInt16);
+    EXPECT_EQ(indices.type, panda::resources::MeshIndexType::UInt16);
     EXPECT_EQ(layout->getIndexSize(), 12);
 }
 
@@ -36,7 +36,7 @@ TEST(MeshLayout, ComputesThirtyTwoBitIndexStorage)
     const auto layout = panda::core::vulkan::resources::MeshLayout::create({
         .vertexCount = 4,
         .vertexStrideBytes = 12,
-        .indices = panda::MeshIndexDesc {.count = 9, .type = panda::MeshIndexType::UInt32},
+        .indices = panda::resources::MeshIndexDesc {.count = 9, .type = panda::resources::MeshIndexType::UInt32},
         .attributes = {}
     });
 
@@ -45,9 +45,9 @@ TEST(MeshLayout, ComputesThirtyTwoBitIndexStorage)
     EXPECT_EQ(layout->getVertexStride(), 12);
     EXPECT_EQ(layout->getVertexSize(), 48);
     ASSERT_TRUE(layout->getIndices().has_value());
-    const auto indices = layout->getIndices().value_or(panda::MeshIndexDesc {});
+    const auto indices = layout->getIndices().value_or(panda::resources::MeshIndexDesc {});
     EXPECT_EQ(indices.count, 9);
-    EXPECT_EQ(indices.type, panda::MeshIndexType::UInt32);
+    EXPECT_EQ(indices.type, panda::resources::MeshIndexType::UInt32);
     EXPECT_EQ(layout->getIndexSize(), 36);
 }
 
@@ -70,7 +70,7 @@ TEST(MeshLayout, MaximumPublicCountsProduceExact64BitStorageSizes)
     const auto layout = panda::core::vulkan::resources::MeshLayout::create({
         .vertexCount = maximum,
         .vertexStrideBytes = maximum,
-        .indices = panda::MeshIndexDesc {.count = maximum, .type = panda::MeshIndexType::UInt32},
+        .indices = panda::resources::MeshIndexDesc {.count = maximum, .type = panda::resources::MeshIndexType::UInt32},
         .attributes = {}
     });
 
@@ -97,7 +97,7 @@ TEST(MeshLayout, RejectsEmptyIndexDescription)
     const auto layout = panda::core::vulkan::resources::MeshLayout::create({
         .vertexCount = 3,
         .vertexStrideBytes = 12,
-        .indices = panda::MeshIndexDesc {.count = 0, .type = panda::MeshIndexType::UInt16},
+        .indices = panda::resources::MeshIndexDesc {.count = 0, .type = panda::resources::MeshIndexType::UInt16},
         .attributes = {}
     });
 
@@ -108,11 +108,11 @@ TEST(MeshLayout, RejectsEmptyIndexDescription)
 TEST(MeshLayout, RejectsUnknownIndexType)
 {
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
-    const auto invalidType = static_cast<panda::MeshIndexType>(255);
+    const auto invalidType = static_cast<panda::resources::MeshIndexType>(255);
     const auto layout = panda::core::vulkan::resources::MeshLayout::create({
         .vertexCount = 3,
         .vertexStrideBytes = 12,
-        .indices = panda::MeshIndexDesc {.count = 3, .type = invalidType},
+        .indices = panda::resources::MeshIndexDesc {.count = 3, .type = invalidType},
         .attributes = {}
     });
 
@@ -123,12 +123,12 @@ TEST(MeshLayout, RejectsUnknownIndexType)
 TEST(MeshLayout, RetainsPositionColorLayoutForCompactUnlitMesh)
 {
     const auto attributes = std::vector {
-        panda::VertexAttribute {.semantic = panda::VertexAttributeSemantic::Position,
-                                .format = panda::VertexAttributeFormat::Float3,
-                                .offsetBytes = 0 },
-        panda::VertexAttribute {.semantic = panda::VertexAttributeSemantic::Color,
-                                .format = panda::VertexAttributeFormat::Float4,
-                                .offsetBytes = 12}
+        panda::geometry::VertexAttribute {.semantic = panda::geometry::VertexAttributeSemantic::Position,
+                                          .format = panda::geometry::VertexAttributeFormat::Float3,
+                                          .offsetBytes = 0 },
+        panda::geometry::VertexAttribute {.semantic = panda::geometry::VertexAttributeSemantic::Color,
+                                          .format = panda::geometry::VertexAttributeFormat::Float4,
+                                          .offsetBytes = 12}
     };
     const auto layout = panda::core::vulkan::resources::MeshLayout::create(
         {.vertexCount = 3, .vertexStrideBytes = 28, .indices = std::nullopt, .attributes = attributes});
@@ -139,9 +139,9 @@ TEST(MeshLayout, RetainsPositionColorLayoutForCompactUnlitMesh)
 
 TEST(MeshLayout, RejectsInvalidAttributeSemanticsFormatsBoundsAndOverlap)
 {
-    using panda::VertexAttribute;
-    using panda::VertexAttributeFormat;
-    using panda::VertexAttributeSemantic;
+    using panda::geometry::VertexAttribute;
+    using panda::geometry::VertexAttributeFormat;
+    using panda::geometry::VertexAttributeSemantic;
     const auto position = VertexAttribute {.semantic = VertexAttributeSemantic::Position,
                                            .format = VertexAttributeFormat::Float3,
                                            .offsetBytes = 0};

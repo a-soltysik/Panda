@@ -6,7 +6,7 @@
 #include <memory>
 #include <panda/DeviceInfo.hpp>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeManager.hpp>
 #include <panda/interop/ExternalBufferManager.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
@@ -20,12 +20,20 @@
 
 namespace panda
 {
+namespace detail
+{
+class EngineImpl;
+}
+
 namespace core::vulkan
 {
 struct EngineCreateInfo;
 }
 
+namespace vulkan
+{
 class WindowSurface;
+}
 
 /// @brief Effective optional facilities of a successfully created Engine.
 struct EngineFeatures
@@ -37,7 +45,7 @@ struct EngineFeatures
     /// Whether Vulkan validation was enabled for this Engine.
     bool validationEnabled {false};
     /// GPU timestamp support and whether frame sampling is active.
-    PerformanceCapabilities performance;
+    rendering::PerformanceCapabilities performance {};
     /// Whether external memory export was enabled.
     bool externalMemoryExportEnabled {false};
     /// Whether external timeline semaphore export was enabled.
@@ -65,7 +73,7 @@ public:
     /// Surface, device and presentation errors are returned without publishing a partial owner.
     /// Exceptions from the borrowed WindowSurface are returned as BackendFailure.
     /// Creation may allocate and block.
-    [[nodiscard]] static auto createWithSurface(const WindowSurface& surface, const EngineOptions& options = {})
+    [[nodiscard]] static auto createWithSurface(const vulkan::WindowSurface& surface, const EngineOptions& options = {})
         -> Result<Engine>;
 
     Engine(const Engine&) = delete;
@@ -89,55 +97,56 @@ public:
 
     /// @brief Queries sample counts supported by this Engine's internal HDR and depth attachments.
     /// @return Supported counts, independent of swapchain readiness, or a device capability error.
-    [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>;
+    [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<rendering::SampleCount>>;
 
     /// @brief Returns the Engine-wide texture filtering preset used for subsequent frames.
-    [[nodiscard]] auto getTextureFilteringPreset() const -> TextureFilteringPreset;
+    [[nodiscard]] auto getTextureFilteringPreset() const -> rendering::TextureFilteringPreset;
 
     /// @brief Sets the Engine-wide built-in texture filtering preset for subsequent frames.
     /// @return Success or InvalidArgument for an invalid preset.
-    [[nodiscard]] auto setTextureFilteringPreset(TextureFilteringPreset preset) const -> Result<void>;
+    [[nodiscard]] auto setTextureFilteringPreset(rendering::TextureFilteringPreset preset) const -> Result<void>;
 
     /// @brief Borrows this Engine's resource creation operations.
     /// @return A manager that must not outlive Engine. Its address remains stable across moves.
-    [[nodiscard]] auto getResourceManager() const -> const ResourceManager&;
+    [[nodiscard]] auto getResourceManager() const -> const resources::ResourceManager&;
 
     /// @brief Borrows this Engine's upload and completion operations.
     /// @return A manager that must not outlive Engine. Its address remains stable across moves.
-    [[nodiscard]] auto getSubmissionManager() const -> const SubmissionManager&;
+    [[nodiscard]] auto getSubmissionManager() const -> const submission::SubmissionManager&;
 
     /// @brief Borrows this Engine's application-driven Vulkan compute submission operations.
     /// @return A manager that must not outlive Engine. Dispatches use the Engine queue.
-    [[nodiscard]] auto getComputeManager() const -> const ComputeManager&;
+    [[nodiscard]] auto getComputeManager() const -> const compute::ComputeManager&;
 
     /// @brief Borrows this Engine's offscreen renderer.
     /// @return A renderer that can target any compatible OffscreenTarget from this Engine.
     /// Its address remains stable when Engine moves.
-    [[nodiscard]] auto getOffscreenRenderer() const -> const OffscreenRenderer&;
+    [[nodiscard]] auto getOffscreenRenderer() const -> const rendering::OffscreenRenderer&;
 
     /// @brief Borrows the active performance-sampling manager.
     /// @return A manager that exposes ready per-frame CPU/GPU samples. Access is a fatal
     /// contract error unless timestamp sampling is enabled; inspect getFeatures() first.
     /// Its address remains stable when Engine moves and it must not outlive Engine.
-    [[nodiscard]] auto getPerformanceManager() -> PerformanceManager&;
+    [[nodiscard]] auto getPerformanceManager() -> rendering::PerformanceManager&;
 
     /// @brief Borrows the window renderer.
     /// @return A renderer that remains valid while Engine owns it. Access is a fatal
-    /// contract error if Engine was created without a window surface.
-    [[nodiscard]] auto getWindowRenderer() const -> const WindowRenderer&;
+    /// contract error if Engine was created without a window surface; inspect
+    /// getFeatures().windowRenderingEnabled first.
+    [[nodiscard]] auto getWindowRenderer() const -> const rendering::WindowRenderer&;
 
     /// @brief Borrows this Engine's external-buffer creation and handoff operations.
     /// @return A manager whose address remains stable when Engine moves; it must not
-    /// outlive Engine. Unsupported operations return Unsupported.
-    [[nodiscard]] auto getExternalBufferManager() -> ExternalBufferManager&;
+    /// outlive Engine. Access is a fatal contract error unless external-memory export
+    /// is enabled; inspect getFeatures() first. Handoff additionally requires
+    /// externalSemaphoreExportEnabled.
+    [[nodiscard]] auto getExternalBufferManager() -> interop::ExternalBufferManager&;
 
 private:
-    class Impl;
-
     explicit Engine(core::vulkan::EngineCreateInfo&& resources);
-    [[nodiscard]] static auto createInternal(const WindowSurface* surface, const EngineOptions& options)
+    [[nodiscard]] static auto createInternal(const vulkan::WindowSurface* surface, const EngineOptions& options)
         -> Result<Engine>;
 
-    std::unique_ptr<Impl> _implementation;
+    std::unique_ptr<detail::EngineImpl> _implementation;
 };
 }

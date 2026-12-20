@@ -17,7 +17,7 @@
 #    include <fstream>
 #endif
 
-namespace panda
+namespace panda::diagnostics
 {
 namespace
 {

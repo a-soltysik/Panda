@@ -18,7 +18,7 @@
 #include <ios>
 #include <limits>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <span>
 #include <string>
 #include <system_error>

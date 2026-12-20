@@ -15,7 +15,7 @@
 #include "FunctionName.hpp"
 #include "SourcePath.hpp"
 #include "Stacktrace.hpp"
-#include "panda/diagnostics/Logger.hpp"
+#include "panda/diagnostics/log/Logger.hpp"
 
 namespace panda
 {
@@ -34,9 +34,9 @@ void writeFatalText(std::string_view text) noexcept
 {
     auto line = std::array<char, std::numeric_limits<std::uint_least32_t>::digits10 + 1> {};
     const auto converted = std::to_chars(line.data(), std::to_address(line.end()), location.line());
-    const auto functionName = log::detail::FunctionName {location.function_name()};
+    const auto functionName = panda::log::detail::FunctionName {location.function_name()};
     writeFatalText("[FATAL] ");
-    writeFatalText(log::detail::relativeSourcePath(location.file_name()));
+    writeFatalText(panda::log::detail::relativeSourcePath(location.file_name()));
     writeFatalText(":");
     writeFatalText(std::string_view {line.data(), converted.ptr});
     writeFatalText(" (");
@@ -47,7 +47,7 @@ void writeFatalText(std::string_view text) noexcept
     std::ignore = std::fflush(stderr);
     try
     {
-        writeFatalText(log::detail::stacktraceText());
+        writeFatalText(panda::log::detail::stacktraceText());
     }
     catch (...)
     {
@@ -61,7 +61,7 @@ auto shouldBe(bool condition, std::string_view message, std::source_location loc
 {
     if (!condition)
     {
-        log::Logger::instance().write(log::Level::Warning, std::string {message}, location);
+        panda::log::Logger::instance().write(panda::log::Level::Warning, std::string {message}, location);
     }
     return condition;
 }

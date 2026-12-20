@@ -5,14 +5,14 @@
 
 #include <functional>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/FrameResult.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/rendering/RenderView.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 
 struct ImGuiContext;
 
-namespace panda
+namespace panda::rendering
 {
 class OffscreenRenderer;
 class WindowRenderer;
@@ -31,8 +31,10 @@ public:
     auto operator=(RenderFrame&&) -> RenderFrame& = delete;
     ~RenderFrame();
 
-    /// @brief Returns this frame's context when EngineOptions::enableImGui was selected.
-    [[nodiscard]] auto getImGuiContext() const noexcept -> ImGuiContext*;
+    /// @brief Borrows this frame's ImGui context.
+    /// Access is a fatal contract error unless ImGui is enabled; inspect
+    /// Engine::getFeatures().imguiEnabled before calling.
+    [[nodiscard]] auto getImGuiContext() const noexcept -> ImGuiContext&;
 
     /// @brief Finalizes ImGui, renders the supplied view and presents or writes the selected target.
     [[nodiscard]] auto render(const RenderView& view) -> Result<FrameResult>;

@@ -13,7 +13,7 @@
 
 #include "resources/BufferResource.hpp"
 
-namespace panda
+namespace panda::interop
 {
 ExternalBuffer::ExternalBuffer() = default;
 
@@ -23,7 +23,7 @@ auto ExternalBuffer::operator=(ExternalBuffer&& other) noexcept -> ExternalBuffe
 
 ExternalBuffer::~ExternalBuffer() = default;
 
-auto ExternalBuffer::getBuffer() const -> Buffer
+auto ExternalBuffer::getBuffer() const -> panda::resources::Buffer
 {
     return _buffer;
 }

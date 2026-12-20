@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -167,7 +167,7 @@ auto UploadCommand::initialize(const vk::raii::Device& device, std::uint32_t fam
     const auto created = (*device).createCommandPool(&poolInfo, nullptr, &pool, *device.getDispatcher());
     if (created != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(created)};
+        return std::unexpected {panda::vulkan::makeVulkanError(created)};
     }
     _pool = vk::raii::CommandPool {device, pool};
     const auto info = vk::CommandBufferAllocateInfo {.commandPool = *_pool,
@@ -176,7 +176,7 @@ auto UploadCommand::initialize(const vk::raii::Device& device, std::uint32_t fam
     const auto allocated = (*device).allocateCommandBuffers(&info, &_command, *device.getDispatcher());
     if (allocated != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(allocated)};
+        return std::unexpected {panda::vulkan::makeVulkanError(allocated)};
     }
     return record();
 }
@@ -187,7 +187,7 @@ auto UploadCommand::record() const -> Result<void>
         _command.begin(vk::CommandBufferBeginInfo {.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
     if (begun != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(begun)};
+        return std::unexpected {panda::vulkan::makeVulkanError(begun)};
     }
     for (const auto& write : _writes)
     {
@@ -209,7 +209,7 @@ auto UploadCommand::record() const -> Result<void>
     const auto ended = _command.end();
     if (ended != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(ended)};
+        return std::unexpected {panda::vulkan::makeVulkanError(ended)};
     }
     return {};
 }

@@ -26,7 +26,7 @@ struct DeviceContext final
     InstanceResources instance;
     vk::raii::PhysicalDevice physicalDevice {nullptr};
     vk::raii::Device device {nullptr};
-    DeviceInfo info;
+    DeviceInfo info {};
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)

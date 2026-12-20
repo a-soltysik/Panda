@@ -9,8 +9,8 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <panda/Error.hpp>
 #include <panda/Stopwatch.hpp>
-#include <panda/base/Error.hpp>
 #include <panda/image/Rgba8Image.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/ReadbackRequest.hpp>
@@ -23,7 +23,7 @@
 #include "vulkan/resources/OffscreenTargetResource.hpp"
 #include "vulkan/upload/UploadManager.hpp"
 
-namespace panda
+namespace panda::rendering
 {
 namespace detail
 {
@@ -36,7 +36,7 @@ public:
     ReadbackRequestImpl(ReadbackRequestImpl&&) = delete;
     auto operator=(ReadbackRequestImpl&&) -> ReadbackRequestImpl& = delete;
     ~ReadbackRequestImpl();
-    [[nodiscard]] auto tryRead() -> Result<std::optional<Rgba8Image>>;
+    [[nodiscard]] auto tryRead() -> Result<std::optional<panda::image::Rgba8Image>>;
 
 private:
     core::vulkan::presentation::OffscreenRenderBackend& _rendering;
@@ -55,7 +55,7 @@ ReadbackRequestImpl::~ReadbackRequestImpl()
     _rendering.abandonReadback(_id);
 }
 
-auto ReadbackRequestImpl::tryRead() -> Result<std::optional<Rgba8Image>>
+auto ReadbackRequestImpl::tryRead() -> Result<std::optional<panda::image::Rgba8Image>>
 {
     return _rendering.tryReadback(_id);
 }
@@ -63,7 +63,7 @@ auto ReadbackRequestImpl::tryRead() -> Result<std::optional<Rgba8Image>>
 
 namespace
 {
-void recordCpuFrameDuration(detail::PerformanceManagerImpl* performance,
+void recordCpuFrameDuration(panda::detail::PerformanceManagerImpl* performance,
                             const Stopwatch& stopwatch,
                             const std::optional<std::size_t>& submittedPerformanceSlot)
 {
@@ -91,7 +91,7 @@ auto OffscreenRenderer::beginFrame(const OffscreenTarget& target) const -> Resul
     {
         return std::unexpected {makeError(ErrorCode::ResourcesInUse, "Engine already has an open RenderFrame")};
     }
-    const auto& targetResource = detail::OffscreenTargetResource::getResource(target);
+    const auto& targetResource = panda::detail::OffscreenTargetResource::getResource(target);
     if (!targetResource || !targetResource->belongsTo(_pool))
     {
         return std::unexpected {
@@ -111,10 +111,10 @@ auto OffscreenRenderer::beginFrame(const OffscreenTarget& target) const -> Resul
     return RenderFrame {this, target, _frameActive, context};
 }
 
-auto OffscreenRenderer::beginReadback(const OffscreenTarget& target, CompletionPoint completion) const
-    -> Result<ReadbackRequest>
+auto OffscreenRenderer::beginReadback(const OffscreenTarget& target,
+                                      panda::submission::CompletionPoint completion) const -> Result<ReadbackRequest>
 {
-    const auto& targetResource = detail::OffscreenTargetResource::getResource(target);
+    const auto& targetResource = panda::detail::OffscreenTargetResource::getResource(target);
     if (!targetResource || !targetResource->belongsTo(_pool) || !targetResource->isInitialized())
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Offscreen target is invalid or not rendered")};
@@ -156,7 +156,7 @@ auto OffscreenRenderer::renderFrame(const RenderView& view, const OffscreenTarge
     auto frameStart = Stopwatch {};
     frameStart.start();
     auto submittedPerformanceSlot = std::optional<std::size_t> {};
-    const auto& targetResource = detail::OffscreenTargetResource::getResource(target);
+    const auto& targetResource = panda::detail::OffscreenTargetResource::getResource(target);
     if (!targetResource || !targetResource->belongsTo(_pool))
     {
         return std::unexpected {
@@ -190,7 +190,7 @@ auto OffscreenRenderer::renderWithUploads(const RenderView& view,
 }
 
 ReadbackRequest::ReadbackRequest(std::unique_ptr<detail::ReadbackRequestImpl> implementation,
-                                 CompletionPoint completion)
+                                 panda::submission::CompletionPoint completion)
     : _implementation {std::move(implementation)},
       _completion {completion}
 {
@@ -200,12 +200,12 @@ ReadbackRequest::ReadbackRequest(ReadbackRequest&& other) noexcept = default;
 auto ReadbackRequest::operator=(ReadbackRequest&& other) noexcept -> ReadbackRequest& = default;
 ReadbackRequest::~ReadbackRequest() = default;
 
-auto ReadbackRequest::getCompletionPoint() const -> CompletionPoint
+auto ReadbackRequest::getCompletionPoint() const -> panda::submission::CompletionPoint
 {
     return _completion;
 }
 
-auto ReadbackRequest::tryRead() -> Result<std::optional<Rgba8Image>>
+auto ReadbackRequest::tryRead() -> Result<std::optional<panda::image::Rgba8Image>>
 {
     if (_consumed)
     {

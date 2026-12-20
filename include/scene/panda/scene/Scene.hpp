@@ -8,8 +8,8 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
-#include <panda/base/StrongAlias.hpp>
+#include <panda/Error.hpp>
+#include <panda/StrongAlias.hpp>
 #include <panda/math/Transform.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -54,7 +54,7 @@ struct SceneSettings
     /// Enables dynamic screen-space occlusion of environment lighting; material occlusion maps are independent.
     bool screenSpaceOcclusionEnabled {true};
     /// Requested MSAA sample count for mesh draws.
-    SampleCount requestedSampleCount {SampleCount::Four};
+    rendering::SampleCount requestedSampleCount {rendering::SampleCount::Four};
     /// Linear HDR solid background, used when no skybox is set.
     glm::vec3 backgroundColor {0.025F, 0.035F, 0.05F};
 };
@@ -63,9 +63,9 @@ struct SceneSettings
 struct EntityDesc
 {
     /// Editable label; names may repeat.
-    std::string name;
+    std::string name {};
     /// Initial local translation, rotation and scale.
-    Transform localTransform {};
+    math::Transform localTransform {};
 };
 
 /// @brief Selects which transform remains fixed when changing an object's parent.
@@ -81,7 +81,7 @@ enum class ReparentMode : std::uint8_t
 struct MeshComponent
 {
     /// Standard-format mesh; its originating Engine must outlive this handle.
-    Mesh mesh;
+    resources::Mesh mesh;
     /// Nonnegative finite linear RGBA tint.
     glm::vec4 tint {1.0F};
     /// Material registered in the target Scene. Defaults to the built-in Studio material.
@@ -89,7 +89,8 @@ struct MeshComponent
 };
 
 /// @brief Light settings attached to a scene entity; pose follows its world transform.
-using Light = std::variant<DirectionalLightSettings, PointLightSettings, SpotLightSettings>;
+using Light =
+    std::variant<rendering::DirectionalLightSettings, rendering::PointLightSettings, rendering::SpotLightSettings>;
 
 /// @brief A copy of the editable scene state. Editing the copy leaves the Scene untouched.
 /// Resource handles retain the original resources. Their owning Engines must outlive the snapshot.
@@ -99,21 +100,21 @@ struct SceneSnapshot
     struct Object
     {
         /// Stable, document-local ID of this object.
-        ObjectId id {0};
+        ObjectId id;
         /// Editable object name; names need not be unique.
-        std::string name;
+        std::string name {};
         /// Transform relative to parentId, or relative to the scene when parentId is empty.
-        Transform localTransform {};
+        math::Transform localTransform {};
         /// Stable ID of the parent object, if any.
-        std::optional<ObjectId> parentId;
+        std::optional<ObjectId> parentId {};
         /// The object's own visibility flag. Child visibility is independent.
         bool visible {true};
         /// The material ID selects an entry in SceneSnapshot::materials.
-        std::optional<MeshComponent> mesh;
+        std::optional<MeshComponent> mesh {};
         /// Perspective or orthographic camera attached to this object, if any.
-        std::optional<CameraLens> camera;
+        std::optional<rendering::CameraLens> camera {};
         /// Light attached to this object, if any.
-        std::optional<Light> light;
+        std::optional<Light> light {};
     };
 
     /// @brief A registered material and its document-local ID.
@@ -122,23 +123,23 @@ struct SceneSnapshot
         /// Stable, document-local ID used by mesh components.
         MaterialId id {0};
         /// Material values and resource handles at snapshot time.
-        Material material;
+        rendering::Material material;
     };
 
     /// Stable identifier of the captured scene document.
-    DocumentId documentId {0};
+    DocumentId documentId;
     /// Scene-wide render settings captured with the objects.
-    SceneSettings settings;
+    SceneSettings settings {};
     /// ID of the active camera object, if one is selected.
-    std::optional<ObjectId> activeCameraId;
+    std::optional<ObjectId> activeCameraId {};
     /// Optional preprocessed image-based lighting used by the scene.
-    std::optional<EnvironmentLighting> environment;
+    std::optional<rendering::EnvironmentLighting> environment {};
     /// Optional skybox texture used by the scene.
-    std::optional<Texture> skybox;
+    std::optional<resources::Texture> skybox {};
     /// All registered materials, including the Studio material and unused entries.
-    std::vector<RegisteredMaterial> materials;
+    std::vector<RegisteredMaterial> materials {};
     /// Scene objects in snapshot iteration order, with their components and parent links.
-    std::vector<Object> objects;
+    std::vector<Object> objects {};
 };
 
 /// @brief Move-only owner of CPU scene objects, transform hierarchy and retained render resource handles.
@@ -200,7 +201,7 @@ public:
     [[nodiscard]] auto isAlive(const Entity& entity) const noexcept -> bool;
 
     /// @brief Returns a value snapshot of the object's local TRS.
-    [[nodiscard]] auto getLocalTransform(const Entity& entity) const -> Result<Transform>;
+    [[nodiscard]] auto getLocalTransform(const Entity& entity) const -> Result<math::Transform>;
 
     /// @brief Returns the object's editable label.
     [[nodiscard]] auto getName(const Entity& entity) const -> Result<std::string>;
@@ -209,7 +210,7 @@ public:
     [[nodiscard]] auto setName(const Entity& entity, std::string name) -> Result<void>;
 
     /// @brief Validates and atomically replaces the object's local TRS.
-    [[nodiscard]] auto setLocalTransform(const Entity& entity, const Transform& transform) -> Result<void>;
+    [[nodiscard]] auto setLocalTransform(const Entity& entity, const math::Transform& transform) -> Result<void>;
 
     /// @brief Returns the complete cached world matrix, including derived shear.
     [[nodiscard]] auto getWorldMatrix(const Entity& entity) -> Result<glm::mat4>;
@@ -217,7 +218,7 @@ public:
     /// @brief Sets world translation, rotation and scale when its local result is representable without shear.
     /// @param entity Object whose world transform is changed.
     /// @param transform World-space translation, rotation and scale.
-    [[nodiscard]] auto setWorldTransform(const Entity& entity, const Transform& transform) -> Result<void>;
+    [[nodiscard]] auto setWorldTransform(const Entity& entity, const math::Transform& transform) -> Result<void>;
 
     /// @brief Returns the object's current parent, or an empty optional for a root.
     [[nodiscard]] auto getParent(const Entity& entity) const -> Result<std::optional<Entity>>;
@@ -241,14 +242,14 @@ public:
     [[nodiscard]] auto setMesh(const Entity& entity, std::optional<MeshComponent> mesh) -> Result<void>;
 
     /// @brief Creates a scene-owned material and returns its stable document-local ID.
-    [[nodiscard]] auto createMaterial(Material material) -> Result<MaterialId>;
+    [[nodiscard]] auto createMaterial(rendering::Material material) -> Result<MaterialId>;
 
     /// @brief Returns a copy of a registered shared material.
-    [[nodiscard]] auto getMaterial(MaterialId materialId) const -> Result<Material>;
+    [[nodiscard]] auto getMaterial(MaterialId materialId) const -> Result<rendering::Material>;
 
     /// @brief Updates a registered material while preserving its ID and all mesh references to it.
     /// @return InvalidArgument when the ID is unknown.
-    [[nodiscard]] auto setMaterial(MaterialId materialId, Material material) -> Result<void>;
+    [[nodiscard]] auto setMaterial(MaterialId materialId, rendering::Material material) -> Result<void>;
 
     /// @brief Selects a registered scene material for an object's mesh.
     [[nodiscard]] auto setEntityMaterial(const Entity& entity, MaterialId materialId) -> Result<void>;
@@ -260,18 +261,18 @@ public:
 
     /// @brief Attaches or removes a validated perspective or orthographic lens.
     /// Setting a lens replaces the previous kind; removing it clears active selection.
-    [[nodiscard]] auto setCamera(const Entity& entity, std::optional<CameraLens> camera) -> Result<void>;
+    [[nodiscard]] auto setCamera(const Entity& entity, std::optional<rendering::CameraLens> camera) -> Result<void>;
 
     /// @brief Attaches or removes validated light parameters; point uses world position, directional/spot use world rotation.
     [[nodiscard]] auto setLight(const Entity& entity, std::optional<Light> light) -> Result<void>;
 
     /// @brief Sets or removes image-based lighting copied into future render snapshots.
     /// Present textures must be sampled RGBA16F cubemaps with one diffuse mip and at least two specular mips.
-    [[nodiscard]] auto setEnvironment(std::optional<EnvironmentLighting> environment) -> Result<void>;
+    [[nodiscard]] auto setEnvironment(std::optional<rendering::EnvironmentLighting> environment) -> Result<void>;
 
     /// @brief Sets or removes the visible background cubemap copied into future render snapshots.
     /// A present texture must be a sampled RGBA16F cubemap with at least one mip.
-    [[nodiscard]] auto setSkybox(std::optional<Texture> skybox) -> Result<void>;
+    [[nodiscard]] auto setSkybox(std::optional<resources::Texture> skybox) -> Result<void>;
 
     /// @brief Changes rendering visibility of this object alone; children remain independent.
     [[nodiscard]] auto setVisible(const Entity& entity, bool visible) -> Result<void>;
@@ -297,7 +298,7 @@ public:
     /// RenderFrame::render() validates renderer input and the configured light budget.
     /// Camera/light poses require positive uniform world scale without shear.
     /// Calls are serialized with Scene mutation; no GPU work is submitted.
-    [[nodiscard]] auto createRenderView(float aspectRatio) -> Result<RenderView>;
+    [[nodiscard]] auto createRenderView(float aspectRatio) -> Result<rendering::RenderView>;
 
 private:
     friend class detail::SceneDocumentAdapter;

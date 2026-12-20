@@ -20,7 +20,7 @@
 #include <map>
 #include <numeric>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/vulkan/Error.hpp>
@@ -845,7 +845,7 @@ auto createDescriptorSetLayout(const vk::raii::Device& device, std::span<const v
     const auto created = (*device).createDescriptorSetLayout(info, nullptr, *device.getDispatcher());
     if (created.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(created.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(created.result)};
     }
     return created.value;
 }
@@ -1045,7 +1045,7 @@ auto FrameDescriptors::initializeEnvironmentSampler() -> std::expected<void, Err
         });
 }
 
-void FrameDescriptors::writeEnvironment(vk::DescriptorSet descriptorSet, const RenderView& view)
+void FrameDescriptors::writeEnvironment(vk::DescriptorSet descriptorSet, const panda::rendering::RenderView& view)
 {
     if (view.environment)
     {
@@ -1093,7 +1093,7 @@ auto FrameDescriptors::frameDescriptorWrites(std::size_t index,
 void FrameDescriptors::write(std::size_t index,
                              const FrameBufferDescriptors& buffers,
                              FrameViews views,
-                             const RenderView& view)
+                             const panda::rendering::RenderView& view)
 {
     const auto descriptorSet = getFrameDescriptorSet(index);
     const auto shadowImageInfo = vk::DescriptorImageInfo {.sampler = *_shadowSampler,

@@ -19,17 +19,17 @@
 #include <memory>
 #include <optional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/rendering/PerformanceManager.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/Mesh.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/ResourceManager.hpp>
 #include <panda/resources/Texture.hpp>
@@ -62,10 +62,19 @@ using testing::Return;
 constexpr auto success = static_cast<VkResult>(vk::Result::eSuccess);
 constexpr auto exhausted = static_cast<VkResult>(vk::Result::eErrorOutOfDeviceMemory);
 
-auto shaderCode(std::string_view key) -> panda::ShaderCode
+auto shaderCode(std::string_view key) -> panda::shaders::ShaderCode
 {
     const auto resource = panda::expect(test::program::findShader(key), "Shader program test fixture is missing");
     return {.words = resource.words, .label = resource.key};
+}
+
+auto standardTriangleVertices() -> std::vector<panda::geometry::MeshVertex>
+{
+    return {
+        {.position = {0.0F, 0.0F, 0.0F}, .normal = {0.0F, 0.0F, 1.0F}},
+        {.position = {1.0F, 0.0F, 0.0F}, .normal = {0.0F, 0.0F, 1.0F}},
+        {.position = {0.0F, 1.0F, 0.0F}, .normal = {0.0F, 0.0F, 1.0F}},
+    };
 }
 
 auto extension(std::string_view name) -> VkExtensionProperties
@@ -749,7 +758,7 @@ protected:
         expectImageMemoryRequirements(image, dedicated);
     }
 
-    void expectTexture(VkImage image, const panda::TextureDesc& description, bool dedicated = false)
+    void expectTexture(VkImage image, const panda::resources::TextureDesc& description, bool dedicated = false)
     {
         const auto nativeDescription = panda::detail::TextureResourceCreateInfo {
             .extent = {.width = description.extent.x, .height = description.extent.y},
@@ -794,14 +803,14 @@ protected:
             });
     }
 
-    void expectTextureViewCreation(VkImage image, VkImageView view, const panda::TextureDesc& description)
+    void expectTextureViewCreation(VkImage image, VkImageView view, const panda::resources::TextureDesc& description)
     {
         const auto nativeDescription = panda::detail::TextureResourceCreateInfo {
             .extent = {.width = description.extent.x, .height = description.extent.y},
             .format = panda::expect(panda::detail::mapPixelFormat(description.format), "Map texture format"),
             .usage = panda::expect(panda::detail::mapTextureUsage(description.usage), "Map texture usage"),
             .mipLevels =
-                description.mipPolicy == panda::TextureMipPolicy::SingleLevel
+                description.mipPolicy == panda::resources::TextureMipPolicy::SingleLevel
                     ? 1U
                     : static_cast<std::uint32_t>(std::bit_width(std::max(description.extent.x, description.extent.y)))
         };
@@ -887,27 +896,26 @@ TEST_F(ContextResourcesIntegration, CreatesMovesAndDestroysHeadlessDeviceInDepen
     expectParentsDestroyed(true, false);
     auto context = panda::Engine::create({.enableFramePerformanceSampling = true});
     ASSERT_TRUE(context.has_value());
-    EXPECT_EQ(context->getTextureFilteringPreset(), panda::TextureFilteringPreset::Anisotropic8x);
-    ASSERT_TRUE(context->setTextureFilteringPreset(panda::TextureFilteringPreset::Bilinear));
-    EXPECT_EQ(context->getTextureFilteringPreset(), panda::TextureFilteringPreset::Bilinear);
+    EXPECT_EQ(context->getTextureFilteringPreset(), panda::rendering::TextureFilteringPreset::Anisotropic8x);
+    ASSERT_TRUE(context->setTextureFilteringPreset(panda::rendering::TextureFilteringPreset::Bilinear));
+    EXPECT_EQ(context->getTextureFilteringPreset(), panda::rendering::TextureFilteringPreset::Bilinear);
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
     const auto invalidPreset =
-        context->setTextureFilteringPreset(static_cast<panda::TextureFilteringPreset>(std::uint8_t {255}));
+        context->setTextureFilteringPreset(static_cast<panda::rendering::TextureFilteringPreset>(std::uint8_t {255}));
     ASSERT_FALSE(invalidPreset);
     EXPECT_EQ(invalidPreset.error().code, panda::ErrorCode::InvalidArgument);
-    EXPECT_EQ(context->getTextureFilteringPreset(), panda::TextureFilteringPreset::Bilinear);
+    EXPECT_EQ(context->getTextureFilteringPreset(), panda::rendering::TextureFilteringPreset::Bilinear);
     const auto* resourceManager = &context->getResourceManager();
     const auto* submissionManager = &context->getSubmissionManager();
     const auto* offscreenRenderer = &context->getOffscreenRenderer();
     const auto* performanceManager = &context->getPerformanceManager();
-    const auto* externalBufferManager = &context->getExternalBufferManager();
+    EXPECT_FALSE(context->getFeatures().externalMemoryExportEnabled);
     auto moved = std::move(*context);
     EXPECT_FALSE(context->isValid());
     EXPECT_EQ(&moved.getResourceManager(), resourceManager);
     EXPECT_EQ(&moved.getSubmissionManager(), submissionManager);
     EXPECT_EQ(&moved.getOffscreenRenderer(), offscreenRenderer);
     EXPECT_EQ(&moved.getPerformanceManager(), performanceManager);
-    EXPECT_EQ(&moved.getExternalBufferManager(), externalBufferManager);
     EXPECT_EQ(moved.getDeviceInfo().name, "Unit GPU");
     EXPECT_EQ(moved.getDeviceInfo().driverName, "Integration Vulkan driver");
     EXPECT_EQ(moved.getDeviceInfo().driverInfo, "Integration test driver 1.0");
@@ -917,10 +925,11 @@ TEST_F(ContextResourcesIntegration, UsesTextureFilteringPresetFromEngineOptions)
 {
     expectHeadless(vk::Result::eSuccess, 64);
     expectParentsDestroyed(true, false);
-    const auto context = panda::Engine::create(
-        {.enableFramePerformanceSampling = true, .textureFilteringPreset = panda::TextureFilteringPreset::Trilinear});
+    const auto context =
+        panda::Engine::create({.enableFramePerformanceSampling = true,
+                               .textureFilteringPreset = panda::rendering::TextureFilteringPreset::Trilinear});
     ASSERT_TRUE(context);
-    EXPECT_EQ(context->getTextureFilteringPreset(), panda::TextureFilteringPreset::Trilinear);
+    EXPECT_EQ(context->getTextureFilteringPreset(), panda::rendering::TextureFilteringPreset::Trilinear);
 }
 
 TEST_F(ContextResourcesIntegration, RejectsInvalidInitialTextureFilteringPreset)
@@ -928,7 +937,7 @@ TEST_F(ContextResourcesIntegration, RejectsInvalidInitialTextureFilteringPreset)
     const auto created = panda::Engine::create(
         {.textureFilteringPreset =
              // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Exercise validation of an invalid preset.
-         static_cast<panda::TextureFilteringPreset>(std::uint8_t {255})});
+         static_cast<panda::rendering::TextureFilteringPreset>(std::uint8_t {255})});
     ASSERT_FALSE(created);
     EXPECT_EQ(created.error().code, panda::ErrorCode::InvalidArgument);
 }
@@ -939,14 +948,14 @@ TEST_F(ContextResourcesIntegration, EmptyBufferAndInvalidDescriptionsNeverCreate
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    auto empty = panda::Buffer {};
+    auto empty = panda::resources::Buffer {};
     EXPECT_FALSE(empty.isValid());
     EXPECT_EQ(empty.getSizeBytes(), 0);
-    empty = panda::Buffer {};
+    empty = panda::resources::Buffer {};
     for (const auto description : std::array {
-             panda::BufferDesc {},
-             panda::BufferDesc {.sizeBytes = 1, .usage = {}},
-             panda::BufferDesc {.usage = ::panda::BufferUsage::Storage}
+             panda::resources::BufferDesc {},
+             panda::resources::BufferDesc {.sizeBytes = 1, .usage = {}},
+             panda::resources::BufferDesc {.sizeBytes = 0, .usage = ::panda::resources::BufferUsage::Storage}
     })
     {
         const auto buffer = context->getResourceManager().createBuffer(description);
@@ -954,7 +963,7 @@ TEST_F(ContextResourcesIntegration, EmptyBufferAndInvalidDescriptionsNeverCreate
         EXPECT_EQ(buffer.error().code, panda::ErrorCode::InvalidArgument);
     }
     const auto unsupported = context->getResourceManager().createBuffer(
-        {.sizeBytes = 1, .usage = std::bit_cast<::panda::BufferUsage>(std::uint8_t {0x80})});
+        {.sizeBytes = 1, .usage = std::bit_cast<::panda::resources::BufferUsage>(std::uint8_t {0x80})});
     ASSERT_FALSE(unsupported);
     EXPECT_EQ(unsupported.error().code, panda::ErrorCode::Unsupported);
 }
@@ -970,8 +979,8 @@ TEST_F(ContextResourcesIntegration, CreatesProgramWithAnExplicitShadowUsingFewer
     const auto program = engine->getResourceManager().createGraphicsProgram({
         .vertex = {.words = temporaryWords,                                        .label = vertex.label},
         .fragment = shaderCode("fixtures/shaders/program_camera.frag"),
-        .vertexInput = panda::ShaderVertexInput::Procedural,
-        .shadow = panda::ShaderShadowStages {.vertex = shaderCode("fixtures/shaders/readonly_storage.vert"),
+        .vertexInput = panda::rendering::ShaderVertexInput::Procedural,
+        .shadow = panda::rendering::ShaderShadowStages {.vertex = shaderCode("fixtures/shaders/readonly_storage.vert"),
                    .fragment = std::nullopt                                                             }
     });
 
@@ -984,24 +993,26 @@ TEST_F(ContextResourcesIntegration, RejectsShadowAbiReloadAndKeepsThePublishedRe
     expectParentsDestroyed(true, false);
     const auto engine = panda::Engine::create();
     ASSERT_TRUE(engine);
-    auto description = panda::GraphicsProgramDesc {
+    auto description = panda::rendering::GraphicsProgramDesc {
         .vertex = shaderCode("fixtures/shaders/readonly_storage.vert"),
         .fragment = shaderCode("fixtures/shaders/program_camera.frag"),
-        .vertexInput = panda::ShaderVertexInput::Procedural,
-        .shadow = panda::ShaderShadowStages {.vertex = shaderCode("fixtures/shaders/readonly_storage.vert"),
-                                             .fragment = std::nullopt}
+        .vertexInput = panda::rendering::ShaderVertexInput::Procedural,
+        .shadow = panda::rendering::ShaderShadowStages {.vertex = shaderCode("fixtures/shaders/readonly_storage.vert"),
+                                                        .fragment = std::nullopt}
     };
     const auto program = engine->getResourceManager().createGraphicsProgram(description);
     ASSERT_TRUE(program) << program.error().message;
 
-    description.shadow = panda::ShaderShadowStages {.vertex = shaderCode("fixtures/shaders/program_shadow_empty.vert"),
-                                                    .fragment = std::nullopt};
+    description.shadow =
+        panda::rendering::ShaderShadowStages {.vertex = shaderCode("fixtures/shaders/program_shadow_empty.vert"),
+                                              .fragment = std::nullopt};
     const auto rejected = engine->getResourceManager().reloadGraphicsProgram(*program, description);
     ASSERT_FALSE(rejected);
     EXPECT_EQ(rejected.error().code, panda::ErrorCode::InvalidArgument);
 
-    description.shadow = panda::ShaderShadowStages {.vertex = shaderCode("fixtures/shaders/readonly_storage.vert"),
-                                                    .fragment = std::nullopt};
+    description.shadow =
+        panda::rendering::ShaderShadowStages {.vertex = shaderCode("fixtures/shaders/readonly_storage.vert"),
+                                              .fragment = std::nullopt};
     const auto retained = engine->getResourceManager().reloadGraphicsProgram(*program, description);
     ASSERT_TRUE(retained) << retained.error().message;
 }
@@ -1021,8 +1032,8 @@ TEST_F(ContextResourcesIntegration, RejectsShadowBindingsWithDifferentLayoutsOrN
         const auto program = engine->getResourceManager().createGraphicsProgram({
             .vertex = camera,
             .fragment = fragment,
-            .vertexInput = panda::ShaderVertexInput::Procedural,
-            .shadow = panda::ShaderShadowStages {.vertex = shaderCode(key), .fragment = std::nullopt}
+            .vertexInput = panda::rendering::ShaderVertexInput::Procedural,
+            .shadow = panda::rendering::ShaderShadowStages {.vertex = shaderCode(key), .fragment = std::nullopt}
         });
         ASSERT_FALSE(program);
         EXPECT_NE(program.error().message.find("has no matching camera layout"), std::string::npos);
@@ -1038,10 +1049,11 @@ TEST_F(ContextResourcesIntegration, ValidatesProgramContractsAndAcceptsAnUnchang
 
     const auto drawConstantsVertex = shaderCode("fixtures/shaders/program_draw_constants.vert");
     const auto cameraFragment = shaderCode("fixtures/shaders/program_camera.frag");
-    auto description = panda::GraphicsProgramDesc {.vertex = drawConstantsVertex,
-                                                   .fragment = cameraFragment,
-                                                   .vertexInput = panda::ShaderVertexInput::StandardMesh,
-                                                   .shadow = panda::ShaderShadowMode::None};
+    auto description =
+        panda::rendering::GraphicsProgramDesc {.vertex = drawConstantsVertex,
+                                               .fragment = cameraFragment,
+                                               .vertexInput = panda::rendering::ShaderVertexInput::StandardMesh,
+                                               .shadow = panda::rendering::ShaderShadowMode::None};
     const auto program = engine->getResourceManager().createGraphicsProgram(description);
     ASSERT_TRUE(program) << program.error().message;
     const auto reloaded = engine->getResourceManager().reloadGraphicsProgram(*program, description);
@@ -1059,26 +1071,27 @@ TEST_F(ContextResourcesIntegration, ValidatesProgramContractsAndAcceptsAnUnchang
     EXPECT_EQ(wrongFragmentStage.error().code, panda::ErrorCode::InvalidArgument);
 
     description.fragment = cameraFragment;
-    description.vertexInput = panda::ShaderVertexInput::Procedural;
+    description.vertexInput = panda::rendering::ShaderVertexInput::Procedural;
     const auto proceduralMeshInput = engine->getResourceManager().createGraphicsProgram(description);
     ASSERT_FALSE(proceduralMeshInput);
     EXPECT_EQ(proceduralMeshInput.error().code, panda::ErrorCode::InvalidArgument);
 
     description.vertex = shaderCode("fixtures/shaders/program_camera.vert");
-    description.shadow = panda::ShaderShadowMode::StandardMesh;
+    description.shadow = panda::rendering::ShaderShadowMode::StandardMesh;
     const auto incompatibleShadowMode = engine->getResourceManager().createGraphicsProgram(description);
     ASSERT_FALSE(incompatibleShadowMode);
     EXPECT_EQ(incompatibleShadowMode.error().code, panda::ErrorCode::InvalidArgument);
 
-    description.shadow = panda::ShaderShadowStages {.vertex = shaderCode("fixtures/shaders/program_camera.frag"),
-                                                    .fragment = std::nullopt};
+    description.shadow =
+        panda::rendering::ShaderShadowStages {.vertex = shaderCode("fixtures/shaders/program_camera.frag"),
+                                              .fragment = std::nullopt};
     const auto wrongShadowStage = engine->getResourceManager().createGraphicsProgram(description);
     ASSERT_FALSE(wrongShadowStage);
     EXPECT_EQ(wrongShadowStage.error().code, panda::ErrorCode::InvalidArgument);
 
-    description.shadow = panda::ShaderShadowMode::None;
+    description.shadow = panda::rendering::ShaderShadowMode::None;
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Exercise the public contract check.
-    description.vertexInput = static_cast<panda::ShaderVertexInput>(255);
+    description.vertexInput = static_cast<panda::rendering::ShaderVertexInput>(255);
     const auto invalidVertexInput = engine->getResourceManager().createGraphicsProgram(description);
     ASSERT_FALSE(invalidVertexInput);
     EXPECT_EQ(invalidVertexInput.error().code, panda::ErrorCode::InvalidArgument);
@@ -1090,24 +1103,28 @@ TEST_F(ContextResourcesIntegration, EmptyAndInvalidTexturesNeverCreateNativeImag
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    auto empty = panda::Texture {};
+    auto empty = panda::resources::Texture {};
     EXPECT_FALSE(empty.isValid());
     EXPECT_EQ(empty.getExtent().x, 0U);
     EXPECT_EQ(empty.getExtent().y, 0U);
-    EXPECT_EQ(empty.getFormat(), ::panda::PixelFormat::Undefined);
-    EXPECT_EQ(empty.getUsage(), panda::TextureUsage::None);
-    empty = panda::Texture {};
-    const auto validUsage = ::panda::TextureUsage::Sampled;
+    EXPECT_EQ(empty.getFormat(), ::panda::resources::PixelFormat::Undefined);
+    EXPECT_EQ(empty.getUsage(), panda::resources::TextureUsage::None);
+    empty = panda::resources::Texture {};
+    const auto validUsage = ::panda::resources::TextureUsage::Sampled;
     const auto descriptions = std::array {
-        panda::TextureDesc {},
-        panda::TextureDesc {.extent = glm::uvec2 {0, 1},
-                            .format = ::panda::PixelFormat::Rgba8Unorm,
-                            .usage = validUsage},
-        panda::TextureDesc {.extent = glm::uvec2 {1, 0},
-                            .format = ::panda::PixelFormat::Rgba8Unorm,
-                            .usage = validUsage},
-        panda::TextureDesc {.extent = glm::uvec2 {1, 1}, .usage = validUsage},
-        panda::TextureDesc {.extent = glm::uvec2 {1, 1}, .format = ::panda::PixelFormat::Rgba8Unorm, .usage = {}},
+        panda::resources::TextureDesc {},
+        panda::resources::TextureDesc {.extent = glm::uvec2 {0, 1},
+                                       .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+                                       .usage = validUsage},
+        panda::resources::TextureDesc {.extent = glm::uvec2 {1, 0},
+                                       .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+                                       .usage = validUsage},
+        panda::resources::TextureDesc {.extent = glm::uvec2 {1, 1},
+                                       .format = panda::resources::PixelFormat::Undefined,
+                                       .usage = validUsage},
+        panda::resources::TextureDesc {.extent = glm::uvec2 {1, 1},
+                                       .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+                                       .usage = {}},
     };
     for (const auto& description : descriptions)
     {
@@ -1117,8 +1134,8 @@ TEST_F(ContextResourcesIntegration, EmptyAndInvalidTexturesNeverCreateNativeImag
     }
     const auto unsupported = context->getResourceManager().createTexture({
         .extent = glm::uvec2 {1, 1},
-        .format = ::panda::PixelFormat::Rgba8Unorm,
-        .usage = std::bit_cast<::panda::TextureUsage>(std::uint8_t {0x80}
+        .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = std::bit_cast<::panda::resources::TextureUsage>(std::uint8_t {0x80}
            )
     });
     ASSERT_FALSE(unsupported);
@@ -1131,7 +1148,7 @@ TEST_F(ContextResourcesIntegration, EmptyAndInvalidMeshesNeverCreateNativeBuffer
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    auto empty = panda::Mesh {};
+    auto empty = panda::resources::Mesh {};
     EXPECT_FALSE(empty.isValid());
     EXPECT_EQ(empty.getVertexCount(), 0);
     EXPECT_EQ(empty.getVertexStrideBytes(), 0);
@@ -1139,14 +1156,18 @@ TEST_F(ContextResourcesIntegration, EmptyAndInvalidMeshesNeverCreateNativeBuffer
     EXPECT_EQ(empty.getIndexCount(), 0);
     EXPECT_FALSE(empty.getIndexType());
     EXPECT_EQ(empty.getIndexSizeBytes(), 0);
-    empty = panda::Mesh {};
+    empty = panda::resources::Mesh {};
     const auto descriptions = std::array {
-        panda::MeshDesc {},
-        panda::MeshDesc {.vertexCount = 3, .vertexStrideBytes = 0, .indices = std::nullopt, .attributes = {}},
-        panda::MeshDesc {.vertexCount = 3,
-                         .vertexStrideBytes = 12,
-                         .indices = panda::MeshIndexDesc {.count = 0, .type = panda::MeshIndexType::UInt16},
-                         .attributes = {}}
+        panda::resources::MeshDesc {},
+        panda::resources::MeshDesc {.vertexCount = 3,
+                                    .vertexStrideBytes = 0,
+                                    .indices = std::nullopt,
+                                    .attributes = {}},
+        panda::resources::MeshDesc {
+                                    .vertexCount = 3,
+                                    .vertexStrideBytes = 12,
+                                    .indices = panda::resources::MeshIndexDesc {.count = 0, .type = panda::resources::MeshIndexType::UInt16},
+                                    .attributes = {}}
     };
     for (const auto& description : descriptions)
     {
@@ -1181,27 +1202,27 @@ TEST_F(ContextResourcesIntegration, CreatesIndexedAndNonIndexedMeshesWithSharedS
     auto indexedResult = context->getResourceManager().createMesh({
         .vertexCount = 3,
         .vertexStrideBytes = 12,
-        .indices = panda::MeshIndexDesc {.count = 3, .type = panda::MeshIndexType::UInt16},
+        .indices = panda::resources::MeshIndexDesc {.count = 3, .type = panda::resources::MeshIndexType::UInt16},
         .attributes = {}
     });
     ASSERT_TRUE(indexedResult);
     auto indexed = *indexedResult;
     auto indexedCopy = indexed;
     EXPECT_EQ(indexed, indexedCopy);
-    EXPECT_EQ(std::hash<panda::Mesh> {}(indexed), std::hash<panda::Mesh> {}(indexedCopy));
-    *indexedResult = panda::Mesh {};
+    EXPECT_EQ(std::hash<panda::resources::Mesh> {}(indexed), std::hash<panda::resources::Mesh> {}(indexedCopy));
+    *indexedResult = panda::resources::Mesh {};
     auto movedIndexed = std::move(indexed);
     // The public owner deliberately supports querying its moved-from state.
     // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move,hicpp-invalid-access-moved)
     EXPECT_FALSE(indexed.isValid());
     EXPECT_EQ(movedIndexed, indexedCopy);
-    EXPECT_EQ(std::hash<panda::Mesh> {}(movedIndexed), std::hash<panda::Mesh> {}(indexedCopy));
+    EXPECT_EQ(std::hash<panda::resources::Mesh> {}(movedIndexed), std::hash<panda::resources::Mesh> {}(indexedCopy));
     EXPECT_TRUE(movedIndexed.isValid());
     EXPECT_EQ(movedIndexed.getVertexCount(), 3);
     EXPECT_EQ(movedIndexed.getVertexStrideBytes(), 12);
     EXPECT_EQ(movedIndexed.getVertexSizeBytes(), 36);
     EXPECT_EQ(movedIndexed.getIndexCount(), 3);
-    EXPECT_EQ(movedIndexed.getIndexType(), panda::MeshIndexType::UInt16);
+    EXPECT_EQ(movedIndexed.getIndexType(), panda::resources::MeshIndexType::UInt16);
     EXPECT_EQ(movedIndexed.getIndexSizeBytes(), 6);
 
     auto nonIndexedResult = context->getResourceManager().createMesh(
@@ -1212,13 +1233,14 @@ TEST_F(ContextResourcesIntegration, CreatesIndexedAndNonIndexedMeshesWithSharedS
     EXPECT_EQ(nonIndexed.getIndexCount(), 0);
     EXPECT_FALSE(nonIndexed.getIndexType());
     EXPECT_EQ(nonIndexed.getIndexSizeBytes(), 0);
-    movedIndexed = panda::Mesh {};
+    movedIndexed = panda::resources::Mesh {};
     EXPECT_FALSE(movedIndexed.isValid());
-    EXPECT_EQ(movedIndexed, panda::Mesh {});
-    EXPECT_EQ(std::hash<panda::Mesh> {}(movedIndexed), std::hash<panda::Mesh> {}(panda::Mesh {}));
-    indexedCopy = panda::Mesh {};
-    EXPECT_EQ(indexedCopy, panda::Mesh {});
-    nonIndexed = panda::Mesh {};
+    EXPECT_EQ(movedIndexed, panda::resources::Mesh {});
+    EXPECT_EQ(std::hash<panda::resources::Mesh> {}(movedIndexed),
+              std::hash<panda::resources::Mesh> {}(panda::resources::Mesh {}));
+    indexedCopy = panda::resources::Mesh {};
+    EXPECT_EQ(indexedCopy, panda::resources::Mesh {});
+    nonIndexed = panda::resources::Mesh {};
 }
 
 TEST_F(ContextResourcesIntegration, CreatesAndValidatesSixteenBitStandardGeometry)
@@ -1230,17 +1252,17 @@ TEST_F(ContextResourcesIntegration, CreatesAndValidatesSixteenBitStandardGeometr
     expectGeometryMesh(vertices, memory, 192, indices, 6);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    const auto geometry = panda::Geometry {
-        .vertices = std::vector<panda::MeshVertex>(3),
+    const auto geometry = panda::geometry::Geometry {
+        .vertices = standardTriangleVertices(),
         .indices = std::vector<std::uint16_t> {0, 1, 2}
     };
     const auto mesh = context->getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh);
-    EXPECT_EQ(mesh->getVertexStrideBytes(), panda::standardMeshVertexStrideBytes);
-    EXPECT_EQ(mesh->getIndexType(), panda::MeshIndexType::UInt16);
+    EXPECT_EQ(mesh->getVertexStrideBytes(), panda::geometry::standardMeshVertexStrideBytes);
+    EXPECT_EQ(mesh->getIndexType(), panda::resources::MeshIndexType::UInt16);
 
     auto batch = context->getSubmissionManager().createUploadBatch();
-    EXPECT_FALSE(batch.write(panda::Mesh {}, geometry).has_value());
+    EXPECT_FALSE(batch.write(panda::resources::Mesh {}, geometry).has_value());
     auto mismatched = geometry;
     mismatched.indices = std::vector<std::uint32_t> {0, 1, 2};
     EXPECT_FALSE(batch.write(*mesh, mismatched).has_value());
@@ -1262,13 +1284,13 @@ TEST_F(ContextResourcesIntegration, CreatesThirtyTwoBitStandardGeometryMesh)
     expectGeometryMesh(vertices, memory, 192, indices, 12);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    const auto geometry = panda::Geometry {
-        .vertices = std::vector<panda::MeshVertex>(3),
+    const auto geometry = panda::geometry::Geometry {
+        .vertices = standardTriangleVertices(),
         .indices = std::vector<std::uint32_t> {0, 1, 2}
     };
     const auto mesh = context->getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh);
-    EXPECT_EQ(mesh->getIndexType(), panda::MeshIndexType::UInt32);
+    EXPECT_EQ(mesh->getIndexType(), panda::resources::MeshIndexType::UInt32);
     EXPECT_EQ(mesh->getIndexSizeBytes(), 12);
 }
 
@@ -1280,11 +1302,12 @@ TEST_F(ContextResourcesIntegration, CreatesNonIndexedStandardGeometryMesh)
     expectGeometryMesh(vertices, memory, 64);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    const auto geometry =
-        panda::Geometry {.vertices = std::vector<panda::MeshVertex>(1), .indices = std::vector<std::uint16_t> {}};
+    const auto geometry = panda::geometry::Geometry {
+        .vertices = {panda::geometry::MeshVertex {.position = {}, .normal = {0.0F, 0.0F, 1.0F}}},
+        .indices = std::vector<std::uint16_t> {}};
     const auto mesh = context->getResourceManager().createMeshForGeometry(geometry);
     ASSERT_TRUE(mesh);
-    EXPECT_EQ(mesh->getVertexSizeBytes(), panda::standardMeshVertexStrideBytes);
+    EXPECT_EQ(mesh->getVertexSizeBytes(), panda::geometry::standardMeshVertexStrideBytes);
     EXPECT_EQ(mesh->getIndexCount(), 0);
     EXPECT_FALSE(mesh->getIndexType());
 
@@ -1303,7 +1326,7 @@ TEST_F(ContextResourcesIntegration, ActiveBatchRejectsAnEmptyMeshAndRemainsUsabl
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
     auto batch = context->getSubmissionManager().createUploadBatch();
-    const auto mesh = panda::Mesh {};
+    const auto mesh = panda::resources::Mesh {};
     const auto written = batch.write(mesh, {}, {});
 
     ASSERT_FALSE(written);
@@ -1314,10 +1337,10 @@ TEST_F(ContextResourcesIntegration, ActiveBatchRejectsAnEmptyMeshAndRemainsUsabl
 TEST_F(ContextResourcesIntegration, SharedTexturesBindAndReleaseTheOptimalImage)
 {
     expectHeadless();
-    const auto description = panda::TextureDesc {
+    const auto description = panda::resources::TextureDesc {
         .extent = glm::uvec2 {64, 32},
-        .format = ::panda::PixelFormat::Rgba8Unorm,
-        .usage = ::panda::TextureUsage::Sampled | ::panda::TextureUsage::TransferDestination
+        .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = ::panda::resources::TextureUsage::Sampled | ::panda::resources::TextureUsage::TransferDestination
     };
     auto* const image = fakeHandle<VkImage>(40);
     auto* const view = fakeHandle<VkImageView>(41);
@@ -1338,21 +1361,21 @@ TEST_F(ContextResourcesIntegration, SharedTexturesBindAndReleaseTheOptimalImage)
     EXPECT_EQ(texture->getUsage(), description.usage);
     auto copy = *texture;
     EXPECT_EQ(copy, *texture);
-    EXPECT_EQ(std::hash<panda::Texture> {}(copy), std::hash<panda::Texture> {}(*texture));
-    *texture = panda::Texture {};
+    EXPECT_EQ(std::hash<panda::resources::Texture> {}(copy), std::hash<panda::resources::Texture> {}(*texture));
+    *texture = panda::resources::Texture {};
     EXPECT_TRUE(copy.isValid());
     EXPECT_EQ(copy.getExtent().x, description.extent.x);
-    copy = panda::Texture {};
+    copy = panda::resources::Texture {};
 }
 
 TEST_F(ContextResourcesIntegration, FailedImageCreationDoesNotAdoptItsUndefinedOutput)
 {
     expectHeadless();
     expectParentsDestroyed(true, false);
-    const auto description = panda::TextureDesc {
+    const auto description = panda::resources::TextureDesc {
         .extent = glm::uvec2 {16, 16},
-        .format = ::panda::PixelFormat::Rgba8Unorm,
-        .usage = ::panda::TextureUsage::Sampled
+        .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = ::panda::resources::TextureUsage::Sampled
     };
     auto* const output = fakeHandle<VkImage>(40);
     EXPECT_CALL(vulkan, vkCreateImage(device, NotNull(), nullptr, NotNull()))
@@ -1372,10 +1395,10 @@ TEST_F(ContextResourcesIntegration, FailedTextureAllocationDestroysTheUnboundIma
 {
     expectHeadless();
     expectParentsDestroyed(true, false);
-    const auto description = panda::TextureDesc {
+    const auto description = panda::resources::TextureDesc {
         .extent = glm::uvec2 {16, 16},
-        .format = ::panda::PixelFormat::Rgba8Unorm,
-        .usage = ::panda::TextureUsage::Sampled
+        .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = ::panda::resources::TextureUsage::Sampled
     };
     auto* const image = fakeHandle<VkImage>(40);
     auto* const output = fakeHandle<VkDeviceMemory>(50);
@@ -1392,10 +1415,10 @@ TEST_F(ContextResourcesIntegration, FailedTextureAllocationDestroysTheUnboundIma
 TEST_F(ContextResourcesIntegration, DedicatedTextureBindingFailureDestroysImageBeforeItsAllocation)
 {
     expectHeadless();
-    const auto description = panda::TextureDesc {
+    const auto description = panda::resources::TextureDesc {
         .extent = glm::uvec2 {16, 16},
-        .format = ::panda::PixelFormat::Rgba8Unorm,
-        .usage = ::panda::TextureUsage::Sampled
+        .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = ::panda::resources::TextureUsage::Sampled
     };
     auto* const image = fakeHandle<VkImage>(40);
     auto* const memory = fakeHandle<VkDeviceMemory>(50);
@@ -1426,17 +1449,18 @@ TEST_F(ContextResourcesIntegration, SharedBuffersRetainNativeStateAndReuseReleas
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    auto buffer = context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    auto buffer = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(buffer);
     auto copy = *buffer;
     EXPECT_EQ(copy, *buffer);
-    EXPECT_EQ(std::hash<panda::Buffer> {}(copy), std::hash<panda::Buffer> {}(*buffer));
-    *buffer = panda::Buffer {};
+    EXPECT_EQ(std::hash<panda::resources::Buffer> {}(copy), std::hash<panda::resources::Buffer> {}(*buffer));
+    *buffer = panda::resources::Buffer {};
     EXPECT_TRUE(copy.isValid());
     EXPECT_EQ(copy.getSizeBytes(), 65);
-    copy = panda::Buffer {};
-    auto replacement =
-        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    copy = panda::resources::Buffer {};
+    auto replacement = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(replacement);
     EXPECT_EQ(replacement->getSizeBytes(), 65);
 }
@@ -1456,7 +1480,7 @@ TEST_F(ContextResourcesIntegration, LiveBuffersRemainBoundAcrossEngineAndHandleM
     auto created = panda::Engine::create();
     ASSERT_TRUE(created);
     const auto& resourceManager = created->getResourceManager();
-    auto buffer = resourceManager.createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    auto buffer = resourceManager.createBuffer({.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(buffer);
     auto context = std::move(*created);
     auto moved = std::move(*buffer);
@@ -1464,10 +1488,11 @@ TEST_F(ContextResourcesIntegration, LiveBuffersRemainBoundAcrossEngineAndHandleM
     EXPECT_EQ(buffer->getSizeBytes(), 0);
     EXPECT_TRUE(context.isValid());
     EXPECT_EQ(moved.getSizeBytes(), 65);
-    moved = panda::Buffer {};
-    auto replacement = resourceManager.createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    moved = panda::resources::Buffer {};
+    auto replacement =
+        resourceManager.createBuffer({.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(replacement);
-    *replacement = panda::Buffer {};
+    *replacement = panda::resources::Buffer {};
 }
 
 TEST_F(ContextResourcesIntegration, FailedBufferCreationDoesNotAdoptUndefinedNativeOutput)
@@ -1481,8 +1506,8 @@ TEST_F(ContextResourcesIntegration, FailedBufferCreationDoesNotAdoptUndefinedNat
         });
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    const auto buffer =
-        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    const auto buffer = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_FALSE(buffer);
     EXPECT_EQ(buffer.error().code, panda::ErrorCode::ResourceExhausted);
     EXPECT_EQ(buffer.error().native.value_or(panda::NativeError {.api = {}, .code = 0}).code, exhausted);
@@ -1502,13 +1527,13 @@ TEST_F(ContextResourcesIntegration, FailedBindingReleasesTheRangeAndPreservesThe
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    const auto failed =
-        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    const auto failed = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_FALSE(failed);
     EXPECT_EQ(failed.error().code, panda::ErrorCode::ResourceExhausted);
     EXPECT_EQ(failed.error().native.value_or(panda::NativeError {.api = {}, .code = 0}).code, exhausted);
-    const auto retry =
-        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    const auto retry = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(retry);
 }
 
@@ -1523,9 +1548,10 @@ TEST_F(ContextResourcesIntegration, RequiredDedicatedBufferIsDestroyedBeforeItsE
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    auto buffer = context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    auto buffer = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(buffer);
-    *buffer = panda::Buffer {};
+    *buffer = panda::resources::Buffer {};
     EXPECT_FALSE(buffer->isValid());
 }
 
@@ -1544,15 +1570,15 @@ TEST_F(ContextResourcesIntegration, LastSharedOwnerControlsNativeDestruction)
     EXPECT_CALL(resetComplete, Call()).After(memoryCleanup);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    auto original =
-        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    auto original = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(original);
     auto retained = *original;
-    *original = panda::Buffer {};
+    *original = panda::resources::Buffer {};
     EXPECT_EQ(original->getSizeBytes(), 0);
     EXPECT_EQ(retained.getSizeBytes(), 65);
     lastRelease.Call();
-    retained = panda::Buffer {};
+    retained = panda::resources::Buffer {};
     resetComplete.Call();
     EXPECT_FALSE(retained.isValid());
     EXPECT_EQ(retained.getSizeBytes(), 0);
@@ -1569,8 +1595,8 @@ TEST_F(ContextResourcesIntegration, DedicatedBindingFailureDestroysBufferBeforeF
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    const auto failed =
-        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    const auto failed = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_FALSE(failed);
     EXPECT_EQ(failed.error().code, panda::ErrorCode::ResourceExhausted);
     ASSERT_TRUE(failed.error().native);
@@ -1587,8 +1613,8 @@ TEST_F(ContextResourcesIntegration, AllocationFailureDestroysTheUnboundBuffer)
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    const auto failed =
-        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    const auto failed = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_FALSE(failed);
     EXPECT_EQ(failed.error().code, panda::ErrorCode::ResourceExhausted);
 }
@@ -1607,13 +1633,15 @@ TEST_F(ContextResourcesIntegration, CopyAndMoveAssignmentReleaseOnlyTheReplacedO
     expectParentsDestroyed(true, false);
     const auto context = panda::Engine::create();
     ASSERT_TRUE(context);
-    auto source = context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
-    auto target = context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    auto source = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
+    auto target = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(source);
     ASSERT_TRUE(target);
     *target = *source;
-    *source = panda::Buffer {};
-    auto assigned = panda::Buffer {};
+    *source = panda::resources::Buffer {};
+    auto assigned = panda::resources::Buffer {};
     assigned = std::move(*target);
     EXPECT_FALSE(target->isValid());
     EXPECT_TRUE(assigned.isValid());
@@ -1635,11 +1663,11 @@ TEST_F(ContextResourcesIntegrationDeathTest, EngineRejectsDestructionBeforeTheLa
         return std::make_unique<panda::Engine>(std::move(owner));
     });
     ASSERT_TRUE(context);
-    auto buffer =
-        (*context)->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    auto buffer = (*context)->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(buffer);
     EXPECT_DEATH(context->reset(), "Engine destroyed with live Buffer, Texture, Mesh or OffscreenTarget owners");
-    *buffer = panda::Buffer {};
+    *buffer = panda::resources::Buffer {};
 }
 
 TEST_F(ContextResourcesIntegration, DeviceCreationFailurePreservesNativeErrorWithoutAdoptingTheOutput)
@@ -1702,11 +1730,11 @@ TEST_F(ContextResourcesIntegration, MovedSuspendedEngineRetainsItsDeviceUntilAll
     auto moved = std::move(*context);
     EXPECT_EQ(&moved.getWindowRenderer(), windowRenderer);
     const auto frame = moved.getWindowRenderer().beginFrame().and_then([&](auto&& frameScope) {
-        return frameScope.render(panda::RenderView {});
+        return frameScope.render(panda::rendering::RenderView {});
     });
     ASSERT_TRUE(frame.has_value());
     ASSERT_TRUE(frame->presentation);
-    EXPECT_EQ(*frame->presentation, panda::PresentationStatus::Suspended);
+    EXPECT_EQ(*frame->presentation, panda::rendering::PresentationStatus::Suspended);
 }
 
 TEST_F(ContextResourcesIntegration, SeparatePresentFamilyProducesTwoDeviceQueueRequests)
@@ -1758,7 +1786,7 @@ TEST_F(ContextResourcesIntegration, MovedToEngineRejectsEmptyCompletionOperation
     auto context = panda::Engine::create();
     ASSERT_TRUE(context);
     auto moved = std::move(*context);
-    const auto empty = panda::CompletionPoint {};
+    const auto empty = panda::submission::CompletionPoint {};
     const auto noWork = moved.getSubmissionManager().pollCompletion(empty);
     ASSERT_FALSE(noWork);
     EXPECT_EQ(noWork.error().code, panda::ErrorCode::InvalidArgument);
@@ -1784,7 +1812,7 @@ TEST_F(ContextResourcesIntegration, SuspendedEngineRejectsEmptyPointsAndNegative
         .WillOnce(Return(panda::test::WindowSurfaceMock::ExtentResult {glm::uvec2 {}}));
     const auto context = panda::Engine::createWithSurface(window);
     ASSERT_TRUE(context);
-    const auto empty = panda::CompletionPoint {};
+    const auto empty = panda::submission::CompletionPoint {};
     const auto polled = context->getSubmissionManager().pollCompletion(empty);
     ASSERT_FALSE(polled);
     EXPECT_EQ(polled.error().code, panda::ErrorCode::InvalidArgument);
@@ -1940,15 +1968,15 @@ TEST_F(ContextResourcesIntegration, HeadlessOffscreenSubmissionProducesPairedTim
     });
     ASSERT_TRUE(target) << target.error().message;
     const auto frame = engine->getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
-        return frameScope.render(panda::RenderView {});
+        return frameScope.render(panda::rendering::RenderView {});
     });
     ASSERT_TRUE(frame) << frame.error().message;
     ASSERT_TRUE(frame->presentation);
-    EXPECT_EQ(*frame->presentation, panda::PresentationStatus::NotApplicable);
+    EXPECT_EQ(*frame->presentation, panda::rendering::PresentationStatus::NotApplicable);
     const auto samples = engine->getPerformanceManager().takeAvailableSamples();
     ASSERT_TRUE(samples) << samples.error().message;
     ASSERT_EQ(samples->size(), 1U);
     EXPECT_EQ(samples->front().gpuExecutionDuration.count(), 100);
-    *target = panda::OffscreenTarget {};
+    *target = panda::rendering::OffscreenTarget {};
     engine.reset();
 }

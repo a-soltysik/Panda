@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -15,7 +15,7 @@
 #include <utility>
 #include <vulkan/vulkan_to_string.hpp>
 
-namespace panda
+namespace panda::vulkan
 {
 namespace
 {
@@ -145,7 +145,7 @@ auto createShaderModule(const vk::raii::Device& device,
     const auto module = (*device).createShaderModule(info, nullptr, *device.getDispatcher());
     if (module.result != vk::Result::eSuccess)
     {
-        return std::unexpected {::panda::makeVulkanError(module.result, source)};
+        return std::unexpected {::panda::vulkan::makeVulkanError(module.result, source)};
     }
     return std::expected<vk::raii::ShaderModule, Error> {std::in_place,
                                                          device,
@@ -159,7 +159,7 @@ auto createVulkanSampler(const vk::raii::Device& device,
     const auto created = (*device).createSampler(createInfo, nullptr, *device.getDispatcher());
     if (created.result != vk::Result::eSuccess)
     {
-        return std::unexpected {::panda::makeVulkanError(created.result, source)};
+        return std::unexpected {::panda::vulkan::makeVulkanError(created.result, source)};
     }
     return std::expected<vk::raii::Sampler, Error> {std::in_place, device, created.value};
 }

@@ -5,7 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <expected>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeManager.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/SubmissionManager.hpp>
@@ -15,11 +15,11 @@
 #include "vulkan/upload/UploadBatchImpl.hpp"
 #include "vulkan/upload/UploadManager.hpp"
 
-namespace panda
+namespace panda::submission
 {
 SubmissionManager::SubmissionManager(detail::SubmissionQueue& submissions,
                                      core::vulkan::upload::UploadManager& uploads,
-                                     ComputeManager& compute) noexcept
+                                     panda::compute::ComputeManager& compute) noexcept
     : _submissions {submissions},
       _uploads {uploads},
       _compute {compute}

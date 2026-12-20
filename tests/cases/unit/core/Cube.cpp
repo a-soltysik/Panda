@@ -9,12 +9,12 @@
 
 TEST(CubeGeometry, HasStandardLayoutAndOutwardTriangles)
 {
-    EXPECT_EQ(sizeof(panda::MeshVertex), 64);
-    EXPECT_EQ(offsetof(panda::MeshVertex, normal), 12);
-    EXPECT_EQ(offsetof(panda::MeshVertex, uv), 24);
-    EXPECT_EQ(offsetof(panda::MeshVertex, tangent), 32);
-    EXPECT_EQ(offsetof(panda::MeshVertex, color), 48);
-    const auto cube = panda::createCubeGeometry();
+    EXPECT_EQ(sizeof(panda::geometry::MeshVertex), 64);
+    EXPECT_EQ(offsetof(panda::geometry::MeshVertex, normal), 12);
+    EXPECT_EQ(offsetof(panda::geometry::MeshVertex, uv), 24);
+    EXPECT_EQ(offsetof(panda::geometry::MeshVertex, tangent), 32);
+    EXPECT_EQ(offsetof(panda::geometry::MeshVertex, color), 48);
+    const auto cube = panda::geometry::createCubeGeometry();
     const auto& indices = std::get<std::vector<std::uint16_t>>(cube.indices);
     EXPECT_EQ(cube.vertices.size(), 24);
     EXPECT_EQ(indices.size(), 36);

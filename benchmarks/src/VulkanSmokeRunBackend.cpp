@@ -17,7 +17,7 @@
 #include <numbers>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/geometry/Cube.hpp>
 #include <panda/geometry/Geometry.hpp>
@@ -61,9 +61,9 @@ struct SceneObject
 
 struct SceneMeshes
 {
-    panda::Mesh plane;
-    panda::Mesh cube;
-    panda::Mesh sphere;
+    panda::resources::Mesh plane;
+    panda::resources::Mesh cube;
+    panda::resources::Mesh sphere;
 };
 
 constexpr auto sceneObjects = std::array {
@@ -124,8 +124,8 @@ auto failFromPanda(const panda::Error& error) -> Failure
     return backendFailure(error.message);
 }
 
-auto retainSubmission(const panda::FrameResult& frame,
-                      panda::CompletionPoint& lastCompletion,
+auto retainSubmission(const panda::rendering::FrameResult& frame,
+                      panda::submission::CompletionPoint& lastCompletion,
                       std::uint32_t& effectiveSampleCount,
                       float& effectiveAnisotropy) -> std::expected<void, Failure>
 {
@@ -144,33 +144,33 @@ auto retainSubmission(const panda::FrameResult& frame,
     return {};
 }
 
-auto statusFromPanda(panda::PresentationStatus status) -> std::expected<FrameStatus, Failure>
+auto statusFromPanda(panda::rendering::PresentationStatus status) -> std::expected<FrameStatus, Failure>
 {
     switch (status)
     {
-    case panda::PresentationStatus::Presented:
+    case panda::rendering::PresentationStatus::Presented:
         return FrameStatus::Presented;
-    case panda::PresentationStatus::Skipped:
+    case panda::rendering::PresentationStatus::Skipped:
         return FrameStatus::Skipped;
-    case panda::PresentationStatus::Suspended:
+    case panda::rendering::PresentationStatus::Suspended:
         return FrameStatus::Suspended;
-    case panda::PresentationStatus::RecreatePending:
+    case panda::rendering::PresentationStatus::RecreatePending:
         return FrameStatus::RecreatePending;
-    case panda::PresentationStatus::NotApplicable:
+    case panda::rendering::PresentationStatus::NotApplicable:
         return std::unexpected {backendFailure("Window frame reported no presentation outcome")};
     }
     return std::unexpected {backendFailure("Window frame reported an unknown presentation outcome")};
 }
 
-auto configureSceneCamera(panda::RenderView& view, glm::uvec2 extent) -> std::expected<void, Failure>
+auto configureSceneCamera(panda::rendering::RenderView& view, glm::uvec2 extent) -> std::expected<void, Failure>
 {
     const auto cameraPosition = glm::vec3 {4.5F, 4.0F, 8.0F};
-    const auto camera = panda::createRenderCamera({
+    const auto camera = panda::rendering::createRenderCamera({
         .position = cameraPosition,
         .target = {0.0F,                                              0.7F, 0.0F},
         .up = {0,                                                 1,    0   },
         .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
-        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(50.0F),
+        .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(50.0F),
                    .nearPlane = 0.1F,
                    .farPlane = 100.0F                                           }
     });
@@ -182,37 +182,37 @@ auto configureSceneCamera(panda::RenderView& view, glm::uvec2 extent) -> std::ex
     return {};
 }
 
-auto createPointLight(std::uint32_t index, const Options& options) -> panda::PointLight
+auto createPointLight(std::uint32_t index, const Options& options) -> panda::rendering::PointLight
 {
     const auto pointLightCount = options.lightCount - 1U;
     const auto angle =
         std::numbers::pi_v<float> * 2.0F * static_cast<float>(index) / static_cast<float>(pointLightCount);
-    auto light = panda::PointLight {
+    auto light = panda::rendering::PointLight {
         .position = {7.0F * std::cos(angle), 3.0F, 7.0F * std::sin(angle)},
         .settings = {.color = glm::vec3 {1.0F}, .intensity = 2.0F, .rangeMeters = 8.0F, .shadow = {}}
     };
     if (index + 1U < options.shadowedLightCount)
     {
-        light.settings.shadow = panda::ShadowSettings {.resolution = pointShadowResolution};
+        light.settings.shadow = panda::rendering::ShadowSettings {.resolution = pointShadowResolution};
     }
     return light;
 }
 
-void configureLights(panda::RenderView& view, const Options& options)
+void configureLights(panda::rendering::RenderView& view, const Options& options)
 {
     if (options.lightCount == 0)
     {
         return;
     }
     view.lights.reserve(options.lightCount);
-    auto directionalLight = panda::DirectionalLight {
+    auto directionalLight = panda::rendering::DirectionalLight {
         .direction = glm::normalize(glm::vec3 {-0.4F,                     -1.0F,             -0.3F       }
            ),
         .settings = {.color = glm::vec3 {1.0F}, .intensity = 3.0F, .shadow = {}}
     };
     if (options.shadowedLightCount > 0)
     {
-        directionalLight.settings.shadow = panda::ShadowSettings {};
+        directionalLight.settings.shadow = panda::rendering::ShadowSettings {};
     }
     view.lights.emplace_back(directionalLight);
     const auto pointLightCount = options.lightCount - 1U;
@@ -222,7 +222,7 @@ void configureLights(panda::RenderView& view, const Options& options)
     }
 }
 
-auto waitForUploadCompletion(const panda::Engine& context, const panda::CompletionPoint& completion)
+auto waitForUploadCompletion(const panda::Engine& context, const panda::submission::CompletionPoint& completion)
     -> std::expected<void, Failure>
 {
     const auto waited = context.getSubmissionManager().waitCompletion(completion, std::chrono::seconds {30});
@@ -230,15 +230,16 @@ auto waitForUploadCompletion(const panda::Engine& context, const panda::Completi
     {
         return std::unexpected {failFromPanda(waited.error())};
     }
-    if (*waited == panda::WaitStatus::Timeout)
+    if (*waited == panda::submission::WaitStatus::Timeout)
     {
         return std::unexpected {backendFailure("A benchmark mesh upload did not complete within 30 seconds")};
     }
     return {};
 }
 
-auto uploadGeometry(const panda::Engine& context, const panda::Mesh& mesh, const panda::Geometry& geometry)
-    -> std::expected<void, Failure>
+auto uploadGeometry(const panda::Engine& context,
+                    const panda::resources::Mesh& mesh,
+                    const panda::geometry::Geometry& geometry) -> std::expected<void, Failure>
 {
     auto uploadBatch = context.getSubmissionManager().createUploadBatch();
     if (const auto written = uploadBatch.write(mesh, geometry); !written)
@@ -253,8 +254,8 @@ auto uploadGeometry(const panda::Engine& context, const panda::Mesh& mesh, const
     return waitForUploadCompletion(context, *completion);
 }
 
-auto createUploadedMesh(const panda::Engine& context, const panda::Geometry& geometry)
-    -> std::expected<panda::Mesh, Failure>
+auto createUploadedMesh(const panda::Engine& context, const panda::geometry::Geometry& geometry)
+    -> std::expected<panda::resources::Mesh, Failure>
 {
     auto mesh = context.getResourceManager().createMeshForGeometry(geometry);
     if (!mesh)
@@ -273,30 +274,33 @@ auto modelMatrix(glm::vec3 position, glm::vec3 scale) -> glm::mat4
     return glm::translate(glm::mat4 {1.0F}, position) * glm::scale(glm::mat4 {1.0F}, scale);
 }
 
-void appendDraw(panda::RenderView& view, const panda::Mesh& mesh, glm::mat4 transform, glm::vec4 baseColor)
+void appendDraw(panda::rendering::RenderView& view,
+                const panda::resources::Mesh& mesh,
+                glm::mat4 transform,
+                glm::vec4 baseColor)
 {
-    auto material = panda::Material {};
+    auto material = panda::rendering::Material {};
     material.baseColor = baseColor;
     material.roughness = 0.72F;
     view.meshes.push_back({.mesh = mesh,
                            .material = std::move(material),
-                           .instances = {panda::DrawInstance {.modelMatrix = transform}},
+                           .instances = {panda::rendering::DrawInstance {.modelMatrix = transform}},
                            .shaderResources = {}});
 }
 
 auto createSceneMeshes(const panda::Engine& context) -> std::expected<SceneMeshes, Failure>
 {
-    auto plane = createUploadedMesh(context, panda::createPlaneGeometry());
+    auto plane = createUploadedMesh(context, panda::geometry::createPlaneGeometry());
     if (!plane)
     {
         return std::unexpected {plane.error()};
     }
-    auto cube = createUploadedMesh(context, panda::createCubeGeometry());
+    auto cube = createUploadedMesh(context, panda::geometry::createCubeGeometry());
     if (!cube)
     {
         return std::unexpected {cube.error()};
     }
-    auto sphereGeometry = panda::createSphereGeometry();
+    auto sphereGeometry = panda::geometry::createSphereGeometry();
     if (!sphereGeometry)
     {
         return std::unexpected {failFromPanda(sphereGeometry.error())};
@@ -309,7 +313,7 @@ auto createSceneMeshes(const panda::Engine& context) -> std::expected<SceneMeshe
     return SceneMeshes {.plane = std::move(*plane), .cube = std::move(*cube), .sphere = std::move(*sphere)};
 }
 
-void appendSceneDraws(panda::RenderView& view, const SceneMeshes& meshes)
+void appendSceneDraws(panda::rendering::RenderView& view, const SceneMeshes& meshes)
 {
     appendDraw(view, meshes.plane, modelMatrix({0.0F, -0.02F, 0.0F}, {12.0F, 1.0F, 12.0F}), {0.3F, 0.32F, 0.35F, 1.0F});
     for (const auto& object : sceneObjects)
@@ -328,7 +332,7 @@ void appendSceneDraws(panda::RenderView& view, const SceneMeshes& meshes)
     }
 }
 
-auto addUploadedScene(const panda::Engine& context, panda::RenderView& view) -> std::expected<void, Failure>
+auto addUploadedScene(const panda::Engine& context, panda::rendering::RenderView& view) -> std::expected<void, Failure>
 {
     auto meshes = createSceneMeshes(context);
     if (!meshes)
@@ -339,8 +343,9 @@ auto addUploadedScene(const panda::Engine& context, panda::RenderView& view) -> 
     return {};
 }
 
-auto uploadTexture(const panda::Engine& engine, const panda::Texture& texture, std::span<const std::byte> pixels)
-    -> std::expected<void, Failure>
+auto uploadTexture(const panda::Engine& engine,
+                   const panda::resources::Texture& texture,
+                   std::span<const std::byte> pixels) -> std::expected<void, Failure>
 {
     auto upload = engine.getSubmissionManager().createUploadBatch();
     if (const auto written = upload.write(texture, pixels); !written)
@@ -355,13 +360,13 @@ auto uploadTexture(const panda::Engine& engine, const panda::Texture& texture, s
     return waitForUploadCompletion(engine, *completion);
 }
 
-auto createReferenceTexture(const panda::Engine& engine) -> std::expected<panda::Texture, Failure>
+auto createReferenceTexture(const panda::Engine& engine) -> std::expected<panda::resources::Texture, Failure>
 {
     auto texture = engine.getResourceManager().createTexture({
         .extent = {512, 512},
-        .format = panda::PixelFormat::Rgba8Srgb,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::Generate
+        .format = panda::resources::PixelFormat::Rgba8Srgb,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::Generate
     });
     if (!texture)
     {
@@ -375,7 +380,8 @@ auto createReferenceTexture(const panda::Engine& engine) -> std::expected<panda:
     return std::move(*texture);
 }
 
-auto makeReferenceMaterial(int rowIndex, int columnIndex, const panda::Texture& texture) -> panda::Material
+auto makeReferenceMaterial(int rowIndex, int columnIndex, const panda::resources::Texture& texture)
+    -> panda::rendering::Material
 {
     constexpr auto colorCycle = 10;
     constexpr auto rowColorStride = 3;
@@ -385,13 +391,15 @@ auto makeReferenceMaterial(int rowIndex, int columnIndex, const panda::Texture& 
     constexpr auto blueBase = 0.85F;
     constexpr auto blueStep = 0.05F;
     const auto colorIndex = static_cast<float>((columnIndex + (rowColorStride * rowIndex)) % colorCycle);
-    auto material = panda::Material {};
+    auto material = panda::rendering::Material {};
     material.baseColor = {redBase + (redStep * colorIndex), green, blueBase - (blueStep * colorIndex), 1.0F};
     material.baseColorTexture = texture;
     return material;
 }
 
-void appendReferenceDraws(panda::RenderView& view, const panda::Mesh& mesh, const panda::Texture& texture)
+void appendReferenceDraws(panda::rendering::RenderView& view,
+                          const panda::resources::Mesh& mesh,
+                          const panda::resources::Texture& texture)
 {
     constexpr auto drawsPerAxis = 10;
     for (auto rowIndex = 0; rowIndex < drawsPerAxis; ++rowIndex)
@@ -401,7 +409,7 @@ void appendReferenceDraws(panda::RenderView& view, const panda::Mesh& mesh, cons
             view.meshes.push_back(
                 {.mesh = mesh,
                  .material = makeReferenceMaterial(rowIndex, columnIndex, texture),
-                 .instances = {panda::DrawInstance {
+                 .instances = {panda::rendering::DrawInstance {
                      .modelMatrix = modelMatrix(
                          {static_cast<float>(columnIndex) - 4.5F, 0.0F, static_cast<float>(rowIndex) - 4.5F},
                          {1.0F, 1.0F, 1.0F})}},
@@ -410,7 +418,7 @@ void appendReferenceDraws(panda::RenderView& view, const panda::Mesh& mesh, cons
     }
 }
 
-auto addReferenceScene(const panda::Engine& engine, panda::RenderView& view) -> std::expected<void, Failure>
+auto addReferenceScene(const panda::Engine& engine, panda::rendering::RenderView& view) -> std::expected<void, Failure>
 {
     const auto geometry = createReferenceGeometry();
     auto mesh = createUploadedMesh(engine, geometry);
@@ -494,14 +502,15 @@ auto VulkanSmokeRunBackend::submitFrame() -> std::expected<FrameStatus, Failure>
     {
         return std::unexpected {failFromPanda(frame->presentation.error())};
     }
-    if (*frame->presentation == panda::PresentationStatus::Presented && !frame->submission)
+    if (*frame->presentation == panda::rendering::PresentationStatus::Presented && !frame->submission)
     {
         return std::unexpected {backendFailure("A presented frame had no submission")};
     }
     return statusFromPanda(*frame->presentation);
 }
 
-auto VulkanSmokeRunBackend::takeAvailableSamples() -> std::expected<std::vector<panda::FramePerformanceSample>, Failure>
+auto VulkanSmokeRunBackend::takeAvailableSamples()
+    -> std::expected<std::vector<panda::rendering::FramePerformanceSample>, Failure>
 {
     const auto samples = checkedEngine().getPerformanceManager().takeAvailableSamples();
     if (!samples)
@@ -528,7 +537,7 @@ auto VulkanSmokeRunBackend::waitForLastFrame(std::chrono::nanoseconds timeout) -
     {
         return std::unexpected {failFromPanda(waited.error())};
     }
-    if (*waited == panda::WaitStatus::Timeout)
+    if (*waited == panda::submission::WaitStatus::Timeout)
     {
         return std::unexpected {backendFailure("The last submitted frame did not finish within 30 seconds")};
     }
@@ -545,7 +554,7 @@ void VulkanSmokeRunBackend::teardown()
     _effectiveAnisotropy = 1.0F;
 }
 
-auto VulkanSmokeRunBackend::checkedWindow() const -> const panda::tools::Window&
+auto VulkanSmokeRunBackend::checkedWindow() const -> const panda::window::Window&
 {
     if (!_window.has_value())
     {
@@ -566,7 +575,7 @@ auto VulkanSmokeRunBackend::checkedEngine() -> panda::Engine&
 auto VulkanSmokeRunBackend::createWindow(const Options& options) -> std::expected<void, Failure>
 {
     auto createdWindow =
-        panda::tools::Window::create(glm::uvec2 {options.windowWidth, options.windowHeight}, "Panda benchmark smoke");
+        panda::window::Window::create(glm::uvec2 {options.windowWidth, options.windowHeight}, "Panda benchmark smoke");
     if (!createdWindow)
     {
         return std::unexpected {failFromPanda(createdWindow.error())};
@@ -654,13 +663,13 @@ auto VulkanSmokeRunBackend::createStaticScene(glm::uvec2 extent, const Options& 
 
 auto VulkanSmokeRunBackend::createReferenceScene(glm::uvec2 extent) -> std::expected<void, Failure>
 {
-    auto view = panda::RenderView {};
-    const auto camera = panda::createRenderCamera({
+    auto view = panda::rendering::RenderView {};
+    const auto camera = panda::rendering::createRenderCamera({
         .position = {0.0F,                                              12.0F, 16.0F},
         .target = {0.0F,                                              0.0F,  0.0F },
         .up = {0.0F,                                              1.0F,  0.0F },
         .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
-        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(60.0F),
+        .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(60.0F),
                      .nearPlane = 0.05F,
                      .farPlane = 1000.0F                                            }
     });
@@ -669,7 +678,7 @@ auto VulkanSmokeRunBackend::createReferenceScene(glm::uvec2 extent) -> std::expe
         return std::unexpected {failFromPanda(camera.error())};
     }
     view.camera = *camera;
-    view.requestedSampleCount = panda::SampleCount::Four;
+    view.requestedSampleCount = panda::rendering::SampleCount::Four;
     auto lights = Options {};
     lights.lightCount = 65;
     lights.shadowedLightCount = 1;
@@ -697,7 +706,7 @@ auto VulkanSmokeRunBackend::createParticleView(glm::uvec2 extent, const Options&
 
 auto VulkanSmokeRunBackend::createSmokeScene(glm::uvec2 extent, const Options& options) -> std::expected<void, Failure>
 {
-    auto view = panda::RenderView {};
+    auto view = panda::rendering::RenderView {};
     view.requestedSampleCount = options.sampleCount;
     if (const auto camera = configureSceneCamera(view, extent); !camera)
     {

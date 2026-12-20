@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_raii.hpp>
@@ -184,7 +184,7 @@ auto MemoryBlock::map() -> Result<void>
     const auto result = (*_device).mapMemory(*_memory, 0, _ranges.getCapacity(), {}, &mapped, *_device.getDispatcher());
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     expect(mapped != nullptr, "Vulkan returned a null successful memory mapping");
     _mapped = std::span {static_cast<std::byte*>(mapped), std::size_t {_ranges.getCapacity()}};
@@ -258,7 +258,7 @@ auto MemoryBlock::flush(MemoryRange range, std::uint64_t offset, std::uint64_t s
         return std::unexpected {mapped.error()};
     }
     const auto result = _needsCacheManagement ? _device.flushMappedMemoryRanges(*mapped) : vk::Result::eSuccess;
-    return result == vk::Result::eSuccess ? Result<void> {} : std::unexpected {makeVulkanError(result)};
+    return result == vk::Result::eSuccess ? Result<void> {} : std::unexpected {panda::vulkan::makeVulkanError(result)};
 }
 
 auto MemoryBlock::invalidate(MemoryRange range, std::uint64_t offset, std::uint64_t size) const -> Result<void>
@@ -269,7 +269,7 @@ auto MemoryBlock::invalidate(MemoryRange range, std::uint64_t offset, std::uint6
         return std::unexpected {mapped.error()};
     }
     const auto result = _needsCacheManagement ? _device.invalidateMappedMemoryRanges(*mapped) : vk::Result::eSuccess;
-    return result == vk::Result::eSuccess ? Result<void> {} : std::unexpected {makeVulkanError(result)};
+    return result == vk::Result::eSuccess ? Result<void> {} : std::unexpected {panda::vulkan::makeVulkanError(result)};
 }
 
 auto MemoryBlock::getMemory() const -> vk::DeviceMemory

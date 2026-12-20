@@ -11,8 +11,8 @@
 #include <expected>
 #include <glm/ext/vector_uint2.hpp>
 #include <limits>
-#include <panda/base/Error.hpp>
-#include <panda/tools/gui/Window.hpp>
+#include <panda/Error.hpp>
+#include <panda/window/Window.hpp>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -28,7 +28,7 @@
 
 namespace
 {
-using panda::tools::Window;
+using panda::window::Window;
 static_assert(!std::is_convertible_v<Window::Id, std::uintptr_t>);
 using testing::_;
 using testing::DoAll;

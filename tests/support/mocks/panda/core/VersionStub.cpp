@@ -1,4 +1,4 @@
-#include <panda/Panda.hpp>
+#include <panda/Version.hpp>
 #include <string_view>
 
 #include "ScopedMock.hpp"

@@ -5,7 +5,7 @@
 
 #include "external/ScopedExternalHandle.hpp"
 
-namespace panda
+namespace panda::interop
 {
 ExternalSemaphoreHandle::ExternalSemaphoreHandle(std::intptr_t value, ExternalSemaphoreHandleType type) noexcept
     : _value {value},

@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -49,7 +49,7 @@ auto depthFormatSupported(vk::PhysicalDevice physicalDevice, vk::Format format) 
     }
     if (support.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(support.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(support.result)};
     }
     return (support.value.sampleCounts & vk::SampleCountFlagBits::e1) != vk::SampleCountFlags {} &&
            support.value.maxExtent.width >= shadowExtent.width && support.value.maxExtent.height >= shadowExtent.height;
@@ -70,7 +70,7 @@ auto hdrImageUsageSupported(vk::PhysicalDevice physicalDevice) -> Result<void>
     }
     if (support.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(support.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(support.result)};
     }
     return {};
 }
@@ -101,7 +101,7 @@ auto querySampleCounts(vk::PhysicalDevice physicalDevice,
     }
     if (support.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(support.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(support.result)};
     }
     return support.value.sampleCounts;
 }
@@ -368,7 +368,8 @@ auto supportedSampleCounts(vk::PhysicalDevice physicalDevice, vk::Format colorFo
     return *colorSamples & *depthSamples & framebufferSamples;
 }
 
-auto chooseSampleCount(vk::SampleCountFlags supportedSamples, SampleCount requested) -> Result<vk::SampleCountFlagBits>
+auto chooseSampleCount(vk::SampleCountFlags supportedSamples, panda::rendering::SampleCount requested)
+    -> Result<vk::SampleCountFlagBits>
 {
     auto available = sampleCountChoices | std::views::filter([&](vk::SampleCountFlagBits candidate) {
                          return mapSampleCount(candidate) <= requested && (supportedSamples & candidate);
@@ -382,7 +383,7 @@ auto chooseSampleCount(vk::SampleCountFlags supportedSamples, SampleCount reques
 }
 
 auto RenderAttachments::getSupportedSampleCounts(vk::PhysicalDevice physicalDevice, vk::Format colorFormat)
-    -> Result<std::vector<SampleCount>>
+    -> Result<std::vector<panda::rendering::SampleCount>>
 {
     const auto depthFormat = chooseDepthFormat(physicalDevice);
     if (!depthFormat)
@@ -394,7 +395,7 @@ auto RenderAttachments::getSupportedSampleCounts(vk::PhysicalDevice physicalDevi
     {
         return std::unexpected {supported.error()};
     }
-    auto counts = std::vector<SampleCount> {};
+    auto counts = std::vector<panda::rendering::SampleCount> {};
     for (const auto samples : sampleCountChoices)
     {
         if (*supported & samples)
@@ -455,7 +456,9 @@ auto RenderAttachments::getResolvedColorView(std::size_t frameIndex) const -> vk
     return _frames.at(frameIndex).resolvedColorAttachment->getNativeView();
 }
 
-auto RenderAttachments::prepareResize(vk::Extent2D extent, vk::Format colorFormat, SampleCount requestedSampleCount)
+auto RenderAttachments::prepareResize(vk::Extent2D extent,
+                                      vk::Format colorFormat,
+                                      panda::rendering::SampleCount requestedSampleCount)
     -> std::expected<PendingResize, Error>
 {
     if (extent.width == 0 || extent.height == 0 || colorFormat == vk::Format::eUndefined)

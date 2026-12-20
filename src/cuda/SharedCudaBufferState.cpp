@@ -8,8 +8,8 @@
 #include <expected>
 #include <limits>
 #include <memory>
-#include <panda/base/Error.hpp>
-#include <panda/cuda/SharedCudaBuffer.hpp>
+#include <panda/Error.hpp>
+#include <panda/cuda/SharedBuffer.hpp>
 #include <panda/interop/ExternalBuffer.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <string>
@@ -43,7 +43,8 @@ auto enqueueWork(const CudaWorkCallback& work, cudaStream_t stream, std::byte* d
 }
 }
 
-SharedCudaBufferState::SharedCudaBufferState(panda::ExternalBuffer buffer, std::shared_ptr<CudaSessionState> owner)
+SharedCudaBufferState::SharedCudaBufferState(panda::interop::ExternalBuffer buffer,
+                                             std::shared_ptr<CudaSessionState> owner)
     : _externalBuffer {std::move(buffer)},
       _session {std::move(owner)}
 {
@@ -68,7 +69,7 @@ SharedCudaBufferState::~SharedCudaBufferState()
     }
 }
 
-auto SharedCudaBufferState::getBuffer() const -> panda::Buffer
+auto SharedCudaBufferState::getBuffer() const -> panda::resources::Buffer
 {
     return _externalBuffer.getBuffer();
 }
@@ -78,8 +79,8 @@ auto SharedCudaBufferState::getSizeBytes() const noexcept -> std::uint64_t
     return _externalBuffer.getSizeBytes();
 }
 
-auto SharedCudaBufferState::validateSubmission(const ExternalBufferRelease& release, const CudaWorkCallback& work) const
-    -> Result<void>
+auto SharedCudaBufferState::validateSubmission(const panda::interop::ExternalBufferRelease& release,
+                                               const CudaWorkCallback& work) const -> Result<void>
 {
     const auto waitValue = release.getWaitValue().getValue();
     const auto signalValue = release.getSignalValue().getValue();
@@ -103,7 +104,7 @@ auto SharedCudaBufferState::validateSubmission(const ExternalBufferRelease& rele
     return {};
 }
 
-auto SharedCudaBufferState::submitWork(ExternalBufferRelease& release, const CudaWorkCallback& work)
+auto SharedCudaBufferState::submitWork(panda::interop::ExternalBufferRelease& release, const CudaWorkCallback& work)
     -> Result<CudaWorkSubmission>
 {
     if (const auto valid = validateSubmission(release, work); !valid)

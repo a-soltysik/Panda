@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <span>
 #include <utility>
@@ -22,14 +22,14 @@
 
 namespace panda::detail
 {
-auto BufferResource::getResource(const Buffer& buffer) -> const std::shared_ptr<BufferResource>&
+auto BufferResource::getResource(const panda::resources::Buffer& buffer) -> const std::shared_ptr<BufferResource>&
 {
     return buffer._resource;
 }
 
 auto BufferResource::create(const vk::raii::Device& device,
                             buffer_resources::MemoryPool& pool,
-                            const BufferDesc& description) -> Result<std::shared_ptr<BufferResource>>
+                            const panda::resources::BufferDesc& description) -> Result<std::shared_ptr<BufferResource>>
 {
     const auto usage = mapBufferUsage(description.usage);
     if (!usage)
@@ -67,7 +67,7 @@ auto BufferResource::createNative(const vk::raii::Device& device,
 
 auto BufferResource::createExportable(const vk::raii::Device& device,
                                       buffer_resources::MemoryPool& pool,
-                                      const BufferDesc& description,
+                                      const panda::resources::BufferDesc& description,
                                       vk::ExternalMemoryHandleTypeFlagBits handleType)
     -> Result<std::shared_ptr<BufferResource>>
 {

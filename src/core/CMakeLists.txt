@@ -1,10 +1,9 @@
 panda_add_component(panda_core
-        ALIAS Panda::Panda
+        ALIAS Panda::Core
         INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/core"
         SOURCES
-        Panda.cpp
+        Version.cpp
         Rgba8Image.cpp
-        Stopwatch.cpp
         Camera.cpp
         Material.cpp
         Projection.cpp
@@ -85,7 +84,6 @@ panda_add_component(panda_core
         vulkan/resources/TextureResource.cpp
         vulkan/resources/OffscreenTargetResource.cpp
         PUBLIC_HEADERS
-        panda/Stopwatch.hpp
         panda/resources/Buffer.hpp
         panda/resources/BufferRange.hpp
         panda/compute/ComputeProgram.hpp
@@ -114,7 +112,7 @@ panda_add_component(panda_core
         panda/interop/ExternalTimelineValue.hpp
         panda/DeviceUuid.hpp
         panda/resources/Mesh.hpp
-        panda/Panda.hpp
+        panda/Version.hpp
         panda/rendering/PerformanceManager.hpp
         panda/resources/PixelFormat.hpp
         panda/rendering/OffscreenRenderer.hpp
@@ -122,7 +120,7 @@ panda_add_component(panda_core
         panda/resources/ResourceManager.hpp
         panda/submission/SubmissionManager.hpp
         panda/resources/Texture.hpp
-        panda/resources/OffscreenTarget.hpp
+        panda/rendering/OffscreenTarget.hpp
         panda/image/Rgba8Image.hpp
         panda/submission/UploadBatch.hpp
         panda/vulkan/WindowSurface.hpp
@@ -195,7 +193,7 @@ panda_add_component(panda_core
         vulkan/compute/ComputeCommand.hpp
         ComputeBatchImpl.hpp
         vulkan/compute/ComputeProgramState.hpp
-        LIBRARIES PUBLIC panda_base Vulkan::Headers glm::glm)
+        LIBRARIES PUBLIC Panda::Base Vulkan::Headers glm::glm)
 # Let the linker reject missing symbols in tests that replace either dependency.
 target_link_libraries(panda_core PRIVATE
         "$<$<NOT:$<IN_LIST:Vulkan::Vulkan,$<TARGET_PROPERTY:PANDA_TEST_REPLACEMENTS>>>:Vulkan::Vulkan>"

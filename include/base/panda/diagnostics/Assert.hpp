@@ -52,7 +52,10 @@ requires requires(Pointer& pointer) {
     std::source_location location = std::source_location::current()) noexcept(noexcept(pointer.get() != nullptr) &&
                                                                               noexcept(*pointer)) -> decltype(*pointer)
 {
-    expect(pointer.get() != nullptr, message, location);
+    if (pointer.get() == nullptr)
+    {
+        panic(message, location);
+    }
     return *pointer;
 }
 
@@ -67,7 +70,10 @@ requires std::is_object_v<Value>
                           std::string_view message,
                           std::source_location location = std::source_location::current()) noexcept -> Value&
 {
-    expect(pointer != nullptr, message, location);
+    if (pointer == nullptr)
+    {
+        panic(message, location);
+    }
     return *pointer;
 }
 

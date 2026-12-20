@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace panda
+namespace panda::compute
 {
 /// @brief One same-Engine buffer range matched to a reflected GLSL descriptor name.
 struct ComputeBufferBinding
@@ -17,7 +17,7 @@ struct ComputeBufferBinding
     /// GLSL storage-buffer instance name preserved in SPIR-V reflection.
     std::string name;
     /// Storage usage, Engine ownership, offset alignment and bounds are validated when a batch is created.
-    BufferRange range;
+    resources::BufferRange range;
 };
 
 /// @brief Immutable owning snapshot of storage buffers validated when used to create a compute batch.

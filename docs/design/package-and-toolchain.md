@@ -11,36 +11,39 @@ do not imply static linking of every OS, driver or dependency library.
 
 | Target                | Public headers                                                                                    | Selection and conditions                                                                  |
 |-----------------------|---------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
-| `Panda::Panda`        | `panda/Panda.hpp`, `panda/Stopwatch.hpp`, engine, geometry and math headers                       | `PANDA_BUILD_ENGINE=ON` (default); requires Vulkan 1.3 development files and shader tools |
+| `Panda::Base`         | `panda/Error.hpp`, `panda/Stopwatch.hpp`, `panda/StrongAlias.hpp` and diagnostics headers         | Always available; independent of Engine and Physics                                       |
+| `Panda::Core`         | Engine, geometry, math and rendering headers under `panda/`; include the specific headers you use | `PANDA_BUILD_ENGINE=ON` (default); requires Vulkan 1.3 development files and shader tools |
 | `Panda::Scene`        | `panda/scene/Scene.hpp` and related scene headers                                                 | `PANDA_BUILD_SCENE=ON`; requires `PANDA_BUILD_ENGINE=ON`                                  |
-| `Panda::Import`       | `panda/import/Importer.hpp`                                                                       | `PANDA_BUILD_IMPORT=ON`; requires Scene                                                   |
-| `Panda::SceneFileIO`  | `panda/scene/SceneFile.hpp`                                                                       | `PANDA_BUILD_SCENE_FILE_IO=ON`; requires Import and Scene                                 |
+| `Panda::Import`       | `panda/import/Import.hpp`                                                                         | `PANDA_BUILD_IMPORT=ON`; requires Scene                                                   |
+| `Panda::SceneIO`      | `panda/scene/io/SceneFile.hpp`                                                                    | `PANDA_BUILD_SCENE_IO=ON`; requires Import and Scene                                      |
 | `Panda::Tools`        | `panda/tools/camera/Navigation.hpp`, `panda/tools/debug/Draw.hpp`, `panda/tools/image/Writer.hpp` | `PANDA_BUILD_TOOLS=ON`; platform-neutral, requires Engine                                 |
-| `Panda::Window`       | `panda/tools/gui/Window.hpp`                                                                      | `PANDA_BUILD_WINDOW=ON`; requires Engine and GLFW                                         |
-| `Panda::Cuda`         | `panda/cuda/Cuda.hpp`, `CudaSession.hpp`, `SharedCudaBuffer.hpp`                                  | `PANDA_BUILD_CUDA=ON`; requires Engine and the CUDA Toolkit                               |
-| `Panda::Physics`      | `panda/physics/PhysicsWorld.hpp`                                      | `PANDA_BUILD_PHYSICS=ON`; CPU-only and configures without Engine, Vulkan or CUDA          |
-| `Panda::PhysicsScene` | `panda/physics/SceneBinding.hpp`                                                                  | Available when Physics and Scene are enabled; there is no separate selection option       |
+| `Panda::Window`       | `panda/window/Window.hpp`                                                                         | `PANDA_BUILD_WINDOW=ON`; requires Engine and GLFW                                         |
+| `Panda::Cuda`         | `panda/cuda/Cuda.hpp`, `Session.hpp`, `SharedBuffer.hpp`                                          | `PANDA_BUILD_CUDA=ON`; requires Engine and the CUDA Toolkit                               |
+| `Panda::Physics`      | `panda/physics/World.hpp`                                                                         | `PANDA_BUILD_PHYSICS=ON`; CPU-only and configures without Engine, Vulkan or CUDA          |
+| `Panda::PhysicsScene` | `panda/physics/scene/SceneBinding.hpp`                                                            | Available when Physics and Scene are enabled; there is no separate selection option       |
 | `Panda::All`          | No umbrella header; CMake interface target                                                        | Available in a normal source build; links only production targets already enabled         |
 
 Module headers live under `include/<module>/panda` and are exposed by their
-corresponding target. Internal Base support has no public target. Geometry and math
-are part of Core; there is no separate Geometry target or build switch.
+corresponding target. Base is public and remains available without Engine or
+Physics. Geometry and math are part of Core; there is no separate Geometry target
+or build switch.
 
 Scene provides runtime handles, scene-lifetime object IDs, names, TRS hierarchy,
 cached world matrices, perspective and orthographic cameras, directional lights,
 and render-view snapshots. The C++ scene API lives in `panda::scene`, including
 `Scene`, `Entity`, `ObjectId` and `MeshComponent`. Core provides
-`DrawInstance`, `PerspectiveLens`, `OrthographicLens` and shared
+`panda::rendering::DrawInstance`, `PerspectiveLens`, `OrthographicLens` and shared
 `DirectionalLightSettings`, `PointLightSettings` and `SpotLightSettings`.
-Optional Import and SceneFileIO provide model import and portable scene files.
+Optional Import and SceneIO provide model import and portable scene files.
 Physics provides the CPU simulation module; `Panda::PhysicsScene` binds it to
 Scene when both targets are enabled.
-Shared renderer resources and math remain in `panda`; `Panda::Scene` is the CMake
-target name.
+Shared resources, rendering types and math live in `panda::resources`,
+`panda::rendering` and `panda::math`.
 Engine defaults to ON. Core owns mesh data, CPU math, primitive generators and
 the monotonic `panda::Stopwatch`; there is no separate Geometry target or build
-switch. The internal Base library provides common errors and diagnostics through
-Core; consumers do not select or link Base separately. With `PANDA_BUILD_ENGINE=OFF`,
+switch. Base provides common errors, diagnostics and timing without requiring Core.
+Core publicly depends on Base, so consumers linking Core receive it transitively.
+With `PANDA_BUILD_ENGINE=OFF`,
 the Core APIs and GLM are omitted, along with Vulkan, GLFW, shader tools and CUDA
 discovery unless another selected module needs them. Disabled add-ons expose no
 usable public target and trigger no discovery of their exclusive dependencies.
@@ -65,15 +68,15 @@ the same module archives as applications;
 see [controlled dependencies](../development/testing.md#controlled-dependencies).
 
 Keep module headers under `include/<module>/panda` and implementations under
-`src/<module>`, plus `shaders/` and `cmake/`. Core headers are grouped under
-`panda/base`, `panda/geometry`, `panda/math`, `panda/resources`, `panda/rendering`,
-`panda/submission`, `panda/interop` and `panda/vulkan`; the C++ namespace remains
-`panda`. The internal Base implementation owns `panda/base/Error.hpp`, `StrongAlias`
-and diagnostics under `include/base/panda`, with sources in `src/base`; it has no
-public alias. Core owns mesh payload, vertex-layout, primitive-generator and math
-headers under `include/core/panda`, with implementations under `src/core` and
-`src/core/geometry`. `Panda::Panda` is the only target for these features.
-`panda/base/Error.hpp`
+`src/<module>`, plus `shaders/` and `cmake/`. Base headers live under
+`include/base/panda` and are implemented in `src/base`; `Panda::Base` exposes
+common values and diagnostics. Core headers live under `include/core/panda` and
+are grouped by namespaces such as `panda::geometry`, `panda::math`,
+`panda::resources`, `panda::rendering`, `panda::submission`, `panda::interop` and
+`panda::vulkan`. Core owns mesh payload, vertex-layout, primitive-generator and
+math headers, with implementations under `src/core` and `src/core/geometry`.
+`Panda::Core` is the target for these features.
+`panda/Error.hpp`
 has no Vulkan dependency, while `panda/vulkan/Error.hpp` owns Vulkan error conversion.
 Compiled targets are linked once through the normal target graph; Core and add-ons
 do not embed their objects.
@@ -94,7 +97,7 @@ Coverage, sanitizers and static-analysis switches are documented in the
 [quality policy](../development/quality.md).
 
 `PANDA_BUILD_EXAMPLES=ON` enables Engine, Tools, Window, Scene, Physics, Import and
-SceneFileIO. It does not enable CUDA or benchmarks. With CUDA left off, the compute
+SceneIO. It does not enable CUDA or benchmarks. With CUDA left off, the compute
 example contains its Vulkan backend only. `PANDA_BUILD_BENCHMARKS=ON` enables
 Window but requires Tools and Engine; it does not enable Tools automatically.
 `PANDA_BUILD_TESTS=ON` adds tests for selected targets without enabling modules.
@@ -141,11 +144,11 @@ set(PANDA_BUILD_CUDA OFF)
 set(PANDA_BUILD_SCENE OFF)
 set(PANDA_BUILD_PHYSICS OFF)
 set(PANDA_BUILD_IMPORT OFF)
-set(PANDA_BUILD_SCENE_FILE_IO OFF)
+set(PANDA_BUILD_SCENE_IO OFF)
 
 add_subdirectory("../Panda" panda)
 add_executable(my_application main.cpp)
-target_link_libraries(my_application PRIVATE Panda::Panda Panda::Window)
+target_link_libraries(my_application PRIVATE Panda::Core Panda::Window)
 ```
 
 With CPM.cmake already included, the same source package can be added at an
@@ -165,36 +168,38 @@ CPMAddPackage(
         "PANDA_BUILD_SCENE OFF"
         "PANDA_BUILD_PHYSICS OFF"
         "PANDA_BUILD_IMPORT OFF"
-        "PANDA_BUILD_SCENE_FILE_IO OFF"
+        "PANDA_BUILD_SCENE_IO OFF"
 )
 add_executable(my_application main.cpp)
-target_link_libraries(my_application PRIVATE Panda::Panda Panda::Window)
+target_link_libraries(my_application PRIVATE Panda::Core Panda::Window)
 ```
 
 The [direct rendering example](../../examples/simple_scene/README.md) shows the
 public rendering calls without CUDA or Scene. For wider application integration,
 the [application example](../../examples/application/README.md) demonstrates
-Scene, Import and SceneFileIO.
+Scene, Import and SceneIO.
 
-`Panda::Panda` supplies the engine, mesh contract, transforms, projections and
+`Panda::Core` supplies the engine, mesh contract, transforms, projections and
 shape generators. Common error and diagnostic support arrives through the internal
 Base dependency. Tests may stay enabled with Engine disabled to exercise the
 independent Base support.
 
 ```cpp
-#include <panda/base/Error.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/Error.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 
 const auto error = panda::makeError(panda::ErrorCode::InvalidArgument, "bad input");
 panda::log::error("{}", error.message);
 ```
 
 ```cpp
-#include <panda/Panda.hpp>
+#include <panda/geometry/Cube.hpp>
+#include <panda/math/Projection.hpp>
+#include <panda/math/Transform.hpp>
 
-const auto cube = panda::createCubeGeometry();
-const auto model = panda::createModelMatrix({});
-const auto projection = panda::createPerspectiveProjection(1.0F, 16.0F / 9.0F, 0.1F, 100.0F);
+const auto cube = panda::geometry::createCubeGeometry();
+const auto model = panda::math::createModelMatrix({});
+const auto projection = panda::math::createPerspectiveProjection(1.0F, 16.0F / 9.0F, 0.1F, 100.0F);
 ```
 
 Use target-scoped language requirements, warnings, and definitions. Do not force
@@ -218,7 +223,7 @@ panda_add_component(panda_tools
         ALIAS Panda::Tools
         INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/tools"
         SOURCES gui/Window.cpp gui/GlfwSession.cpp
-        LIBRARIES PUBLIC Panda::Panda PRIVATE glm::glm glfw)
+        LIBRARIES PUBLIC Panda::Core PRIVATE glm::glm glfw)
 ```
 
 `ALIAS` optionally declares a public target name. The required `INCLUDE_DIRECTORY`
@@ -259,15 +264,16 @@ operations. Allocation publishes an Engine-owned resource without submitting GPU
 work; upload is a separate ordered submission.
 
 `PANDA_BUILD_EXAMPLES` (OFF by default) enables Engine, Tools, Window, Scene,
-Physics, Import and SceneFileIO so the in-tree examples can build together. It does
+Physics, Import and SceneIO so the in-tree examples can build together. It does
 not enable CUDA or benchmarks. [`simple_scene`](../../examples/simple_scene/README.md)
-creates a local Window without an OpenGL context, then a Vulkan Engine borrowing
-that window. It creates and uploads standard cube geometry, then passes camera and
-draw data to the renderer each frame. The renderer uses Core only; no scene or ECS
-library is required. The loop polls events or waits for an event while the
-framebuffer is suspended. Closing the window ends the loop; destruction releases
-the Engine before the Window, including failure or exception unwinding. Creation,
-event and frame errors are logged and return a failing process exit status.
+[`minimal_frame`](../../examples/minimal_frame/README.md) creates a local Window,
+creates a Vulkan Engine that borrows it, then renders an empty `RenderView` with
+an explicit background color until one submitted frame is presented. Skipped,
+suspended and pending-recreation frames continue through the window event loop.
+[`simple_scene`](../../examples/simple_scene/README.md) remains the fuller
+introduction: it creates and uploads standard cube geometry, then passes camera
+and draw data to the renderer each frame. Both use Core for rendering; no scene
+or ECS library is required.
 
 [The scene hierarchy example](../../examples/scene_hierarchy/README.md) puts
 meshes, a camera and a directional light into Scene objects and renders snapshots
@@ -289,7 +295,7 @@ is enabled. A Core-off build needs no window-system packages,
 Vulkan SDK or shader tools. An engine build requires Vulkan development headers
 and the loader link library.
 It also requires `glslc` and `spirv-val` to compile the built-in Vulkan 1.3 shaders,
-validate their SPIR-V, and embed the result in Core. `Panda::Panda` exposes Vulkan-Hpp
+validate their SPIR-V, and embed the result in Core. `Panda::Core` exposes Vulkan-Hpp
 types only where the public interface carries a native Vulkan value or borrowed
 handle, such as `WindowSurface`; buffer and texture descriptions use Panda-owned
 types. Runtime consumers need the Vulkan loader and driver,
@@ -303,7 +309,7 @@ It imposes no common application-lifetime interface.
 The optional `Panda::Window` target is selected by `PANDA_BUILD_WINDOW` (OFF by
 default). It is separate from the platform-neutral Tools target. Tests do not enable
 it implicitly; full test presets select it explicitly. Its API is in
-[`panda/tools/gui/Window.hpp`](../../include/tools/panda/tools/gui/Window.hpp).
+[`panda/window/Window.hpp`](../../include/window/panda/window/Window.hpp).
 `Window::create` returns a move-only owner through `std::expected`; recoverable
 errors own the operation, description and native GLFW status. Size/minimization,
 close-state queries and event processing also return expected results. Ordinary
@@ -329,18 +335,18 @@ destruction. This wrapper does not create Vulkan surfaces or implement rendering
 
 ### Accepted dependencies
 
-| Role            | Accepted choice                 | Exposure                                                                                               |
-|-----------------|---------------------------------|--------------------------------------------------------------------------------------------------------|
-| Vulkan binding  | Vulkan-Hpp                      | Public values, flags and borrowed `vk` handles; private `vk::raii` owners                              |
-| Shader metadata | SPIRV-Reflect                   | Private shader-load validation                                                                         |
-| Windowing       | GLFW                            | Private window/input implementation                                                                    |
-| Engine math     | GLM                             | Public value types with a documented layout/configuration contract                                     |
-| Scene parser    | nlohmann/json                   | Private to SceneFileIO; see the [scene specification](contracts/scene.md#persistence-import-and-tools) |
-| Image codec     | `stb_image` / `stb_image_write` | Private to Import image decoding and Tools image writing, with a restricted feature set                |
-| Model import    | Assimp                          | Private to `Panda::Import`; default Assimp importers                                                   |
-| GUI             | Dear ImGui                      | Core context and Vulkan overlay; opt-in per Engine, with platform input behind `WindowSurface`         |
-| Physics         | Panda code                      | No external physics engine                                                                             |
-| GPU allocation  | Panda code                      | No VMA; limited allocation design in the resource contract                                             |
+| Role            | Accepted choice                 | Exposure                                                                                           |
+|-----------------|---------------------------------|----------------------------------------------------------------------------------------------------|
+| Vulkan binding  | Vulkan-Hpp                      | Public values, flags and borrowed `vk` handles; private `vk::raii` owners                          |
+| Shader metadata | SPIRV-Reflect                   | Private shader-load validation                                                                     |
+| Windowing       | GLFW                            | Private window/input implementation                                                                |
+| Engine math     | GLM                             | Public value types with a documented layout/configuration contract                                 |
+| Scene parser    | nlohmann/json                   | Private to SceneIO; see the [scene specification](contracts/scene.md#persistence-import-and-tools) |
+| Image codec     | `stb_image` / `stb_image_write` | Private to Import image decoding and Tools image writing, with a restricted feature set            |
+| Model import    | Assimp                          | Private to `Panda::Import`; default Assimp importers                                               |
+| GUI             | Dear ImGui                      | Core context and Vulkan overlay; opt-in per Engine, with platform input behind `WindowSurface`     |
+| Physics         | Panda code                      | No external physics engine                                                                         |
+| GPU allocation  | Panda code                      | No VMA; limited allocation design in the resource contract                                         |
 
 A JSON parser does not imply automatic serialization of C++
 objects. Support libraries do not implement lighting, shadows, AA, or simulation.
@@ -454,8 +460,8 @@ Keep the engine-facing facade and native adapter separate:
 
 `panda::cuda::queryAvailability()` reports `Available`, `NoDriver` or `NoDevice`;
 other Runtime initialization failures return an error with the native code. It may
-initialize and block. The query only reports runtime availability; `CudaSession`
-matches a CUDA device to the selected Vulkan device, and `SharedCudaBuffer` imports
+initialize and block. The query only reports runtime availability; `Session`
+matches a CUDA device to the selected Vulkan device, and `SharedBuffer` imports
 and synchronizes an external buffer. The
 [`compute` example](../../examples/compute/README.md) owns its CUDA kernel and
 plain-data C++20 boundary.
@@ -492,11 +498,11 @@ The workflows exercise these configurations. They are tested combinations, not
 minimum compiler or standard-library versions and not a promise for every version
 of each toolchain.
 
-| Environment | CI toolchain selection | Scope |
-| --- | --- | --- |
-| Ubuntu 26.04 | GCC 16; CMake 4.4.3; Ninja 1.13.2; Vulkan 1.4.341.0 development files | CPU tests, coverage and C++ quality; CUDA test jobs add Toolkit 13.4.92 |
-| Ubuntu 26.04 | Clang 22; CMake 4.4.3; Ninja 1.13.2 | CPU tests; CUDA analysis adds Toolkit 13.4.92 |
-| Windows Server 2025 | MSVC; CMake 4.4.3; Ninja 1.13.2; Vulkan SDK 1.4.341.0 | CPU tests and C++ quality; CUDA test jobs add Toolkit 13.4.92 |
+| Environment         | CI toolchain selection                                                | Scope                                                                   |
+|---------------------|-----------------------------------------------------------------------|-------------------------------------------------------------------------|
+| Ubuntu 26.04        | GCC 16; CMake 4.4.3; Ninja 1.13.2; Vulkan 1.4.341.0 development files | CPU tests, coverage and C++ quality; CUDA test jobs add Toolkit 13.4.92 |
+| Ubuntu 26.04        | Clang 22; CMake 4.4.3; Ninja 1.13.2                                   | CPU tests; CUDA analysis adds Toolkit 13.4.92                           |
+| Windows Server 2025 | MSVC; CMake 4.4.3; Ninja 1.13.2; Vulkan SDK 1.4.341.0                 | CPU tests and C++ quality; CUDA test jobs add Toolkit 13.4.92           |
 
 The workflows and exact CI tool selections are in the
 [test workflow](../../.github/workflows/tests.yml),

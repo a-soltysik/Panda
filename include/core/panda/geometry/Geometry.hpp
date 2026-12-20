@@ -12,15 +12,15 @@
 #include <variant>
 #include <vector>
 
-namespace panda
+namespace panda::geometry
 {
 /// @brief Standard mesh vertex, with linear color and tangent handedness in tangent.w.
 struct MeshVertex
 {
-    /// Position in object-space meters.
-    glm::vec3 position {};
-    /// Outward object-space normal.
-    glm::vec3 normal {};
+    /// Required position in object-space meters.
+    glm::vec3 position;
+    /// Outward object-space normal, required for lit materials.
+    glm::vec3 normal;
     /// Texture coordinates.
     glm::vec2 uv {};
     /// Tangent vector and bitangent handedness.
@@ -52,6 +52,6 @@ struct Geometry
     /// Vertices in standard mesh layout.
     std::vector<MeshVertex> vertices;
     /// 16- or 32-bit vertex indices; an empty vector describes non-indexed geometry.
-    std::variant<std::vector<std::uint16_t>, std::vector<std::uint32_t>> indices;
+    std::variant<std::vector<std::uint16_t>, std::vector<std::uint32_t>> indices {};
 };
 }

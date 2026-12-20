@@ -28,8 +28,9 @@ struct EngineCreateInfo
     std::shared_ptr<presentation::GuiOverlay> guiOverlay;
     std::unique_ptr<presentation::OffscreenRenderBackend> offscreenRenderBackend;
     std::unique_ptr<WindowPresentation> windowPresentation;
-    std::shared_ptr<TextureFilteringPreset> textureFilteringPreset {
-        std::make_shared<TextureFilteringPreset>(TextureFilteringPreset::Anisotropic8x)};
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> textureFilteringPreset {
+        std::make_shared<panda::rendering::TextureFilteringPreset>(
+            panda::rendering::TextureFilteringPreset::Anisotropic8x)};
     std::uint32_t maxLights {};
     EngineFeatures features;
 };

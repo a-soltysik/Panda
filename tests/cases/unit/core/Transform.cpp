@@ -8,14 +8,14 @@
 
 TEST(Transform, DefaultsToIdentity)
 {
-    const auto matrix = panda::createModelMatrix({});
+    const auto matrix = panda::math::createModelMatrix({});
     ASSERT_TRUE(matrix);
     EXPECT_EQ(*matrix, glm::mat4 {1.0F});
 }
 
 TEST(Transform, ComposesTranslationRotationAndScale)
 {
-    const auto matrix = panda::createModelMatrix(panda::Transform {
+    const auto matrix = panda::math::createModelMatrix(panda::math::Transform {
         .position = {3.0F, 4.0F, 5.0F},
         .rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3 {0.0F, 0.0F, 1.0F}
           ),
@@ -32,7 +32,7 @@ TEST(Transform, NormalizesFiniteNonUnitRotation)
 {
     auto rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3 {0, 0, 1});
     rotation *= 2.0F;
-    const auto matrix = panda::createModelMatrix(panda::Transform {.rotation = rotation});
+    const auto matrix = panda::math::createModelMatrix(panda::math::Transform {.rotation = rotation});
     ASSERT_TRUE(matrix);
     const auto point = *matrix * glm::vec4 {1.0F, 0.0F, 0.0F, 1.0F};
     EXPECT_NEAR(point.x, 0.0F, 1e-6F);
@@ -42,22 +42,22 @@ TEST(Transform, NormalizesFiniteNonUnitRotation)
 TEST(Transform, RejectsNonFiniteAndSingularValues)
 {
     static constexpr auto nan = std::numeric_limits<float>::quiet_NaN();
-    EXPECT_FALSE(panda::createModelMatrix(panda::Transform {
+    EXPECT_FALSE(panda::math::createModelMatrix(panda::math::Transform {
         .position = {nan, 0.0F, 0.0F}
     }));
-    EXPECT_FALSE(panda::createModelMatrix(panda::Transform {
+    EXPECT_FALSE(panda::math::createModelMatrix(panda::math::Transform {
         .rotation = glm::quat {nan, 0.0F, 0.0F, 1.0F}
     }));
-    EXPECT_FALSE(panda::createModelMatrix(panda::Transform {
+    EXPECT_FALSE(panda::math::createModelMatrix(panda::math::Transform {
         .scale = {1.0F, std::numeric_limits<float>::infinity(), 1.0F}
     }));
-    EXPECT_FALSE(panda::createModelMatrix(panda::Transform {
+    EXPECT_FALSE(panda::math::createModelMatrix(panda::math::Transform {
         .rotation = glm::quat {0.0F, 0.0F, 0.0F, 0.0F}
     }));
-    EXPECT_FALSE(panda::createModelMatrix(panda::Transform {
+    EXPECT_FALSE(panda::math::createModelMatrix(panda::math::Transform {
         .scale = {1.0F, 0.0F, 1.0F}
     }));
-    EXPECT_FALSE(panda::createModelMatrix(panda::Transform {
+    EXPECT_FALSE(panda::math::createModelMatrix(panda::math::Transform {
         .scale = {1.0e-7F, 1.0F, 1.0F}
     }));
 }

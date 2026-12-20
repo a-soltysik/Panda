@@ -5,8 +5,8 @@
 #include <filesystem>
 #include <new>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
-#include <panda/import/Importer.hpp>
+#include <panda/Error.hpp>
+#include <panda/import/Import.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/ResourceManager.hpp>
@@ -53,20 +53,22 @@ auto loadEnvironmentMaps(const detail::ResolvedAssetPaths& paths) -> Result<pand
         environmentMapSizes);
 }
 
-auto createEnvironmentTexture(const ResourceManager& resources,
+auto createEnvironmentTexture(const panda::resources::ResourceManager& resources,
                               const panda::detail::EnvironmentMapMip& mip,
-                              TextureMipPolicy mipPolicy) -> Result<Texture>
+                              panda::resources::TextureMipPolicy mipPolicy) -> Result<panda::resources::Texture>
 {
-    return resources.createTexture({.extent = mip.extent,
-                                    .format = PixelFormat::Rgba16Float,
-                                    .usage = TextureUsage::TransferDestination | TextureUsage::Sampled,
-                                    .mipPolicy = mipPolicy,
-                                    .specularEnvironmentSamplesPerTexel = environmentSpecularSamplesPerTexel,
-                                    .type = TextureType::CubeMap});
+    return resources.createTexture(
+        {.extent = mip.extent,
+         .format = panda::resources::PixelFormat::Rgba16Float,
+         .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+         .mipPolicy = mipPolicy,
+         .specularEnvironmentSamplesPerTexel = environmentSpecularSamplesPerTexel,
+         .type = panda::resources::TextureType::CubeMap});
 }
 
-auto uploadEnvironmentMap(UploadBatch& upload, const Texture& texture, const panda::detail::EnvironmentMapMip& mip)
-    -> Result<void>
+auto uploadEnvironmentMap(panda::submission::UploadBatch& upload,
+                          const panda::resources::Texture& texture,
+                          const panda::detail::EnvironmentMapMip& mip) -> Result<void>
 {
     for (auto face = std::uint32_t {}; face < mip.faces.size(); ++face)
     {
@@ -81,8 +83,8 @@ auto uploadEnvironmentMap(UploadBatch& upload, const Texture& texture, const pan
     return {};
 }
 
-auto uploadEnvironmentMaps(UploadBatch& upload,
-                           const Environment& environment,
+auto uploadEnvironmentMaps(panda::submission::UploadBatch& upload,
+                           const panda::rendering::Environment& environment,
                            const panda::detail::EnvironmentMapData& maps) -> Result<void>
 {
     if (auto result = uploadEnvironmentMap(upload, environment.skybox, maps.skybox); !result)
@@ -101,7 +103,8 @@ auto uploadEnvironmentMaps(UploadBatch& upload,
     return {};
 }
 
-auto waitForEnvironmentUpload(const SubmissionManager& submissions, UploadBatch& upload) -> Result<void>
+auto waitForEnvironmentUpload(const panda::submission::SubmissionManager& submissions,
+                              panda::submission::UploadBatch& upload) -> Result<void>
 {
     auto completion = upload.submit();
     if (!completion)
@@ -113,15 +116,15 @@ auto waitForEnvironmentUpload(const SubmissionManager& submissions, UploadBatch&
     {
         return std::unexpected {std::move(status.error())};
     }
-    if (*status != WaitStatus::Completed)
+    if (*status != panda::submission::WaitStatus::Completed)
     {
         return std::unexpected {makeError(ErrorCode::Timeout, "Environment texture upload timed out")};
     }
     return {};
 }
 
-auto uploadEnvironment(const SubmissionManager& submissions,
-                       const Environment& environment,
+auto uploadEnvironment(const panda::submission::SubmissionManager& submissions,
+                       const panda::rendering::Environment& environment,
                        const panda::detail::EnvironmentMapData& maps) -> Result<void>
 {
     auto upload = submissions.createUploadBatch();
@@ -132,27 +135,29 @@ auto uploadEnvironment(const SubmissionManager& submissions,
     return waitForEnvironmentUpload(submissions, upload);
 }
 
-auto createEnvironment(const ResourceManager& resources,
-                       const SubmissionManager& submissions,
-                       const panda::detail::EnvironmentMapData& maps) -> Result<Environment>
+auto createEnvironment(const panda::resources::ResourceManager& resources,
+                       const panda::submission::SubmissionManager& submissions,
+                       const panda::detail::EnvironmentMapData& maps) -> Result<panda::rendering::Environment>
 {
-    auto skybox = createEnvironmentTexture(resources, maps.skybox, TextureMipPolicy::SingleLevel);
+    auto skybox = createEnvironmentTexture(resources, maps.skybox, panda::resources::TextureMipPolicy::SingleLevel);
     if (!skybox)
     {
         return std::unexpected {std::move(skybox.error())};
     }
-    auto specular =
-        createEnvironmentTexture(resources, maps.specularSource, TextureMipPolicy::GenerateSpecularEnvironment);
+    auto specular = createEnvironmentTexture(resources,
+                                             maps.specularSource,
+                                             panda::resources::TextureMipPolicy::GenerateSpecularEnvironment);
     if (!specular)
     {
         return std::unexpected {std::move(specular.error())};
     }
-    auto diffuse = createEnvironmentTexture(resources, maps.diffuseIrradiance, TextureMipPolicy::SingleLevel);
+    auto diffuse =
+        createEnvironmentTexture(resources, maps.diffuseIrradiance, panda::resources::TextureMipPolicy::SingleLevel);
     if (!diffuse)
     {
         return std::unexpected {std::move(diffuse.error())};
     }
-    auto environment = Environment {
+    auto environment = panda::rendering::Environment {
         .lighting = {.diffuseIrradiance = std::move(*diffuse), .specularRadiance = std::move(*specular)},
         .skybox = std::move(*skybox)
     };
@@ -163,7 +168,8 @@ auto createEnvironment(const ResourceManager& resources,
     return environment;
 }
 
-auto importEnvironment(const Engine& engine, const detail::ResolvedAssetPaths& paths) -> Result<Environment>
+auto importEnvironment(const Engine& engine, const detail::ResolvedAssetPaths& paths)
+    -> Result<panda::rendering::Environment>
 {
     return loadEnvironmentMaps(paths).and_then([&](const panda::detail::EnvironmentMapData& maps) {
         return createEnvironment(engine.getResourceManager(), engine.getSubmissionManager(), maps);
@@ -171,9 +177,9 @@ auto importEnvironment(const Engine& engine, const detail::ResolvedAssetPaths& p
 }
 }
 
-auto Importer::loadEnvironment(const Engine& engine,
-                               const std::filesystem::path& assetRoot,
-                               const std::filesystem::path& sourceFile) -> Result<Environment>
+auto loadEnvironment(const Engine& engine,
+                     const std::filesystem::path& assetRoot,
+                     const std::filesystem::path& sourceFile) -> Result<rendering::Environment>
 {
     if (!engine.isValid())
     {

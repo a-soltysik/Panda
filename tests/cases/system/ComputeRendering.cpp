@@ -10,7 +10,7 @@
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/trigonometric.hpp>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeBatch.hpp>
 #include <panda/compute/ComputeManager.hpp>
 #include <panda/compute/ComputeProgram.hpp>
@@ -18,11 +18,11 @@
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/BufferRange.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
 #include <span>
@@ -35,20 +35,20 @@
 
 namespace
 {
-auto createCamera() -> panda::Result<panda::RenderCamera>
+auto createCamera() -> panda::Result<panda::rendering::RenderCamera>
 {
-    return panda::createRenderCamera({
+    return panda::rendering::createRenderCamera({
         .position = {0.0F, 0.0F, 3.0F},
         .target = {},
         .up = {0.0F, 1.0F, 0.0F},
         .aspectRatio = 1.0F,
-        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(60.0F),
+        .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(60.0F),
                      .nearPlane = 0.1F,
                      .farPlane = 20.0F}
     });
 }
 
-auto createComputeProgram(const panda::Engine& engine) -> panda::ComputeProgram
+auto createComputeProgram(const panda::Engine& engine) -> panda::compute::ComputeProgram
 {
     const auto shader =
         panda::expect(test::compute_shader::findShader("fixtures/shaders/compute_write.comp"), "Find compute shader");
@@ -58,7 +58,7 @@ auto createComputeProgram(const panda::Engine& engine) -> panda::ComputeProgram
                          "Create compute program");
 }
 
-auto createRenderProgram(const panda::Engine& engine) -> panda::GraphicsProgram
+auto createRenderProgram(const panda::Engine& engine) -> panda::rendering::GraphicsProgram
 {
     const auto vertex =
         panda::expect(test::compute_shader::findShader("fixtures/shaders/compute_read.vert"), "Find vertex shader");
@@ -67,29 +67,32 @@ auto createRenderProgram(const panda::Engine& engine) -> panda::GraphicsProgram
     return panda::expect(engine.getResourceManager().createGraphicsProgram({
                              .vertex = {.words = vertex.words,   .label = vertex.key  },
                              .fragment = {.words = fragment.words, .label = fragment.key},
-                             .vertexInput = panda::ShaderVertexInput::Procedural,
-                             .shadow = panda::ShaderShadowMode::None
+                             .vertexInput = panda::rendering::ShaderVertexInput::Procedural,
+                             .shadow = panda::rendering::ShaderShadowMode::None
     }),
                          "Create render program");
 }
 
-auto createBuffer(const panda::Engine& engine) -> panda::Buffer
+auto createBuffer(const panda::Engine& engine) -> panda::resources::Buffer
 {
-    return panda::expect(engine.getResourceManager().createBuffer(
-                             {.sizeBytes = sizeof(glm::vec4),
-                              .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
-                         "Create storage buffer");
+    return panda::expect(
+        engine.getResourceManager().createBuffer(
+            {.sizeBytes = sizeof(glm::vec4),
+             .usage = panda::resources::BufferUsage::Storage | panda::resources::BufferUsage::TransferDestination}),
+        "Create storage buffer");
 }
 
-auto createComputeResources(const panda::Buffer& buffer, std::string name, std::uint64_t size, std::uint64_t offset = 0)
-    -> panda::ComputeResources
+auto createComputeResources(const panda::resources::Buffer& buffer,
+                            std::string name,
+                            std::uint64_t size,
+                            std::uint64_t offset = 0) -> panda::compute::ComputeResources
 {
-    return panda::ComputeResources {std::vector {
-        panda::ComputeBufferBinding {.name = std::move(name),
-                                     .range = {.buffer = buffer, .offsetBytes = offset, .sizeBytes = size}}}};
+    return panda::compute::ComputeResources {std::vector {
+        panda::compute::ComputeBufferBinding {.name = std::move(name),
+                                              .range = {.buffer = buffer, .offsetBytes = offset, .sizeBytes = size}}}};
 }
 
-void uploadInitialColor(const panda::Engine& engine, const panda::Buffer& buffer)
+void uploadInitialColor(const panda::Engine& engine, const panda::resources::Buffer& buffer)
 {
     const auto initialColor = glm::vec4 {0.9F, 0.05F, 0.05F, 1.0F};
     auto upload = engine.getSubmissionManager().createUploadBatch();
@@ -98,21 +101,21 @@ void uploadInitialColor(const panda::Engine& engine, const panda::Buffer& buffer
     std::ignore = panda::expect(upload.submit(), "Submit initial upload");
 }
 
-void expectNoDispatchRejected(panda::ComputeBatch& batch)
+void expectNoDispatchRejected(panda::compute::ComputeBatch& batch)
 {
     const auto noDispatch = batch.submit();
     ASSERT_FALSE(noDispatch);
     EXPECT_EQ(noDispatch.error().code, panda::ErrorCode::InvalidArgument);
 }
 
-void expectMissingPushConstantsRejected(panda::ComputeBatch& batch)
+void expectMissingPushConstantsRejected(panda::compute::ComputeBatch& batch)
 {
     const auto missingPushConstants = batch.dispatch(1, 1, 1);
     ASSERT_FALSE(missingPushConstants);
     EXPECT_EQ(missingPushConstants.error().code, panda::ErrorCode::InvalidArgument);
 }
 
-void setPushConstantsAndSubmit(panda::ComputeBatch& batch, const glm::vec4& color)
+void setPushConstantsAndSubmit(panda::compute::ComputeBatch& batch, const glm::vec4& color)
 {
     ASSERT_TRUE(batch.setPushConstants(std::as_bytes(std::span {&color, std::size_t {1}})));
     ASSERT_TRUE(batch.dispatch(1, 1, 1));
@@ -120,8 +123,8 @@ void setPushConstantsAndSubmit(panda::ComputeBatch& batch, const glm::vec4& colo
 }
 
 void verifyMissingWorkAndPushConstants(const panda::Engine& engine,
-                                       const panda::ComputeProgram& program,
-                                       const panda::ComputeResources& resources)
+                                       const panda::compute::ComputeProgram& program,
+                                       const panda::compute::ComputeResources& resources)
 {
     auto batch = engine.getComputeManager().createBatch(program, resources);
     ASSERT_TRUE(batch) << batch.error().message;
@@ -131,7 +134,7 @@ void verifyMissingWorkAndPushConstants(const panda::Engine& engine,
     setPushConstantsAndSubmit(*batch, initialColor);
 }
 
-void expectInvalidDispatchRejected(panda::ComputeBatch& batch)
+void expectInvalidDispatchRejected(panda::compute::ComputeBatch& batch)
 {
     const auto invalidDispatch = batch.dispatch(0, 1, 1);
     ASSERT_FALSE(invalidDispatch);
@@ -139,8 +142,8 @@ void expectInvalidDispatchRejected(panda::ComputeBatch& batch)
 }
 
 void verifyInvalidDispatch(const panda::Engine& engine,
-                           const panda::ComputeProgram& program,
-                           const panda::Buffer& buffer)
+                           const panda::compute::ComputeProgram& program,
+                           const panda::resources::Buffer& buffer)
 {
     const auto resources = createComputeResources(buffer, "computeResult", buffer.getSizeBytes());
     const auto writeColor = glm::vec4 {0.1F, 0.8F, 0.2F, 1.0F};
@@ -153,8 +156,8 @@ void verifyInvalidDispatch(const panda::Engine& engine,
 }
 
 void verifyInvalidBindingName(const panda::Engine& engine,
-                              const panda::ComputeProgram& program,
-                              const panda::Buffer& buffer)
+                              const panda::compute::ComputeProgram& program,
+                              const panda::resources::Buffer& buffer)
 {
     const auto wrongName = createComputeResources(buffer, "wrongName", buffer.getSizeBytes());
     const auto missingBinding = engine.getComputeManager().createBatch(program, wrongName);
@@ -163,8 +166,8 @@ void verifyInvalidBindingName(const panda::Engine& engine,
 }
 
 void verifyRejectedResource(const panda::Engine& engine,
-                            const panda::ComputeProgram& program,
-                            const panda::ComputeResources& resources,
+                            const panda::compute::ComputeProgram& program,
+                            const panda::compute::ComputeResources& resources,
                             std::string_view errorMessage)
 {
     const auto rejected = engine.getComputeManager().createBatch(program, resources);
@@ -174,10 +177,11 @@ void verifyRejectedResource(const panda::Engine& engine,
 }
 
 void verifyInvalidBufferRanges(const panda::Engine& engine,
-                               const panda::ComputeProgram& program,
-                               const panda::Buffer& buffer)
+                               const panda::compute::ComputeProgram& program,
+                               const panda::resources::Buffer& buffer)
 {
-    const auto emptyBuffer = createComputeResources(panda::Buffer {}, "computeResult", buffer.getSizeBytes());
+    const auto emptyBuffer =
+        createComputeResources(panda::resources::Buffer {}, "computeResult", buffer.getSizeBytes());
     verifyRejectedResource(engine, program, emptyBuffer, "Compute binding needs a valid buffer");
 
     const auto emptyRange = createComputeResources(buffer, "computeResult", 0);
@@ -187,7 +191,7 @@ void verifyInvalidBufferRanges(const panda::Engine& engine,
     verifyRejectedResource(engine, program, outOfBoundsRange, "Compute storage buffer range is invalid");
 }
 
-void verifyForeignBuffer(const panda::Engine& engine, const panda::ComputeProgram& program)
+void verifyForeignBuffer(const panda::Engine& engine, const panda::compute::ComputeProgram& program)
 {
     auto otherEngine = panda::Engine::create({.applicationName = "Panda foreign compute buffer test"});
     ASSERT_TRUE(otherEngine) << otherEngine.error().message;
@@ -216,8 +220,8 @@ void verifyUnsupportedComputeDescriptor(const panda::Engine& engine)
 }
 
 void verifyRejectedBatches(const panda::Engine& engine,
-                           const panda::ComputeProgram& program,
-                           const panda::Buffer& buffer)
+                           const panda::compute::ComputeProgram& program,
+                           const panda::resources::Buffer& buffer)
 {
     const auto resources = createComputeResources(buffer, "computeResult", buffer.getSizeBytes());
     verifyMissingWorkAndPushConstants(engine, program, resources);
@@ -225,7 +229,8 @@ void verifyRejectedBatches(const panda::Engine& engine,
     verifyInvalidBindingName(engine, program, buffer);
 }
 
-auto submitComputeWrite(const panda::Engine& engine, const panda::Buffer& buffer) -> panda::CompletionPoint
+auto submitComputeWrite(const panda::Engine& engine, const panda::resources::Buffer& buffer)
+    -> panda::submission::CompletionPoint
 {
     const auto program = createComputeProgram(engine);
     const auto resources = createComputeResources(buffer, "computeResult", buffer.getSizeBytes());
@@ -237,19 +242,19 @@ auto submitComputeWrite(const panda::Engine& engine, const panda::Buffer& buffer
     return panda::expect(batch.submit(), "Submit compute write");
 }
 
-auto submitAndReleaseComputeOwners(const panda::Engine& engine) -> panda::CompletionPoint
+auto submitAndReleaseComputeOwners(const panda::Engine& engine) -> panda::submission::CompletionPoint
 {
     const auto buffer = createBuffer(engine);
     return submitComputeWrite(engine, buffer);
 }
 
-auto createView(const panda::Engine& engine, const panda::Buffer& buffer) -> panda::RenderView
+auto createView(const panda::Engine& engine, const panda::resources::Buffer& buffer) -> panda::rendering::RenderView
 {
     const auto camera = panda::expect(createCamera(), "Create camera");
     const auto program = createRenderProgram(engine);
-    const auto resources = panda::ShaderResources {std::vector {panda::ShaderResourceBinding {
+    const auto resources = panda::rendering::ShaderResources {std::vector {panda::rendering::ShaderResourceBinding {
         .name = "computeResult",
-        .resource = panda::BufferRange {.buffer = buffer, .sizeBytes = buffer.getSizeBytes()}}}};
+        .resource = panda::resources::BufferRange {.buffer = buffer, .sizeBytes = buffer.getSizeBytes()}}}};
     return {.camera = camera,
             .lights = {},
             .meshes = {},
@@ -259,7 +264,8 @@ auto createView(const panda::Engine& engine, const panda::Buffer& buffer) -> pan
                 {.shaderProgram = program, .shaderResources = resources, .vertexCount = 3, .instanceCount = 1}}};
 }
 
-auto readbackCenter(const panda::Engine& engine, const panda::RenderView& view) -> std::array<std::uint8_t, 4>
+auto readbackCenter(const panda::Engine& engine, const panda::rendering::RenderView& view)
+    -> std::array<std::uint8_t, 4>
 {
     constexpr auto targetExtent = glm::uvec2 {24, 24};
     const auto target = panda::expect(engine.getResourceManager().createOffscreenTarget({.extent = targetExtent}),
@@ -273,7 +279,7 @@ auto readbackCenter(const panda::Engine& engine, const panda::RenderView& view) 
     const auto waited = panda::expect(
         engine.getSubmissionManager().waitCompletion(request.getCompletionPoint(), std::chrono::seconds {10}),
         "Wait for compute readback");
-    panda::expect(waited == panda::WaitStatus::Completed, "Compute readback did not complete");
+    panda::expect(waited == panda::submission::WaitStatus::Completed, "Compute readback did not complete");
     auto maybeImage = panda::expect(request.tryRead(), "Read compute output");
     const auto& image = panda::expect(maybeImage, "Compute output is not ready");
     const auto offset = ((static_cast<std::size_t>(12) * image.extent.x) + 12U) * 4U;
@@ -304,8 +310,8 @@ auto verifyComputeProgramHandleIdentity(const panda::Engine& engine) -> bool
         return false;
     }
     expectSameHandleIdentity(movedComputeProgram, computeProgram);
-    movedComputeProgram = panda::ComputeProgram {};
-    expectSameHandleIdentity(movedComputeProgram, panda::ComputeProgram {});
+    movedComputeProgram = panda::compute::ComputeProgram {};
+    expectSameHandleIdentity(movedComputeProgram, panda::compute::ComputeProgram {});
     return !movedComputeProgram.isValid();
 }
 
@@ -343,7 +349,7 @@ TEST(ComputeRenderingSystem, MakesStorageWritesVisibleToCameraShadersAndCpuReadb
     const auto releasedOwners = submitAndReleaseComputeOwners(*engine);
     const auto wait = engine->getSubmissionManager().waitCompletion(releasedOwners, std::chrono::seconds {5});
     ASSERT_TRUE(wait) << wait.error().message;
-    EXPECT_EQ(*wait, panda::WaitStatus::Completed);
+    EXPECT_EQ(*wait, panda::submission::WaitStatus::Completed);
 
     std::ignore = submitAndReleaseComputeOwners(*engine);
 }

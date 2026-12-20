@@ -3,6 +3,7 @@ if(TARGET Panda::Cuda)
     enable_language(CUDA)
 endif()
 
+add_subdirectory(minimal_frame)
 add_subdirectory(simple_scene)
 add_subdirectory(application)
 add_subdirectory(scene_hierarchy)

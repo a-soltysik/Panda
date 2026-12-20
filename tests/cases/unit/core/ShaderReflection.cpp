@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <span>
 #include <string>
 #include <vector>

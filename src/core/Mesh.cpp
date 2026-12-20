@@ -15,7 +15,7 @@
 #include "ResourceId.hpp"
 #include "vulkan/resources/MeshResource.hpp"
 
-namespace panda
+namespace panda::resources
 {
 Mesh::Mesh() = default;
 Mesh::Mesh(const Mesh& other) = default;
@@ -55,9 +55,10 @@ auto Mesh::getVertexStrideBytes() const noexcept -> std::uint32_t
     return _resource ? _resource->getLayout().getVertexStride() : 0;
 }
 
-auto Mesh::getVertexAttributes() const noexcept -> std::span<const VertexAttribute>
+auto Mesh::getVertexAttributes() const noexcept -> std::span<const panda::geometry::VertexAttribute>
 {
-    return _resource ? std::span {_resource->getLayout().getVertexAttributes()} : std::span<const VertexAttribute> {};
+    return _resource ? std::span {_resource->getLayout().getVertexAttributes()}
+                     : std::span<const panda::geometry::VertexAttribute> {};
 }
 
 auto Mesh::getVertexSizeBytes() const noexcept -> std::uint64_t
@@ -85,7 +86,7 @@ auto Mesh::getIndexSizeBytes() const noexcept -> std::uint64_t
 
 namespace std
 {
-auto hash<panda::Mesh>::operator()(const panda::Mesh& mesh) const noexcept -> std::size_t
+auto hash<panda::resources::Mesh>::operator()(const panda::resources::Mesh& mesh) const noexcept -> std::size_t
 {
     return hash<const void*> {}(mesh._resource.get());
 }

@@ -12,7 +12,7 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -164,45 +164,49 @@ auto isValidSettings(const SceneSettings& settings) -> bool
            std::isfinite(settings.ambientIntensity) && settings.ambientIntensity >= 0.0F &&
            std::isfinite(settings.environmentIntensity) && settings.environmentIntensity >= 0.0F &&
            isFiniteColor(settings.backgroundColor) && isNonnegative(settings.backgroundColor) &&
-           (settings.requestedSampleCount == SampleCount::One || settings.requestedSampleCount == SampleCount::Two ||
-            settings.requestedSampleCount == SampleCount::Four);
+           (settings.requestedSampleCount == panda::rendering::SampleCount::One ||
+            settings.requestedSampleCount == panda::rendering::SampleCount::Two ||
+            settings.requestedSampleCount == panda::rendering::SampleCount::Four);
 }
 
 auto isValidMaterialValues(const SceneMaterialDocument& material) -> bool
 {
-    return (material.model == MaterialModel::Lit || material.model == MaterialModel::Unlit) &&
+    return (material.model == panda::rendering::MaterialModel::Lit ||
+            material.model == panda::rendering::MaterialModel::Unlit) &&
            isFiniteColor(material.baseColor) && isNonnegative(material.baseColor) && isFiniteColor(material.emissive) &&
            isNonnegative(material.emissive) && std::isfinite(material.normalScale) &&
            std::isfinite(material.metallic) && std::isfinite(material.roughness) &&
            std::isfinite(material.alphaCutoff) && material.alphaCutoff >= 0.0F && material.alphaCutoff <= 1.0F &&
            std::isfinite(material.occlusionStrength) &&
-           (material.renderFace == RenderFace::Front || material.renderFace == RenderFace::Back ||
-            material.renderFace == RenderFace::Both) &&
-           (material.alphaMode == AlphaMode::Opaque || material.alphaMode == AlphaMode::Mask ||
-            material.alphaMode == AlphaMode::Blend);
+           (material.renderFace == panda::rendering::RenderFace::Front ||
+            material.renderFace == panda::rendering::RenderFace::Back ||
+            material.renderFace == panda::rendering::RenderFace::Both) &&
+           (material.alphaMode == panda::rendering::AlphaMode::Opaque ||
+            material.alphaMode == panda::rendering::AlphaMode::Mask ||
+            material.alphaMode == panda::rendering::AlphaMode::Blend);
 }
 
 struct MaterialTextureField
 {
-    Texture Material::* resource;
+    panda::resources::Texture panda::rendering::Material::* resource;
     std::optional<AssetId> SceneMaterialDocument::* asset;
     std::string_view name;
 };
 
 constexpr auto materialTextureFields = std::array {
-    MaterialTextureField {.resource = &Material::baseColorTexture,
+    MaterialTextureField {.resource = &panda::rendering::Material::baseColorTexture,
                           .asset = &SceneMaterialDocument::baseColorTextureAssetId,
                           .name = ".baseColorTexture"        },
-    MaterialTextureField {.resource = &Material::metallicRoughnessTexture,
+    MaterialTextureField {.resource = &panda::rendering::Material::metallicRoughnessTexture,
                           .asset = &SceneMaterialDocument::metallicRoughnessTextureAssetId,
                           .name = ".metallicRoughnessTexture"},
-    MaterialTextureField {.resource = &Material::emissiveTexture,
+    MaterialTextureField {.resource = &panda::rendering::Material::emissiveTexture,
                           .asset = &SceneMaterialDocument::emissiveTextureAssetId,
                           .name = ".emissiveTexture"         },
-    MaterialTextureField {.resource = &Material::normalTexture,
+    MaterialTextureField {.resource = &panda::rendering::Material::normalTexture,
                           .asset = &SceneMaterialDocument::normalTextureAssetId,
                           .name = ".normalTexture"           },
-    MaterialTextureField {.resource = &Material::occlusionTexture,
+    MaterialTextureField {.resource = &panda::rendering::Material::occlusionTexture,
                           .asset = &SceneMaterialDocument::occlusionTextureAssetId,
                           .name = ".occlusionTexture"        },
 };
@@ -227,7 +231,7 @@ auto optionalResource(const std::optional<AssetId>& id, const AssetLookup& looku
     return id ? getAsset<Resource>(lookup, *id, path) : Result<Resource> {Resource {}};
 }
 
-auto exportMaterialAssets(const Material& material,
+auto exportMaterialAssets(const panda::rendering::Material& material,
                           SceneMaterialDocument& document,
                           AssetExport& assets,
                           std::string_view path) -> Result<void>
@@ -255,8 +259,10 @@ auto exportMaterialAssets(const Material& material,
     return {};
 }
 
-auto materialToDocument(MaterialId id, const Material& material, AssetExport& assets, std::string_view path)
-    -> Result<SceneMaterialDocument>
+auto materialToDocument(MaterialId id,
+                        const panda::rendering::Material& material,
+                        AssetExport& assets,
+                        std::string_view path) -> Result<SceneMaterialDocument>
 {
     auto result = SceneMaterialDocument {.id = id,
                                          .model = material.model,
@@ -288,22 +294,24 @@ auto materialToDocument(MaterialId id, const Material& material, AssetExport& as
 }
 
 auto restoreMaterialAssets(const SceneMaterialDocument& source,
-                           Material& material,
+                           panda::rendering::Material& material,
                            const AssetLookup& lookup,
                            std::string_view path) -> Result<void>
 {
     for (const auto& field : materialTextureFields)
     {
-        auto texture =
-            optionalResource<Texture>(source.*field.asset, lookup, std::string {path} + std::string {field.name});
+        auto texture = optionalResource<panda::resources::Texture>(source.*field.asset,
+                                                                   lookup,
+                                                                   std::string {path} + std::string {field.name});
         if (!texture)
         {
             return std::unexpected {texture.error()};
         }
         material.*field.resource = std::move(*texture);
     }
-    auto program =
-        optionalResource<GraphicsProgram>(source.shaderProgramAssetId, lookup, std::string {path} + ".shaderProgram");
+    auto program = optionalResource<panda::rendering::GraphicsProgram>(source.shaderProgramAssetId,
+                                                                       lookup,
+                                                                       std::string {path} + ".shaderProgram");
     if (!program)
     {
         return std::unexpected {program.error()};
@@ -313,25 +321,25 @@ auto restoreMaterialAssets(const SceneMaterialDocument& source,
 }
 
 auto materialFromDocument(const SceneMaterialDocument& source, const AssetLookup& lookup, std::string_view path)
-    -> Result<Material>
+    -> Result<panda::rendering::Material>
 {
-    auto material = Material {.model = source.model,
-                              .baseColor = source.baseColor,
-                              .baseColorTexture = {},
-                              .metallicRoughnessTexture = {},
-                              .emissiveTexture = {},
-                              .normalTexture = {},
-                              .normalScale = source.normalScale,
-                              .emissive = source.emissive,
-                              .metallic = source.metallic,
-                              .roughness = source.roughness,
-                              .renderFace = source.renderFace,
-                              .alphaMode = source.alphaMode,
-                              .alphaCutoff = source.alphaCutoff,
-                              .occlusionTexture = {},
-                              .occlusionStrength = source.occlusionStrength,
-                              .shaderProgram = {},
-                              .shaderResources = {}};
+    auto material = panda::rendering::Material {.model = source.model,
+                                                .baseColor = source.baseColor,
+                                                .baseColorTexture = {},
+                                                .metallicRoughnessTexture = {},
+                                                .emissiveTexture = {},
+                                                .normalTexture = {},
+                                                .normalScale = source.normalScale,
+                                                .emissive = source.emissive,
+                                                .metallic = source.metallic,
+                                                .roughness = source.roughness,
+                                                .renderFace = source.renderFace,
+                                                .alphaMode = source.alphaMode,
+                                                .alphaCutoff = source.alphaCutoff,
+                                                .occlusionTexture = {},
+                                                .occlusionStrength = source.occlusionStrength,
+                                                .shaderProgram = {},
+                                                .shaderResources = {}};
     const auto restored = restoreMaterialAssets(source, material, lookup, path);
     if (!restored)
     {
@@ -340,9 +348,9 @@ auto materialFromDocument(const SceneMaterialDocument& source, const AssetLookup
     return material;
 }
 
-auto isDefaultMaterial(const Material& material) -> bool
+auto isDefaultMaterial(const panda::rendering::Material& material) -> bool
 {
-    const auto defaults = Material {};
+    const auto defaults = panda::rendering::Material {};
     return material.model == defaults.model && material.baseColor == defaults.baseColor &&
            !material.baseColorTexture.isValid() && !material.metallicRoughnessTexture.isValid() &&
            !material.emissiveTexture.isValid() && !material.normalTexture.isValid() &&
@@ -510,7 +518,7 @@ struct ObjectRestoration
 auto attachDocumentMesh(const SceneMeshDocument& document, const Entity& entity, const ObjectRestoration& restoration)
     -> Result<void>
 {
-    auto mesh = getAsset<Mesh>(restoration.lookup, document.assetId, "mesh");
+    auto mesh = getAsset<panda::resources::Mesh>(restoration.lookup, document.assetId, "mesh");
     if (!mesh)
     {
         return std::unexpected {mesh.error()};
@@ -578,7 +586,7 @@ auto restoreDefaultMaterial(const std::vector<SceneObjectDocument>& objects, Sce
         return studioMaterialId;
     }
     // Older files could use the original default values independently of the Studio entry.
-    return scene.createMaterial(Material {});
+    return scene.createMaterial(panda::rendering::Material {});
 }
 
 auto restoreComponents(const std::vector<SceneObjectDocument>& objects,
@@ -637,21 +645,25 @@ auto restoreActiveCamera(const SceneDocument& document, const ObjectMap& entitie
 }
 
 auto restoreEnvironment(const std::optional<SceneEnvironmentDocument>& document, const AssetLookup& lookup)
-    -> Result<std::optional<EnvironmentLighting>>
+    -> Result<std::optional<panda::rendering::EnvironmentLighting>>
 {
     if (!document)
     {
-        return std::optional<EnvironmentLighting> {};
+        return std::optional<panda::rendering::EnvironmentLighting> {};
     }
-    auto diffuse =
-        getAsset<Texture>(lookup, document->diffuseIrradianceAssetId, "environment.diffuseIrradianceAssetId");
-    auto specular = getAsset<Texture>(lookup, document->specularRadianceAssetId, "environment.specularRadianceAssetId");
+    auto diffuse = getAsset<panda::resources::Texture>(lookup,
+                                                       document->diffuseIrradianceAssetId,
+                                                       "environment.diffuseIrradianceAssetId");
+    auto specular = getAsset<panda::resources::Texture>(lookup,
+                                                        document->specularRadianceAssetId,
+                                                        "environment.specularRadianceAssetId");
     if (!diffuse || !specular)
     {
         return std::unexpected {!diffuse ? diffuse.error() : specular.error()};
     }
     return std::optional {
-        EnvironmentLighting {.diffuseIrradiance = std::move(*diffuse), .specularRadiance = std::move(*specular)}
+        panda::rendering::EnvironmentLighting {.diffuseIrradiance = std::move(*diffuse),
+                                               .specularRadiance = std::move(*specular)}
     };
 }
 
@@ -661,7 +673,7 @@ auto restoreSkybox(const std::optional<AssetId>& assetId, const AssetLookup& loo
     {
         return {};
     }
-    auto skybox = getAsset<Texture>(lookup, *assetId, "skybox");
+    auto skybox = getAsset<panda::resources::Texture>(lookup, *assetId, "skybox");
     if (!skybox)
     {
         return std::unexpected {skybox.error()};
@@ -687,7 +699,7 @@ auto restoreSceneResources(const SceneDocument& document, const AssetLookup& loo
     return restoreSkybox(document.skyboxAssetId, lookup, scene);
 }
 
-auto exportEnvironment(const std::optional<EnvironmentLighting>& environment, AssetExport& assets)
+auto exportEnvironment(const std::optional<panda::rendering::EnvironmentLighting>& environment, AssetExport& assets)
     -> Result<std::optional<SceneEnvironmentDocument>>
 {
     if (!environment)
@@ -705,7 +717,7 @@ auto exportEnvironment(const std::optional<EnvironmentLighting>& environment, As
     };
 }
 
-auto exportMaterials(const std::map<std::uint64_t, Material>& materials, AssetExport& assets)
+auto exportMaterials(const std::map<std::uint64_t, panda::rendering::Material>& materials, AssetExport& assets)
     -> Result<std::vector<SceneMaterialDocument>>
 {
     auto records = std::vector<SceneMaterialDocument> {};

@@ -8,7 +8,7 @@
 #include <glm/vec2.hpp>
 #include <memory>
 
-namespace panda
+namespace panda::rendering
 {
 class OffscreenTarget;
 }
@@ -16,23 +16,27 @@ class OffscreenTarget;
 namespace std
 {
 template <>
-struct hash<panda::OffscreenTarget>;
+struct hash<panda::rendering::OffscreenTarget>;
 }
 
-namespace panda
-{
-class ResourceManager;
-
-namespace detail
+namespace panda::detail
 {
 class OffscreenTargetResource;
 }
+
+namespace panda::resources
+{
+class ResourceManager;
+}
+
+namespace panda::rendering
+{
 
 /// @brief Fixed-format offscreen color target creation parameters.
 struct OffscreenTargetDesc
 {
     /// Nonzero target extent in pixels; x is width and y is height.
-    glm::uvec2 extent {};
+    glm::uvec2 extent;
 };
 
 /// @brief Copyable owner of a single-sample SDR offscreen color target. Engine
@@ -61,11 +65,11 @@ public:
     [[nodiscard]] auto operator==(const OffscreenTarget& other) const noexcept -> bool;
 
 private:
-    friend class ResourceManager;
-    friend class detail::OffscreenTargetResource;
-    friend struct std::hash<panda::OffscreenTarget>;
-    explicit OffscreenTarget(std::shared_ptr<detail::OffscreenTargetResource> resource);
-    std::shared_ptr<detail::OffscreenTargetResource> _resource;
+    friend class resources::ResourceManager;
+    friend class panda::detail::OffscreenTargetResource;
+    friend struct std::hash<panda::rendering::OffscreenTarget>;
+    explicit OffscreenTarget(std::shared_ptr<panda::detail::OffscreenTargetResource> resource);
+    std::shared_ptr<panda::detail::OffscreenTargetResource> _resource;
 };
 }
 
@@ -73,11 +77,11 @@ namespace std
 {
 template <>
 /// @brief Hashes OffscreenTarget handles for unordered containers.
-struct hash<panda::OffscreenTarget>
+struct hash<panda::rendering::OffscreenTarget>
 {
     /// @brief Computes a hash consistent with OffscreenTarget equality.
     /// @param target OffscreenTarget handle to hash.
     /// @return Hash value for the target resource identity.
-    [[nodiscard]] auto operator()(const panda::OffscreenTarget& target) const noexcept -> std::size_t;
+    [[nodiscard]] auto operator()(const panda::rendering::OffscreenTarget& target) const noexcept -> std::size_t;
 };
 }

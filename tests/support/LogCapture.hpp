@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <memory>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <vector>
 
 namespace panda::test

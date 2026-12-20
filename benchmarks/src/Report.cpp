@@ -39,23 +39,23 @@ auto presentationModeName(panda::EngineOptions::PresentationMode mode) -> std::s
     return "unknown";
 }
 
-auto textureFilteringPresetName(panda::TextureFilteringPreset preset) -> std::string
+auto textureFilteringPresetName(panda::rendering::TextureFilteringPreset preset) -> std::string
 {
     switch (preset)
     {
-    case panda::TextureFilteringPreset::Nearest:
+    case panda::rendering::TextureFilteringPreset::Nearest:
         return "nearest";
-    case panda::TextureFilteringPreset::Bilinear:
+    case panda::rendering::TextureFilteringPreset::Bilinear:
         return "bilinear";
-    case panda::TextureFilteringPreset::Trilinear:
+    case panda::rendering::TextureFilteringPreset::Trilinear:
         return "trilinear";
-    case panda::TextureFilteringPreset::Anisotropic2x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic2x:
         return "anisotropic-2x";
-    case panda::TextureFilteringPreset::Anisotropic4x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic4x:
         return "anisotropic-4x";
-    case panda::TextureFilteringPreset::Anisotropic8x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic8x:
         return "anisotropic-8x";
-    case panda::TextureFilteringPreset::Anisotropic16x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic16x:
         return "anisotropic-16x";
     }
     return "unknown";
@@ -78,7 +78,7 @@ auto statisticsJson(const std::optional<SampleStatistics>& statistics) -> Json
     };
 }
 
-auto frameSampleJson(const panda::FramePerformanceSample& sample) -> Json
+auto frameSampleJson(const panda::rendering::FramePerformanceSample& sample) -> Json
 {
     return Json {
         {"frameIndex",                            sample.frameIndex                                },
@@ -214,7 +214,7 @@ auto aggregateJson(const Report& report) -> std::optional<Json>
     {
         return std::nullopt;
     }
-    auto samples = std::vector<panda::FramePerformanceSample> {};
+    auto samples = std::vector<panda::rendering::FramePerformanceSample> {};
     auto worstCpu = std::optional<std::chrono::nanoseconds> {};
     auto worstGpu = std::optional<std::chrono::nanoseconds> {};
     for (const auto& run : report.runs)

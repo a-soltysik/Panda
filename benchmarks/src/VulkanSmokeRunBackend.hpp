@@ -6,7 +6,7 @@
 #include <panda/Engine.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/submission/CompletionPoint.hpp>
-#include <panda/tools/gui/Window.hpp>
+#include <panda/window/Window.hpp>
 
 #include "SmokeRunBackend.hpp"
 
@@ -22,13 +22,13 @@ public:
     [[nodiscard]] auto effectiveAnisotropy() const noexcept -> float override;
     [[nodiscard]] auto submitFrame() -> std::expected<FrameStatus, Failure> override;
     [[nodiscard]] auto takeAvailableSamples()
-        -> std::expected<std::vector<panda::FramePerformanceSample>, Failure> override;
+        -> std::expected<std::vector<panda::rendering::FramePerformanceSample>, Failure> override;
     [[nodiscard]] auto processInput() -> std::expected<void, Failure> override;
     [[nodiscard]] auto waitForLastFrame(std::chrono::nanoseconds timeout) -> std::expected<void, Failure> override;
     void teardown() override;
 
 private:
-    [[nodiscard]] auto checkedWindow() const -> const panda::tools::Window&;
+    [[nodiscard]] auto checkedWindow() const -> const panda::window::Window&;
     [[nodiscard]] auto checkedEngine() -> panda::Engine&;
     [[nodiscard]] auto createWindow(const Options& options) -> std::expected<void, Failure>;
     [[nodiscard]] auto createEngine(const Options& options) -> std::expected<void, Failure>;
@@ -39,10 +39,10 @@ private:
     [[nodiscard]] auto createSmokeScene(glm::uvec2 extent, const Options& options) -> std::expected<void, Failure>;
     [[nodiscard]] auto createReferenceScene(glm::uvec2 extent) -> std::expected<void, Failure>;
 
-    std::optional<panda::tools::Window> _window;
+    std::optional<panda::window::Window> _window;
     std::optional<panda::Engine> _engine;
-    panda::RenderView _view;
-    panda::CompletionPoint _lastCompletion;
+    panda::rendering::RenderView _view;
+    panda::submission::CompletionPoint _lastCompletion;
     std::uint32_t _effectiveSampleCount {1};
     float _effectiveAnisotropy {1.0F};
 };

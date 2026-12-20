@@ -7,10 +7,10 @@
 #include <expected>
 #include <memory>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/cuda/Cuda.hpp>
-#include <panda/cuda/CudaSession.hpp>
-#include <panda/cuda/SharedCudaBuffer.hpp>
+#include <panda/cuda/Session.hpp>
+#include <panda/cuda/SharedBuffer.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/interop/ExternalBuffer.hpp>
 #include <panda/resources/Buffer.hpp>
@@ -23,13 +23,13 @@
 
 namespace demo::compute
 {
-CudaBackend::CudaBackend(panda::Engine& engine, panda::cuda::SharedCudaBuffer buffer)
+CudaBackend::CudaBackend(panda::Engine& engine, panda::cuda::SharedBuffer buffer)
     : _engine {engine},
       _buffer {std::move(buffer)}
 {
 }
 
-auto CudaBackend::getBuffer() const -> panda::Buffer
+auto CudaBackend::getBuffer() const -> panda::resources::Buffer
 {
     return _buffer.getBuffer();
 }
@@ -66,12 +66,13 @@ auto createCudaBackend(panda::Engine& engine) -> std::unique_ptr<ComputeBackend>
 {
     const auto availability = panda::expect(panda::cuda::queryAvailability(), "Query CUDA availability");
     panda::expect(availability == panda::cuda::Availability::Available, "CUDA runtime is unavailable");
-    auto session = panda::expect(panda::cuda::CudaSession::create(engine.getDeviceInfo().deviceUuid),
-                                 "Create matching CUDA session");
-    auto external = panda::expect(engine.getExternalBufferManager().createBuffer(
-                                      {.sizeBytes = sizeof(ParticleData) * particleCount,
-                                       .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
-                                  "Create shared instance buffer");
+    auto session =
+        panda::expect(panda::cuda::Session::create(engine.getDeviceInfo().deviceUuid), "Create matching CUDA session");
+    auto external = panda::expect(
+        engine.getExternalBufferManager().createBuffer(
+            {.sizeBytes = sizeof(ParticleData) * particleCount,
+             .usage = panda::resources::BufferUsage::Storage | panda::resources::BufferUsage::TransferDestination}),
+        "Create shared instance buffer");
     panda::expect(external.hasSemaphore(), "CUDA compute needs an exported timeline semaphore");
     auto imported = panda::expect(session.importBuffer(std::move(external)), "Import instance buffer into CUDA");
     auto backend = std::make_unique<CudaBackend>(engine, std::move(imported));

@@ -12,7 +12,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
@@ -57,7 +57,7 @@ struct FrameExecutionCreateInfo
     ::panda::detail::SubmissionQueue& submissions;
     resources::MemoryPool* pool {nullptr};
     ::panda::detail::PerformanceManagerImpl* performance {nullptr};
-    std::shared_ptr<TextureFilteringPreset> textureFilteringPreset;
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> textureFilteringPreset;
     std::uint32_t maxLights;
     /// First query slot in the shared PerformanceManager array; separate executors need disjoint ranges.
     std::size_t performanceSlotBase {0};
@@ -79,16 +79,16 @@ public:
 
     [[nodiscard]] auto prepareOutput(vk::Extent2D extent,
                                      vk::Format colorFormat,
-                                     const RenderView& view,
+                                     const panda::rendering::RenderView& view,
                                      std::optional<vk::Format> additionalOutputFormat = {}) -> Result<void>;
     [[nodiscard]] auto prepareSlot(std::size_t index,
-                                   const RenderView& view,
+                                   const panda::rendering::RenderView& view,
                                    std::shared_ptr<::panda::detail::OffscreenTargetResource> target = {})
         -> std::expected<void, Error>;
     [[nodiscard]] auto beginCommands(std::size_t index) -> std::expected<void, Error>;
     [[nodiscard]] auto recordContent(std::size_t index,
                                      const FrameOutput& output,
-                                     const RenderView& view,
+                                     const panda::rendering::RenderView& view,
                                      const FrameOutput* additionalOutput = nullptr) -> std::expected<void, Error>;
     [[nodiscard]] auto endCommands(std::size_t index) -> std::expected<void, Error>;
     [[nodiscard]] auto command(std::size_t index) const -> vk::CommandBuffer;
@@ -97,8 +97,9 @@ public:
     void discardUnsubmittedInputs(std::size_t index);
     [[nodiscard]] auto drain() -> std::expected<void, Error>;
     [[nodiscard]] auto isGpuTimestampSamplingEnabled() const noexcept -> bool;
-    [[nodiscard]] auto getSampleCount(const RenderView& view) const noexcept -> SampleCount;
-    [[nodiscard]] auto getEffectiveAnisotropy(const RenderView& view) const noexcept -> float;
+    [[nodiscard]] auto getSampleCount(const panda::rendering::RenderView& view) const noexcept
+        -> panda::rendering::SampleCount;
+    [[nodiscard]] auto getEffectiveAnisotropy(const panda::rendering::RenderView& view) const noexcept -> float;
 
 private:
     struct ExecutionSlot
@@ -107,33 +108,34 @@ private:
         vk::CommandBuffer command;
         std::uint64_t lastCompletion {0};
         std::chrono::nanoseconds cpuFrameSlotWaitDuration {};
-        std::vector<Mesh> retainedMeshes;
-        std::vector<Texture> retainedTextures;
+        std::vector<panda::resources::Mesh> retainedMeshes;
+        std::vector<panda::resources::Texture> retainedTextures;
         std::shared_ptr<::panda::detail::OffscreenTargetResource> retainedTarget;
     };
 
     explicit FrameExecution(const FrameExecutionCreateInfo& info);
 
     [[nodiscard]] auto initialize() -> std::expected<void, Error>;
-    [[nodiscard]] auto initializeRenderer(vk::Extent2D extent, vk::Format colorFormat, SampleCount requested)
-        -> Result<void>;
-    [[nodiscard]] auto prepareRenderer(vk::Extent2D extent, SampleCount requested) -> Result<void>;
-    [[nodiscard]] auto resizeRenderer(vk::Extent2D extent, SampleCount requested) -> Result<void>;
+    [[nodiscard]] auto initializeRenderer(vk::Extent2D extent,
+                                          vk::Format colorFormat,
+                                          panda::rendering::SampleCount requested) -> Result<void>;
+    [[nodiscard]] auto prepareRenderer(vk::Extent2D extent, panda::rendering::SampleCount requested) -> Result<void>;
+    [[nodiscard]] auto resizeRenderer(vk::Extent2D extent, panda::rendering::SampleCount requested) -> Result<void>;
     [[nodiscard]] auto initializeToneMapping() -> Result<void>;
     [[nodiscard]] auto setToneMappingInputViews() -> Result<void>;
     [[nodiscard]] auto prepareToneMappingOutputs(vk::Format colorFormat,
                                                  std::optional<vk::Format> additionalOutputFormat) -> Result<void>;
     [[nodiscard]] static auto retainViewResources(ExecutionSlot& slot,
-                                                  const RenderView& view,
+                                                  const panda::rendering::RenderView& view,
                                                   std::shared_ptr<::panda::detail::OffscreenTargetResource> target)
         -> std::expected<void, Error>;
     [[nodiscard]] auto recordViewContent(std::size_t index,
                                          const FrameOutput& output,
-                                         const RenderView& view,
+                                         const panda::rendering::RenderView& view,
                                          const FrameOutput* additionalOutput) -> std::expected<void, Error>;
     [[nodiscard]] auto recordRendererView(std::size_t index,
                                           const FrameOutput& output,
-                                          const RenderView& view,
+                                          const panda::rendering::RenderView& view,
                                           const FrameOutput* additionalOutput) -> std::expected<void, Error>;
     void recordToneMappingOutputs(const ExecutionSlot& slot,
                                   std::size_t index,
@@ -147,7 +149,7 @@ private:
     ::panda::detail::SubmissionQueue& _submissions;
     resources::MemoryPool* _pool;
     ::panda::detail::PerformanceManagerImpl* _performance;
-    std::shared_ptr<TextureFilteringPreset> _textureFilteringPreset;
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> _textureFilteringPreset;
     std::uint32_t _maxLights;
     std::size_t _performanceSlotBase;
     std::unique_ptr<renderer::MeshRenderer> _renderer;

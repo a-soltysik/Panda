@@ -14,8 +14,8 @@
 #include <new>
 #include <optional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
-#include <panda/import/Importer.hpp>
+#include <panda/Error.hpp>
+#include <panda/import/Import.hpp>
 #include <panda/math/Transform.hpp>
 #include <panda/resources/Texture.hpp>
 #include <span>
@@ -41,6 +41,14 @@ struct ImportedAssetData
     std::vector<ImportedMaterial> materials;
     std::vector<ImportWarning> warnings;
 };
+
+struct ImportedAssetFactory
+{
+    [[nodiscard]] static auto create(ImportedAssetData asset) -> ImportedAsset
+    {
+        return ImportedAsset {std::move(asset)};
+    }
+};
 }
 
 namespace
@@ -49,7 +57,7 @@ using detail::CpuAsset;
 using detail::ImportedAssetData;
 using detail::ResolvedAssetPaths;
 
-auto nodeTransform(const aiMatrix4x4& matrix) -> Transform
+auto nodeTransform(const aiMatrix4x4& matrix) -> math::Transform
 {
     auto scale = aiVector3D {};
     auto rotation = aiQuaternion {};
@@ -182,7 +190,7 @@ auto bindTextures(const ImportedAssetData& asset, detail::CpuMaterial& material)
     const auto get = [&asset](const std::optional<std::string>& selector) {
         const auto texture =
             selector ? std::ranges::find(asset.textures, *selector, &ImportedTexture::selector) : asset.textures.end();
-        return texture != asset.textures.end() ? texture->texture : Texture {};
+        return texture != asset.textures.end() ? texture->texture : panda::resources::Texture {};
     };
     auto& values = material.imported.material;
     values.baseColorTexture = get(material.textures.baseColor);
@@ -316,10 +324,10 @@ auto ImportedAsset::getWarnings() const noexcept -> std::span<const ImportWarnin
     return _warnings;
 }
 
-auto Importer::loadModel(const Engine& engine,
-                         const std::filesystem::path& assetRoot,
-                         const std::filesystem::path& sourceFile,
-                         const ImportOptions& options) -> Result<ImportedAsset>
+auto loadModel(const Engine& engine,
+               const std::filesystem::path& assetRoot,
+               const std::filesystem::path& sourceFile,
+               const ImportOptions& options) -> Result<ImportedAsset>
 {
     if (!engine.isValid())
     {
@@ -327,7 +335,7 @@ auto Importer::loadModel(const Engine& engine,
     }
     return loadAssetWithErrorTranslation(engine, assetRoot, sourceFile, options)
         .transform([](detail::ImportedAssetData&& asset) {
-            return ImportedAsset {std::move(asset)};
+            return detail::ImportedAssetFactory::create(std::move(asset));
         });
 }
 

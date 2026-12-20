@@ -2,7 +2,7 @@
 
 #include <glm/ext/vector_float3.hpp>
 #include <optional>
-#include <panda/physics/PhysicsWorld.hpp>
+#include <panda/physics/World.hpp>
 
 namespace panda::physics::detail
 {

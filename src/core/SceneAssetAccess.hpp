@@ -10,9 +10,9 @@ namespace panda::detail
 class SceneAssetAccess final
 {
 public:
-    [[nodiscard]] static auto getOrigin(const Mesh& mesh) -> const SceneAssetOrigin*;
-    [[nodiscard]] static auto getOrigin(const Texture& texture) -> const SceneAssetOrigin*;
-    static void setOrigin(const Mesh& mesh, SceneAssetOrigin origin);
-    static void setOrigin(const Texture& texture, SceneAssetOrigin origin);
+    [[nodiscard]] static auto getOrigin(const panda::resources::Mesh& mesh) -> const SceneAssetOrigin*;
+    [[nodiscard]] static auto getOrigin(const panda::resources::Texture& texture) -> const SceneAssetOrigin*;
+    static void setOrigin(const panda::resources::Mesh& mesh, SceneAssetOrigin origin);
+    static void setOrigin(const panda::resources::Texture& texture, SceneAssetOrigin origin);
 };
 }

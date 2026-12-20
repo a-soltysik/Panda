@@ -4,7 +4,7 @@
 #include <utility>
 #include <vector>
 
-namespace panda
+namespace panda::compute
 {
 ComputeResources::ComputeResources(std::vector<ComputeBufferBinding> bindings)
     : _bindings {std::make_shared<const std::vector<ComputeBufferBinding>>(std::move(bindings))}

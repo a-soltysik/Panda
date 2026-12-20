@@ -23,7 +23,7 @@
 #include <optional>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/interop/ExternalBufferManager.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
@@ -34,6 +34,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -61,20 +62,21 @@ struct TimestampScenario
 
 struct BorrowedEngineServices
 {
-    const panda::ResourceManager* resourceManager {nullptr};
-    const panda::SubmissionManager* submissionManager {nullptr};
-    const panda::OffscreenRenderer* offscreenRenderer {nullptr};
-    panda::PerformanceManager* performanceManager {nullptr};
-    panda::ExternalBufferManager* externalBufferManager {nullptr};
+    const panda::resources::ResourceManager* resourceManager {nullptr};
+    const panda::submission::SubmissionManager* submissionManager {nullptr};
+    const panda::rendering::OffscreenRenderer* offscreenRenderer {nullptr};
+    panda::rendering::PerformanceManager* performanceManager {nullptr};
+    panda::interop::ExternalBufferManager* externalBufferManager {nullptr};
 };
 
 auto borrowServices(panda::Engine& engine) -> BorrowedEngineServices
 {
+    const auto externalMemoryExportEnabled = engine.getFeatures().externalMemoryExportEnabled;
     return {.resourceManager = &engine.getResourceManager(),
             .submissionManager = &engine.getSubmissionManager(),
             .offscreenRenderer = &engine.getOffscreenRenderer(),
             .performanceManager = &engine.getPerformanceManager(),
-            .externalBufferManager = &engine.getExternalBufferManager()};
+            .externalBufferManager = externalMemoryExportEnabled ? &engine.getExternalBufferManager() : nullptr};
 }
 
 void expectSameServices(panda::Engine& engine, const BorrowedEngineServices& services)
@@ -83,7 +85,11 @@ void expectSameServices(panda::Engine& engine, const BorrowedEngineServices& ser
     EXPECT_EQ(&engine.getSubmissionManager(), services.submissionManager);
     EXPECT_EQ(&engine.getOffscreenRenderer(), services.offscreenRenderer);
     EXPECT_EQ(&engine.getPerformanceManager(), services.performanceManager);
-    EXPECT_EQ(&engine.getExternalBufferManager(), services.externalBufferManager);
+    EXPECT_EQ(engine.getFeatures().externalMemoryExportEnabled, services.externalBufferManager != nullptr);
+    if (services.externalBufferManager != nullptr)
+    {
+        EXPECT_EQ(&engine.getExternalBufferManager(), services.externalBufferManager);
+    }
 }
 
 auto extension(std::string_view name) -> VkExtensionProperties
@@ -925,6 +931,17 @@ TEST_F(EngineLifecycleTest, CreatesHeadlessQueueAndUploadManagerWithoutGpuAlloca
     const auto batch = engine->getSubmissionManager().createUploadBatch();
 }
 
+TEST_F(EngineLifecycleTest, RejectsWindowRendererAccessWhenWindowRenderingIsDisabled)
+{
+    expectHeadless();
+    expectParentsDestroyed(true, false);
+    auto context = panda::Engine::create();
+    ASSERT_TRUE(context);
+
+    EXPECT_FALSE(context->getFeatures().windowRenderingEnabled);
+    EXPECT_DEATH(static_cast<void>(context->getWindowRenderer()), "windowed Engine");
+}
+
 TEST_F(EngineLifecycleTest, CaptureInitializationFailureDoesNotAcquireWindowImage)
 {
     auto* const image = fakeHandle<VkImage>(40);
@@ -945,7 +962,7 @@ TEST_F(EngineLifecycleTest, CaptureInitializationFailureDoesNotAcquireWindowImag
     });
     ASSERT_TRUE(target);
     const auto result = engine->getWindowRenderer().beginFrame(*target).and_then([&](auto&& scope) {
-        return scope.render(panda::RenderView {});
+        return scope.render(panda::rendering::RenderView {});
     });
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error().code, panda::ErrorCode::BackendFailure);
@@ -995,6 +1012,9 @@ TEST_F(EngineLifecycleTest, ReportsOptionalExternalBufferCapabilityAtStartup)
     ASSERT_TRUE(context);
     EXPECT_TRUE(context->getFeatures().externalMemoryExportEnabled);
     EXPECT_EQ(context->getDeviceInfo().deviceUuid.at(0), 1U);
+    const auto* const manager = &context->getExternalBufferManager();
+    auto moved = std::move(*context);
+    EXPECT_EQ(&moved.getExternalBufferManager(), manager);
 }
 
 TEST_F(EngineLifecycleTest, ExportedBufferUsesTheEngineDeviceUuid)
@@ -1033,32 +1053,24 @@ TEST_F(EngineLifecycleTest, ExportedBufferUsesTheEngineDeviceUuid)
     auto engine =
         panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Optional});
     ASSERT_TRUE(engine);
-    auto exported =
-        engine->getExternalBufferManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    auto exported = engine->getExternalBufferManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
 
     ASSERT_TRUE(exported);
+    EXPECT_FALSE(engine->getFeatures().externalSemaphoreExportEnabled);
     EXPECT_EQ(engine->getDeviceInfo().deviceUuid.at(0), 1U);
     EXPECT_EQ(exported->getDeviceUuid(), engine->getDeviceInfo().deviceUuid);
 }
 
-TEST_F(EngineLifecycleTest, RejectsExternalBufferOperationsWhenExportIsUnavailable)
+TEST_F(EngineLifecycleTest, RejectsExternalBufferManagerAccessWhenMemoryExportIsUnavailable)
 {
     expectHeadless();
     expectParentsDestroyed(true, false);
     auto context = panda::Engine::create();
     ASSERT_TRUE(context);
 
-    auto& externalBuffers = context->getExternalBufferManager();
-    const auto created = externalBuffers.createBuffer({.sizeBytes = 1, .usage = ::panda::BufferUsage::Storage});
-    ASSERT_FALSE(created);
-    EXPECT_EQ(created.error().code, panda::ErrorCode::Unsupported);
-    const auto released = externalBuffers.releaseToExternal(panda::Buffer {});
-    ASSERT_FALSE(released);
-    EXPECT_EQ(released.error().code, panda::ErrorCode::Unsupported);
-    auto release = panda::ExternalBufferRelease {};
-    const auto acquired = externalBuffers.acquireFromExternal(release);
-    ASSERT_FALSE(acquired);
-    EXPECT_EQ(acquired.error().code, panda::ErrorCode::Unsupported);
+    EXPECT_FALSE(context->getFeatures().externalMemoryExportEnabled);
+    EXPECT_DEATH(static_cast<void>(context->getExternalBufferManager()), "External memory export is not enabled");
 }
 
 TEST_F(EngineLifecycleTest, RejectsEmptyHandoffsWhenMemoryExportIsAvailable)
@@ -1067,27 +1079,28 @@ TEST_F(EngineLifecycleTest, RejectsEmptyHandoffsWhenMemoryExportIsAvailable)
     auto* const memory = fakeHandle<VkDeviceMemory>(52);
     expectInstance();
     expectAdapter(false);
-    expectExternalMemoryExtensions(true);
+    expectExternalMemoryExtensions(true, true);
+    expectTimelineSemaphoreSupport(true);
     expectBuffer(native);
     expectBufferAllocation(memory);
     expectBinding(native, memory);
-    expectDevice(false, success, false, true);
+    expectDevice(false, success, false, true, true);
     expectParentsDestroyed(true, false);
     auto context =
         panda::Engine::create({.externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Optional});
     ASSERT_TRUE(context);
 
     auto& externalBuffers = context->getExternalBufferManager();
-    const auto released = externalBuffers.releaseToExternal(panda::Buffer {});
+    const auto released = externalBuffers.releaseToExternal(panda::resources::Buffer {});
     ASSERT_FALSE(released);
     EXPECT_EQ(released.error().code, panda::ErrorCode::InvalidArgument);
-    auto release = panda::ExternalBufferRelease {};
+    auto release = panda::interop::ExternalBufferRelease {};
     const auto acquired = externalBuffers.acquireFromExternal(release);
     ASSERT_FALSE(acquired);
     EXPECT_EQ(acquired.error().code, panda::ErrorCode::InvalidArgument);
 
-    const auto ordinary =
-        context->getResourceManager().createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    const auto ordinary = context->getResourceManager().createBuffer(
+        {.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(ordinary);
     const auto ordinaryRelease = externalBuffers.releaseToExternal(*ordinary);
     ASSERT_FALSE(ordinaryRelease);
@@ -1155,6 +1168,12 @@ TEST_F(EngineLifecycleTest, DoesNotEnableBinaryOnlyExternalSemaphoreSupportForTi
     ASSERT_TRUE(context);
     EXPECT_TRUE(context->getFeatures().externalMemoryExportEnabled);
     EXPECT_FALSE(context->getFeatures().externalSemaphoreExportEnabled);
+    auto& externalBuffers = context->getExternalBufferManager();
+    EXPECT_DEATH(std::ignore = externalBuffers.releaseToExternal(panda::resources::Buffer {}),
+                 "External semaphore export is not enabled");
+    auto release = panda::interop::ExternalBufferRelease {};
+    EXPECT_DEATH(std::ignore = externalBuffers.acquireFromExternal(release),
+                 "External semaphore export is not enabled");
 }
 
 TEST_F(EngineLifecycleTest, InitializesOptInSamplingAndReportsItThroughEngineFeatures)
@@ -1204,19 +1223,18 @@ TEST_F(EngineLifecycleTest, BorrowedServicesRemainStableAcrossEngineMoves)
     }
 
     expectSameServices(*movedEngine, *services);
-    auto buffer = services->resourceManager->createBuffer({.sizeBytes = 65, .usage = ::panda::BufferUsage::Storage});
+    auto buffer =
+        services->resourceManager->createBuffer({.sizeBytes = 65, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(buffer);
-    *buffer = panda::Buffer {};
+    *buffer = panda::resources::Buffer {};
     const auto batch = services->submissionManager->createUploadBatch();
     EXPECT_FALSE(services->offscreenRenderer->beginFrame({}).and_then([](auto&& frameScope) {
-        return frameScope.render(panda::RenderView {});
+        return frameScope.render(panda::rendering::RenderView {});
     }));
     const auto latest = services->performanceManager->getLatestSample();
     ASSERT_TRUE(latest);
     EXPECT_FALSE(*latest);
-    const auto unsupported = services->externalBufferManager->createBuffer({});
-    ASSERT_FALSE(unsupported);
-    EXPECT_EQ(unsupported.error().code, panda::ErrorCode::Unsupported);
+    EXPECT_EQ(services->externalBufferManager, nullptr);
 }
 
 using EngineLifecycleDeathTest = EngineLifecycleTest;

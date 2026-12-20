@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <expected>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <span>
 #include <utility>
@@ -15,6 +15,8 @@
 
 namespace panda::core::vulkan::upload
 {
+using panda::resources::PixelFormat;
+
 namespace
 {
 struct MipExtent
@@ -73,14 +75,15 @@ auto byteValue(std::byte value) -> std::uint8_t
     return std::to_integer<std::uint8_t>(value);
 }
 
-auto isSrgb(PixelFormat format) -> bool
+auto isSrgb(panda::resources::PixelFormat format) -> bool
 {
-    return format == PixelFormat::Rgba8Srgb || format == PixelFormat::Bgra8Srgb;
+    return format == panda::resources::PixelFormat::Rgba8Srgb || format == panda::resources::PixelFormat::Bgra8Srgb;
 }
 
-auto isSupported(PixelFormat format) -> bool
+auto isSupported(panda::resources::PixelFormat format) -> bool
 {
-    return isSrgb(format) || format == PixelFormat::Rgba8Unorm || format == PixelFormat::Bgra8Unorm;
+    return isSrgb(format) || format == panda::resources::PixelFormat::Rgba8Unorm ||
+           format == panda::resources::PixelFormat::Bgra8Unorm;
 }
 
 auto checkedByteSize(MipExtent extent) -> Result<std::size_t>

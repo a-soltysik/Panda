@@ -19,10 +19,10 @@
 
 namespace demo::compute
 {
-VulkanBackend::VulkanBackend(const panda::ComputeManager& manager,
-                             panda::ComputeProgram program,
-                             panda::Buffer buffer,
-                             panda::ComputeResources resources)
+VulkanBackend::VulkanBackend(const panda::compute::ComputeManager& manager,
+                             panda::compute::ComputeProgram program,
+                             panda::resources::Buffer buffer,
+                             panda::compute::ComputeResources resources)
     : _manager {manager},
       _program {std::move(program)},
       _buffer {std::move(buffer)},
@@ -30,7 +30,7 @@ VulkanBackend::VulkanBackend(const panda::ComputeManager& manager,
 {
 }
 
-auto VulkanBackend::getBuffer() const -> panda::Buffer
+auto VulkanBackend::getBuffer() const -> panda::resources::Buffer
 {
     return _buffer;
 }
@@ -57,13 +57,14 @@ auto createVulkanBackend(const panda::Engine& engine) -> std::unique_ptr<Compute
                                      .compute = {.words = shader.words, .label = shader.key}
     }),
                                  "Create compute program");
-    auto buffer = panda::expect(engine.getResourceManager().createBuffer(
-                                    {.sizeBytes = sizeof(ParticleData) * particleCount,
-                                     .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
-                                "Create compute storage buffer");
-    auto resources = panda::ComputeResources {
-        std::vector {panda::ComputeBufferBinding {.name = "particleBuffer",
-                                                  .range = {.buffer = buffer, .sizeBytes = buffer.getSizeBytes()}}}};
+    auto buffer = panda::expect(
+        engine.getResourceManager().createBuffer(
+            {.sizeBytes = sizeof(ParticleData) * particleCount,
+             .usage = panda::resources::BufferUsage::Storage | panda::resources::BufferUsage::TransferDestination}),
+        "Create compute storage buffer");
+    auto resources = panda::compute::ComputeResources {std::vector {
+        panda::compute::ComputeBufferBinding {.name = "particleBuffer",
+                                              .range = {.buffer = buffer, .sizeBytes = buffer.getSizeBytes()}}}};
     return std::make_unique<VulkanBackend>(engine.getComputeManager(),
                                            std::move(program),
                                            std::move(buffer),

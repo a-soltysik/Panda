@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <span>
 #include <vector>
@@ -13,7 +13,7 @@ using TextureMipChain = std::vector<std::vector<std::byte>>;
 
 struct TextureMipSource
 {
-    PixelFormat format {PixelFormat::Undefined};
+    panda::resources::PixelFormat format {panda::resources::PixelFormat::Undefined};
     std::uint32_t width {0};
     std::uint32_t height {0};
     std::span<const std::byte> baseLevel;

@@ -9,21 +9,21 @@
 #include <glm/ext/vector_float4.hpp>
 #include <glm/trigonometric.hpp>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/math/Projection.hpp>
 #include <panda/rendering/RenderView.hpp>
 
 TEST(ShadowView, IncludesCameraTargetInDirectionalShadowVolume)
 {
-    auto camera = panda::RenderCamera {
+    auto camera = panda::rendering::RenderCamera {
         .position = {3.0F, 2.5F, 4.0F}
     };
-    const auto projection = panda::createPerspectiveProjection(glm::radians(50.0F), 4.0F / 3.0F, 0.1F, 100.0F);
+    const auto projection = panda::math::createPerspectiveProjection(glm::radians(50.0F), 4.0F / 3.0F, 0.1F, 100.0F);
     ASSERT_TRUE(projection);
     camera.viewProjection = *projection * glm::lookAtRH(camera.position, glm::vec3 {}, glm::vec3 {0.0F, 1.0F, 0.0F});
 
     const auto lightView =
-        panda::core::vulkan::renderer::createDirectionalShadowView(camera, panda::DirectionalLight {});
+        panda::core::vulkan::renderer::createDirectionalShadowView(camera, panda::rendering::DirectionalLight {});
     ASSERT_TRUE(lightView);
     const auto target = *lightView * glm::vec4 {0.0F, 0.0F, 0.0F, 1.0F};
     ASSERT_NE(target.w, 0.0F);
@@ -36,19 +36,21 @@ TEST(ShadowView, IncludesCameraTargetInDirectionalShadowVolume)
 
 TEST(ShadowView, RejectsDirectionlessLight)
 {
-    auto light = panda::DirectionalLight {};
+    auto light = panda::rendering::DirectionalLight {};
     light.direction = {};
-    const auto result = panda::core::vulkan::renderer::createDirectionalShadowView(panda::RenderCamera {}, light);
+    const auto result =
+        panda::core::vulkan::renderer::createDirectionalShadowView(panda::rendering::RenderCamera {}, light);
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
 }
 
 TEST(ShadowView, RejectsNonFiniteLightDirection)
 {
-    auto light = panda::DirectionalLight {};
+    auto light = panda::rendering::DirectionalLight {};
     light.direction = {std::numeric_limits<float>::infinity(), 0.0F, 0.0F};
 
-    const auto result = panda::core::vulkan::renderer::createDirectionalShadowView(panda::RenderCamera {}, light);
+    const auto result =
+        panda::core::vulkan::renderer::createDirectionalShadowView(panda::rendering::RenderCamera {}, light);
 
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
@@ -57,7 +59,8 @@ TEST(ShadowView, RejectsNonFiniteLightDirection)
 TEST(ShadowView, RejectsCameraWithoutForwardDirection)
 {
     const auto result =
-        panda::core::vulkan::renderer::createDirectionalShadowView(panda::RenderCamera {}, panda::DirectionalLight {});
+        panda::core::vulkan::renderer::createDirectionalShadowView(panda::rendering::RenderCamera {},
+                                                                   panda::rendering::DirectionalLight {});
 
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
@@ -65,10 +68,11 @@ TEST(ShadowView, RejectsCameraWithoutForwardDirection)
 
 TEST(ShadowView, RejectsCameraWithSingularViewProjection)
 {
-    auto camera = panda::RenderCamera {};
+    auto camera = panda::rendering::RenderCamera {};
     camera.viewProjection = glm::mat4 {0.0F};
 
-    const auto result = panda::core::vulkan::renderer::createDirectionalShadowView(camera, panda::DirectionalLight {});
+    const auto result =
+        panda::core::vulkan::renderer::createDirectionalShadowView(camera, panda::rendering::DirectionalLight {});
 
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error().code, panda::ErrorCode::InvalidArgument);
@@ -76,13 +80,13 @@ TEST(ShadowView, RejectsCameraWithSingularViewProjection)
 
 TEST(ShadowView, HandlesLightParallelToWorldUp)
 {
-    auto camera = panda::RenderCamera {
+    auto camera = panda::rendering::RenderCamera {
         .position = {3.0F, 2.5F, 4.0F}
     };
-    const auto projection = panda::createPerspectiveProjection(glm::radians(50.0F), 4.0F / 3.0F, 0.1F, 100.0F);
+    const auto projection = panda::math::createPerspectiveProjection(glm::radians(50.0F), 4.0F / 3.0F, 0.1F, 100.0F);
     ASSERT_TRUE(projection);
     camera.viewProjection = *projection * glm::lookAtRH(camera.position, glm::vec3 {}, glm::vec3 {0.0F, 1.0F, 0.0F});
-    auto light = panda::DirectionalLight {};
+    auto light = panda::rendering::DirectionalLight {};
     light.direction = {0.0F, -1.0F, 0.0F};
 
     const auto result = panda::core::vulkan::renderer::createDirectionalShadowView(camera, light);
@@ -92,16 +96,17 @@ TEST(ShadowView, HandlesLightParallelToWorldUp)
 
 TEST(ShadowView, AcceptsLargeOrthographicCamera)
 {
-    auto camera = panda::RenderCamera {};
-    const auto projection = panda::createOrthographicProjection(1000.0F, 1.0F, 0.1F, 1000.0F);
+    auto camera = panda::rendering::RenderCamera {};
+    const auto projection = panda::math::createOrthographicProjection(1000.0F, 1.0F, 0.1F, 1000.0F);
     ASSERT_TRUE(projection);
     camera.viewProjection = *projection;
-    EXPECT_TRUE(panda::core::vulkan::renderer::createDirectionalShadowView(camera, panda::DirectionalLight {}));
+    EXPECT_TRUE(
+        panda::core::vulkan::renderer::createDirectionalShadowView(camera, panda::rendering::DirectionalLight {}));
 }
 
 TEST(ShadowView, SpotViewCoversItsOuterCone)
 {
-    static constexpr auto light = panda::SpotLight {
+    static constexpr auto light = panda::rendering::SpotLight {
         .position = {2.0F,                3.0F,                                         4.0F        },
         .direction = {0.0F,                0.0F,                                         -1.0F       },
         .settings = {.rangeMeters = 8.0F, .outerConeAngleRadians = glm::radians(35.0F), .shadow = {}}
@@ -123,7 +128,7 @@ TEST(ShadowView, SpotViewCoversItsOuterCone)
 
 TEST(ShadowView, PointViewsFaceAllSixCubeDirections)
 {
-    static constexpr auto light = panda::PointLight {
+    static constexpr auto light = panda::rendering::PointLight {
         .position = {2.0F, 3.0F, 4.0F},
         .settings = {.rangeMeters = 8.0F, .shadow = {}}
     };
@@ -153,7 +158,7 @@ TEST(ShadowView, PointViewsFaceAllSixCubeDirections)
 
 TEST(ShadowView, RejectsInvalidLocalShadowViews)
 {
-    auto spot = panda::SpotLight {
+    auto spot = panda::rendering::SpotLight {
         .settings = {.rangeMeters = 8.0F, .shadow = {}}
     };
     spot.direction = {};
@@ -162,7 +167,7 @@ TEST(ShadowView, RejectsInvalidLocalShadowViews)
     spot.settings.rangeMeters = 0.0F;
     EXPECT_FALSE(panda::core::vulkan::renderer::createSpotShadowView(spot));
 
-    auto point = panda::PointLight {
+    auto point = panda::rendering::PointLight {
         .settings = {.rangeMeters = 8.0F, .shadow = {}}
     };
     point.position.x = std::numeric_limits<float>::infinity();

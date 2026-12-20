@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace panda
+namespace panda::resources
 {
 /// @brief Color formats supported by public texture upload and material paths.
 enum class PixelFormat : std::uint8_t

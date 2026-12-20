@@ -1,5 +1,5 @@
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <source_location>
 #include <string>
 #include <utility>

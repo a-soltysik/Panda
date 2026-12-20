@@ -6,7 +6,7 @@
 #include <expected>
 #include <glm/ext/vector_uint2.hpp>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/vulkan/Error.hpp>
 #include <span>
 #include <string>
@@ -62,7 +62,7 @@ auto selectSurfaceConfig(vk::PhysicalDevice physicalDevice, vk::SurfaceKHR surfa
     const auto capabilities = physicalDevice.getSurfaceCapabilitiesKHR(surface);
     if (capabilities.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(capabilities.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(capabilities.result)};
     }
     const auto listedFormats =
         enumerateVulkan<vk::SurfaceFormatKHR>([&](std::uint32_t* count, vk::SurfaceFormatKHR* output) {

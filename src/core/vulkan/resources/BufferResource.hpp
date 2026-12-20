@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <span>
 
@@ -35,19 +35,21 @@ struct BufferResourceCreateInfo
 class BufferResource final
 {
 public:
-    [[nodiscard]] static auto getResource(const Buffer& buffer) -> const std::shared_ptr<BufferResource>&;
+    [[nodiscard]] static auto getResource(const panda::resources::Buffer& buffer)
+        -> const std::shared_ptr<BufferResource>&;
     [[nodiscard]] static auto create(const vk::raii::Device& device,
                                      buffer_resources::MemoryPool& pool,
-                                     const BufferDesc& description) -> Result<std::shared_ptr<BufferResource>>;
+                                     const panda::resources::BufferDesc& description)
+        -> Result<std::shared_ptr<BufferResource>>;
     [[nodiscard]] static auto createNative(const vk::raii::Device& device,
                                            buffer_resources::MemoryPool& pool,
                                            const BufferResourceCreateInfo& description)
         -> Result<std::shared_ptr<BufferResource>>;
-    [[nodiscard]] static auto createReadback(const Buffer& source, std::uint64_t size)
+    [[nodiscard]] static auto createReadback(const panda::resources::Buffer& source, std::uint64_t size)
         -> Result<std::shared_ptr<BufferResource>>;
     [[nodiscard]] static auto createExportable(const vk::raii::Device& device,
                                                buffer_resources::MemoryPool& pool,
-                                               const BufferDesc& description,
+                                               const panda::resources::BufferDesc& description,
                                                vk::ExternalMemoryHandleTypeFlagBits handleType)
         -> Result<std::shared_ptr<BufferResource>>;
     [[nodiscard]] auto getSize() const -> std::uint64_t;

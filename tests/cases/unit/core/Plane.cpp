@@ -9,7 +9,7 @@
 
 TEST(PlaneGeometry, HasUpwardFacingUnitSquare)
 {
-    const auto plane = panda::createPlaneGeometry();
+    const auto plane = panda::geometry::createPlaneGeometry();
     const auto& indices = std::get<std::vector<std::uint16_t>>(plane.indices);
     ASSERT_EQ(plane.vertices.size(), 4);
     ASSERT_EQ(indices.size(), 6);

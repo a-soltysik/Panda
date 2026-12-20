@@ -3,13 +3,14 @@
 #include <expected>
 #include <functional>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
+#include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
 #include <panda/rendering/RenderFrame.hpp>
 #include <panda/rendering/WindowRenderer.hpp>
 #include <utility>
 
-namespace panda
+namespace panda::rendering
 {
 RenderFrame::RenderFrame(const WindowRenderer* renderer,
                          std::optional<OffscreenTarget> target,
@@ -52,9 +53,9 @@ RenderFrame::~RenderFrame()
     discard();
 }
 
-auto RenderFrame::getImGuiContext() const noexcept -> ImGuiContext*
+auto RenderFrame::getImGuiContext() const noexcept -> ImGuiContext&
 {
-    return _context;
+    return expect(_context, "RenderFrame has no ImGui context");
 }
 
 auto RenderFrame::renderOffscreenFrame(const RenderView& view) -> Result<FrameResult>

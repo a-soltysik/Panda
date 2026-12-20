@@ -15,7 +15,7 @@ The document stores Scene data such as object IDs, hierarchy, transforms, visibi
 ```mermaid
 sequenceDiagram
     participant A as Application
-    participant IO as SceneFileIO
+    participant IO as SceneIO
     participant S as Scene
     participant F as Filesystem
     A->>IO: Step 1 - saveScene(scene, path)
@@ -37,7 +37,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant A as Application
-    participant IO as SceneFileIO
+    participant IO as SceneIO
     participant F as Filesystem
     participant I as Importer
     participant S as Scene

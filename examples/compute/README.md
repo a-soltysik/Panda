@@ -21,7 +21,7 @@ age and corrects its billboard width with the framebuffer aspect ratio.
 
 The CUDA path uses the Vulkan device UUID, an external buffer and a timeline
 semaphore. `releaseToExternal()` returns a cycle token for
-`SharedCudaBuffer::submitWork()` and `acquireFromExternal()`. Check `workResult`
+`SharedBuffer::submitWork()` and `acquireFromExternal()`. Check `workResult`
 after queuing the acquire, including when the callback reports an error after its
 signal succeeds. If the build has no CUDA backend, `--backend cuda` prints why it
 is unavailable and exits.

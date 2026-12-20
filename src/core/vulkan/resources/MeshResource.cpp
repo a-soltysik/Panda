@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <utility>
@@ -46,13 +46,14 @@ auto createIndexBuffer(const vk::raii::Device& device, MemoryPool& pool, const M
 }
 }
 
-auto MeshResource::getResource(const Mesh& mesh) -> const std::shared_ptr<MeshResource>&
+auto MeshResource::getResource(const panda::resources::Mesh& mesh) -> const std::shared_ptr<MeshResource>&
 {
     return mesh._resource;
 }
 
-auto MeshResource::create(const vk::raii::Device& device, MemoryPool& pool, const MeshDesc& description)
-    -> Result<std::shared_ptr<MeshResource>>
+auto MeshResource::create(const vk::raii::Device& device,
+                          MemoryPool& pool,
+                          const panda::resources::MeshDesc& description) -> Result<std::shared_ptr<MeshResource>>
 {
     auto layout = MeshLayout::create(description);
     if (!layout)

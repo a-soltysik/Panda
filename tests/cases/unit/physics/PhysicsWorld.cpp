@@ -8,8 +8,8 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/trigonometric.hpp>
 #include <limits>
-#include <panda/base/Error.hpp>
-#include <panda/physics/PhysicsWorld.hpp>
+#include <panda/Error.hpp>
+#include <panda/physics/World.hpp>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -20,18 +20,18 @@ using panda::physics::Body;
 using panda::physics::BodyDesc;
 using panda::physics::BodyType;
 using panda::physics::BoxShape;
-using panda::physics::PhysicsWorld;
 using panda::physics::PlaneShape;
 using panda::physics::SphereShape;
+using panda::physics::World;
 
-auto createBody(PhysicsWorld& world, const BodyDesc& description) -> Body
+auto createBody(World& world, const BodyDesc& description) -> Body
 {
     auto body = world.createBody(description);
     EXPECT_TRUE(body);
     return body ? *body : Body {};
 }
 
-auto getState(const PhysicsWorld& world, const Body& body) -> panda::physics::BodyState
+auto getState(const World& world, const Body& body) -> panda::physics::BodyState
 {
     auto state = world.getBodyState(body);
     EXPECT_TRUE(state);
@@ -50,9 +50,9 @@ auto pendulumHeadPose(float angle) -> panda::physics::Pose
 }
 }
 
-TEST(PhysicsWorld, PreservesSecondsAcrossCatchUpLimitsAndIntervalChanges)
+TEST(World, PreservesSecondsAcrossCatchUpLimitsAndIntervalChanges)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setMaximumStepsPerUpdate(2));
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {125}));
     auto times = std::vector<double> {};
@@ -71,9 +71,9 @@ TEST(PhysicsWorld, PreservesSecondsAcrossCatchUpLimitsAndIntervalChanges)
     ASSERT_TRUE(world.update(std::chrono::duration<double> {0.1875}));
 }
 
-TEST(PhysicsWorld, RetriesOnlyUncommittedTimeAfterCallbackFailure)
+TEST(World, RetriesOnlyUncommittedTimeAfterCallbackFailure)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {125}));
     ASSERT_TRUE(world.setMaximumStepsPerUpdate(1));
     EXPECT_FALSE(world.setMaximumStepsPerUpdate(0));
@@ -108,9 +108,9 @@ TEST(PhysicsWorld, RetriesOnlyUncommittedTimeAfterCallbackFailure)
     EXPECT_EQ(times, (std::vector {0.125}));
 }
 
-TEST(PhysicsWorld, ConsumesCommittedTimeWhenPublicationFails)
+TEST(World, ConsumesCommittedTimeWhenPublicationFails)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {125}));
     const auto result = world.update(std::chrono::milliseconds {125}, [&]() -> panda::Result<void> {
         auto step = world.step();
@@ -128,9 +128,9 @@ TEST(PhysicsWorld, ConsumesCommittedTimeWhenPublicationFails)
     }));
 }
 
-TEST(PhysicsWorld, IntegratesGravityForceAndImpulseWithOneFixedStep)
+TEST(World, IntegratesGravityForceAndImpulseWithOneFixedStep)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {100}));
     const auto body = createBody(world, {.mass = 2.0F});
@@ -150,9 +150,9 @@ TEST(PhysicsWorld, IntegratesGravityForceAndImpulseWithOneFixedStep)
     EXPECT_NEAR(state.pose.position.y, 0.2F, 1.0e-5F);
 }
 
-TEST(PhysicsWorld, RejectsInvalidDescriptionsAndCapsBodyCount)
+TEST(World, RejectsInvalidDescriptionsAndCapsBodyCount)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     EXPECT_FALSE(world.createBody({.shape = BoxShape {}}));
     EXPECT_FALSE(world.createBody({.shape = SphereShape {0.0F}}));
     EXPECT_FALSE(world.createBody({.shape = PlaneShape {.normal = {0.0F, 2.0F, 0.0F}}}));
@@ -172,9 +172,9 @@ TEST(PhysicsWorld, RejectsInvalidDescriptionsAndCapsBodyCount)
     EXPECT_NEAR(std::get<SphereShape>(getState(world, body).shape).radius, 2.0F, 1.0e-5F);
 }
 
-TEST(PhysicsWorld, ReconfiguresStaticPlaneFromWorldPose)
+TEST(World, ReconfiguresStaticPlaneFromWorldPose)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     const auto plane = createBody(world, {.type = BodyType::Static, .shape = PlaneShape {}});
     const auto pose = panda::physics::Pose {
         .position = {2.0F, 0.0F, 0.0F},
@@ -190,10 +190,10 @@ TEST(PhysicsWorld, ReconfiguresStaticPlaneFromWorldPose)
     EXPECT_NEAR(shape.offset, -2.0F, 1.0e-5F);
 }
 
-TEST(PhysicsWorld, BodyHandlesRejectForeignAndStaleValuesAfterSlotReuse)
+TEST(World, BodyHandlesRejectForeignAndStaleValuesAfterSlotReuse)
 {
-    auto first = PhysicsWorld {};
-    auto second = PhysicsWorld {};
+    auto first = World {};
+    auto second = World {};
     const auto stale = createBody(first, {});
     ASSERT_TRUE(first.destroyBody(stale));
     const auto replacement = createBody(first, {});
@@ -205,9 +205,9 @@ TEST(PhysicsWorld, BodyHandlesRejectForeignAndStaleValuesAfterSlotReuse)
     EXPECT_TRUE(first.getBodyState(replacement));
 }
 
-TEST(PhysicsWorld, RejectsCallsFromThreadsOtherThanTheCreatingThread)
+TEST(World, RejectsCallsFromThreadsOtherThanTheCreatingThread)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     auto rejected = false;
     auto worker = std::jthread {[&] {
         const auto result = world.getFixedTimeStep();
@@ -217,9 +217,9 @@ TEST(PhysicsWorld, RejectsCallsFromThreadsOtherThanTheCreatingThread)
     EXPECT_TRUE(rejected);
 }
 
-TEST(PhysicsWorld, ReportsSpherePlaneContactWithAtoBNormal)
+TEST(World, ReportsSpherePlaneContactWithAtoBNormal)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {10}));
     const auto sphere = createBody(world,
@@ -238,9 +238,9 @@ TEST(PhysicsWorld, ReportsSpherePlaneContactWithAtoBNormal)
     EXPECT_GT((*contacts)[0].normalImpulse, 0.0F);
 }
 
-TEST(PhysicsWorld, ReportsDynamicSpherePairInStableBodyOrder)
+TEST(World, ReportsDynamicSpherePairInStableBodyOrder)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     const auto first = createBody(world, {});
     const auto second = createBody(world, {.pose = {.position = {0.8F, 0.0F, 0.0F}}});
@@ -256,9 +256,9 @@ TEST(PhysicsWorld, ReportsDynamicSpherePairInStableBodyOrder)
     EXPECT_EQ((*contacts)[1].bodyB, third);
 }
 
-TEST(PhysicsWorld, ReportsSphereOrientedBoxContact)
+TEST(World, ReportsSphereOrientedBoxContact)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     const auto sphere = createBody(world, {.pose = {.position = {0.0F, 0.7F, 0.0F}}});
     const auto box =
@@ -272,9 +272,9 @@ TEST(PhysicsWorld, ReportsSphereOrientedBoxContact)
     EXPECT_LT((*contacts)[0].normal.y, -0.99F);
 }
 
-TEST(PhysicsWorld, AppliesRestitutionAndFrictionWithinTheirBounds)
+TEST(World, AppliesRestitutionAndFrictionWithinTheirBounds)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {10}));
     const auto plane =
@@ -297,9 +297,9 @@ TEST(PhysicsWorld, AppliesRestitutionAndFrictionWithinTheirBounds)
     static_cast<void>(plane);
 }
 
-TEST(PhysicsWorld, ClampsRestitutionAndFrictionInputs)
+TEST(World, ClampsRestitutionAndFrictionInputs)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {10}));
     static_cast<void>(
@@ -317,9 +317,9 @@ TEST(PhysicsWorld, ClampsRestitutionAndFrictionInputs)
     EXPECT_NEAR(state.linearVelocity.y, 2.0F, 1.0e-4F);
 }
 
-TEST(PhysicsWorld, SamplesRotatingKinematicBoxSurfaceVelocity)
+TEST(World, SamplesRotatingKinematicBoxSurfaceVelocity)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {100}));
     const auto box =
@@ -342,9 +342,9 @@ TEST(PhysicsWorld, SamplesRotatingKinematicBoxSurfaceVelocity)
     EXPECT_GT(glm::length(getState(world, box).angularVelocity), 1.0F);
 }
 
-TEST(PhysicsWorld, PendulumHammerHeadPushesSphereAcrossThePool)
+TEST(World, PendulumHammerHeadPushesSphereAcrossThePool)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {500}));
     const auto head = createBody(world,
@@ -362,9 +362,9 @@ TEST(PhysicsWorld, PendulumHammerHeadPushesSphereAcrossThePool)
     EXPECT_GT((*world.getContacts())[0].normalImpulse, 0.0F);
 }
 
-TEST(PhysicsWorld, TeleportPoliciesAndKinematicDiscontinuitiesAreExplicit)
+TEST(World, TeleportPoliciesAndKinematicDiscontinuitiesAreExplicit)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     const auto dynamic = createBody(world,
                                     {
@@ -392,9 +392,9 @@ TEST(PhysicsWorld, TeleportPoliciesAndKinematicDiscontinuitiesAreExplicit)
     EXPECT_EQ(getState(world, kinematic).linearVelocity, glm::vec3 {});
 }
 
-TEST(PhysicsWorld, FixedStepDoesNotClaimContinuousCollisionDetection)
+TEST(World, FixedStepDoesNotClaimContinuousCollisionDetection)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     ASSERT_TRUE(world.setFixedTimeStep(std::chrono::milliseconds {200}));
     static_cast<void>(createBody(world, {.type = BodyType::Static, .shape = PlaneShape {}}));
@@ -409,9 +409,9 @@ TEST(PhysicsWorld, FixedStepDoesNotClaimContinuousCollisionDetection)
     EXPECT_TRUE(world.getContacts()->empty());
 }
 
-TEST(PhysicsWorld, CollisionFiltersRequireBothMasksToMatch)
+TEST(World, CollisionFiltersRequireBothMasksToMatch)
 {
-    auto world = PhysicsWorld {};
+    auto world = World {};
     ASSERT_TRUE(world.setGravity({0.0F, 0.0F, 0.0F}));
     const auto sphere = createBody(world, {.pose = {.position = {0.0F, 0.4F, 0.0F}}});
     const auto plane = createBody(world, {.type = BodyType::Static, .shape = PlaneShape {}});

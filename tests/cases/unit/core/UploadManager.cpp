@@ -14,7 +14,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
@@ -85,7 +85,7 @@ protected:
     }
 
     auto submitOne(UploadManager& uploads, std::span<const UploadOperation> writes)
-        -> panda::Result<panda::CompletionPoint>
+        -> panda::Result<panda::submission::CompletionPoint>
     {
         auto* const command = fakeHandle<VkCommandBuffer>(31);
         EXPECT_CALL(submission, isDeviceLost()).WillOnce(Return(false));
@@ -95,7 +95,7 @@ protected:
         EXPECT_CALL(commandMock, getCommand(_)).WillOnce(Return(vk::CommandBuffer {command}));
         EXPECT_CALL(submission, submit(vk::CommandBuffer {command}, vk::Semaphore {}, vk::Semaphore {}))
             .WillOnce(Return(panda::Result<std::uint64_t> {7}));
-        EXPECT_CALL(submission, getPoint(7)).WillOnce(Return(panda::CompletionPoint {}));
+        EXPECT_CALL(submission, getPoint(7)).WillOnce(Return(panda::submission::CompletionPoint {}));
         return uploads.submit(writes);
     }
 
@@ -172,7 +172,8 @@ TEST_F(UploadManagerTest, ValidatesBufferOwnershipUsageAndRangeWithoutStaging)
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
     auto destination = std::shared_ptr<BufferResource> {};
-    const auto description = panda::BufferDesc {.sizeBytes = 32, .usage = ::panda::BufferUsage::TransferDestination};
+    const auto description =
+        panda::resources::BufferDesc {.sizeBytes = 32, .usage = ::panda::resources::BufferUsage::TransferDestination};
     EXPECT_CALL(bufferMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
     auto created = BufferResource::create(device, *pool, description);
     ASSERT_TRUE(created);
@@ -206,7 +207,8 @@ TEST_F(UploadManagerTest, RejectsWritesToAnExternallyOwnedBuffer)
     EXPECT_CALL(submission, construct(_, 0));
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
-    const auto description = panda::BufferDesc {.sizeBytes = 32, .usage = ::panda::BufferUsage::TransferDestination};
+    const auto description =
+        panda::resources::BufferDesc {.sizeBytes = 32, .usage = ::panda::resources::BufferUsage::TransferDestination};
     EXPECT_CALL(bufferMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
     auto created = BufferResource::create(device, *pool, description);
     ASSERT_TRUE(created);
@@ -246,16 +248,16 @@ TEST_F(UploadManagerTest, ValidatesTextureCopyLayoutAndSourceSize)
     EXPECT_CALL(submission, construct(_, 0));
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
-    const auto description = panda::TextureDesc {
+    const auto description = panda::resources::TextureDesc {
         .extent = glm::uvec2 {8, 8},
-        .format = ::panda::PixelFormat::Rgba8Unorm,
-        .usage = ::panda::TextureUsage::TransferDestination | ::panda::TextureUsage::Sampled
+        .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = ::panda::resources::TextureUsage::TransferDestination | ::panda::resources::TextureUsage::Sampled
     };
     EXPECT_CALL(textureMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
     auto created = TextureResource::create(device, *pool, description);
     ASSERT_TRUE(created);
     auto destination = std::move(*created);
-    const auto region = panda::TextureUploadRegion {
+    const auto region = panda::submission::TextureUploadRegion {
         .offsetTexels = {2, 1},
         .extent = {2, 2},
         .sourceRowStrideBytes = 12
@@ -279,16 +281,16 @@ TEST_F(UploadManagerTest, RejectsTextureSourceThatDoesNotContainEveryPaddedRow)
     EXPECT_CALL(submission, construct(_, 0));
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
-    const auto description = panda::TextureDesc {
+    const auto description = panda::resources::TextureDesc {
         .extent = glm::uvec2 {8, 8},
-        .format = ::panda::PixelFormat::Rgba8Unorm,
-        .usage = ::panda::TextureUsage::TransferDestination | ::panda::TextureUsage::Sampled
+        .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = ::panda::resources::TextureUsage::TransferDestination | ::panda::resources::TextureUsage::Sampled
     };
     EXPECT_CALL(textureMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
     auto created = TextureResource::create(device, *pool, description);
     ASSERT_TRUE(created);
     auto destination = std::move(*created);
-    const auto region = panda::TextureUploadRegion {
+    const auto region = panda::submission::TextureUploadRegion {
         .offsetTexels = {2, 1},
         .extent = {2, 2},
         .sourceRowStrideBytes = 12
@@ -311,7 +313,7 @@ TEST_F(UploadManagerTest, RejectsEmptyForeignTexturesAndEmptyTextureData)
     EXPECT_CALL(submission, construct(_, 0));
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
-    const auto region = panda::TextureUploadRegion {
+    const auto region = panda::submission::TextureUploadRegion {
         .extent = {1, 1}
     };
 
@@ -320,13 +322,13 @@ TEST_F(UploadManagerTest, RejectsEmptyForeignTexturesAndEmptyTextureData)
     EXPECT_EQ(empty.error().code, panda::ErrorCode::InvalidArgument);
 
     EXPECT_CALL(textureMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
-    auto created =
-        TextureResource::create(device,
-                                *pool,
-                                panda::TextureDesc {
-                                    .extent = {8, 8},
-                                    .format = panda::PixelFormat::Rgba8Unorm,
-                                    .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled
+    auto created = TextureResource::create(
+        device,
+        *pool,
+        panda::resources::TextureDesc {
+            .extent = {8, 8},
+            .format = panda::resources::PixelFormat::Rgba8Unorm,
+            .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled
     });
     ASSERT_TRUE(created);
     auto destination = std::move(*created);
@@ -346,16 +348,16 @@ TEST_F(UploadManagerTest, RejectsTextureDestinationsWithoutBothRequiredUsageFlag
     EXPECT_CALL(submission, construct(_, 0));
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
-    const auto description = panda::TextureDesc {
+    const auto description = panda::resources::TextureDesc {
         .extent = {8, 8},
-        .format = panda::PixelFormat::Rgba8Unorm,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled
+        .format = panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled
     };
     EXPECT_CALL(textureMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
     auto created = TextureResource::create(device, *pool, description);
     ASSERT_TRUE(created);
     auto destination = std::move(*created);
-    const auto region = panda::TextureUploadRegion {
+    const auto region = panda::submission::TextureUploadRegion {
         .extent = {1, 1}
     };
     EXPECT_CALL(textureMock, belongsTo(Ref(*destination), Ref(*pool))).Times(2).WillRepeatedly(Return(true));
@@ -378,24 +380,24 @@ TEST_F(UploadManagerTest, RejectsMipmappedRegionsOutsideTheirAllowedLevels)
     EXPECT_CALL(submission, construct(_, 0));
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
-    auto description = panda::TextureDesc {
+    auto description = panda::resources::TextureDesc {
         .extent = {8, 8},
-        .format = panda::PixelFormat::Rgba8Unorm,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::Generate
+        .format = panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::Generate
     };
     EXPECT_CALL(textureMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
     auto created = TextureResource::create(device, *pool, description);
     ASSERT_TRUE(created);
     auto destination = std::move(*created);
-    const auto outOfRange = panda::TextureUploadRegion {
+    const auto outOfRange = panda::submission::TextureUploadRegion {
         .extent = {1, 1},
         .mipLevel = 4
     };
-    const auto partialBase = panda::TextureUploadRegion {
+    const auto partialBase = panda::submission::TextureUploadRegion {
         .extent = {4, 4}
     };
-    const auto generatedLevel = panda::TextureUploadRegion {
+    const auto generatedLevel = panda::submission::TextureUploadRegion {
         .extent = {4, 4},
         .mipLevel = 1
     };
@@ -424,18 +426,18 @@ TEST_F(UploadManagerTest, RejectsCubemapLayersOutsideTheSixFaces)
     EXPECT_CALL(submission, construct(_, 0));
     auto submissions = SubmissionQueue {device, 0};
     auto uploads = UploadManager {device, *pool, submissions, 0};
-    const auto description = panda::TextureDesc {
+    const auto description = panda::resources::TextureDesc {
         .extent = {8, 8},
-        .format = panda::PixelFormat::Rgba16Float,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::Supplied,
-        .type = panda::TextureType::CubeMap
+        .format = panda::resources::PixelFormat::Rgba16Float,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::Supplied,
+        .type = panda::resources::TextureType::CubeMap
     };
     EXPECT_CALL(textureMock, create(_, Ref(*pool), _)).WillOnce(Return(panda::Result<void> {}));
     auto created = TextureResource::create(device, *pool, description);
     ASSERT_TRUE(created);
     auto destination = std::move(*created);
-    const auto region = panda::TextureUploadRegion {
+    const auto region = panda::submission::TextureUploadRegion {
         .extent = {8, 8},
         .arrayLayer = 6
     };
@@ -484,7 +486,7 @@ TEST_F(UploadManagerTest, RetainsPacketAndAccountsStagingUntilCompletion)
     EXPECT_EQ(stats.pendingStagingBytes, 64);
     EXPECT_EQ(stats.peakStagingBytes, 64);
 
-    const auto point = panda::CompletionPoint {};
+    const auto point = panda::submission::CompletionPoint {};
     EXPECT_CALL(submission, isDeviceLost()).WillOnce(Return(false));
     EXPECT_CALL(submission, getPoint(7)).WillOnce(Return(point));
     EXPECT_CALL(submission, poll(_)).WillOnce(Return(panda::Result<bool> {true}));
@@ -505,14 +507,14 @@ TEST_F(UploadManagerTest, TimedOutDrainRetainsPacketUntilACompletedRetry)
     ASSERT_TRUE(submitOne(uploads, writes));
 
     EXPECT_CALL(submission, waitValue(7, 5))
-        .WillOnce(Return(panda::Result<panda::WaitStatus> {panda::WaitStatus::Timeout}));
+        .WillOnce(Return(panda::Result<panda::submission::WaitStatus> {panda::submission::WaitStatus::Timeout}));
     const auto timedOut = uploads.drain(5);
     ASSERT_FALSE(timedOut);
     EXPECT_EQ(timedOut.error().code, panda::ErrorCode::Timeout);
     EXPECT_EQ(uploads.getStats().pendingBatches, 1);
 
     EXPECT_CALL(submission, waitValue(7, 9))
-        .WillOnce(Return(panda::Result<panda::WaitStatus> {panda::WaitStatus::Completed}));
+        .WillOnce(Return(panda::Result<panda::submission::WaitStatus> {panda::submission::WaitStatus::Completed}));
     EXPECT_CALL(submission, getCompletedValue()).WillOnce(Return(7));
     EXPECT_TRUE(uploads.drain(9));
     EXPECT_EQ(uploads.getStats().pendingBatches, 0);
