@@ -46,6 +46,48 @@ remaining issues in the change handoff. Keep raw logs and large captures outside
 source control. Do not invent measurements. A passing build is not maintainer
 acceptance or GPU proof.
 
+## Release Panda
+
+The [Release Please workflow](../../.github/workflows/release-please.yml) runs
+on every push to `master`, including each merged PR. It maintains one release
+PR until a maintainer merges it. Opening a feature PR does not publish a release.
+
+### Configure GitHub once
+
+1. In **Settings > General > Pull Requests**, enable squash merging and select
+   **Pull request title** as the default squash commit message.
+2. To run Tests and Quality on bot PRs, add a fine-grained personal access token
+   as `RELEASE_PLEASE_TOKEN` under **Settings > Secrets and variables > Actions**.
+   Limit it to Panda with read and write access to Contents, Issues and Pull
+   requests. Renew it before expiry.
+3. If using the built-in `GITHUB_TOKEN` instead, enable **Allow GitHub Actions
+   to create and approve pull requests** under **Settings > Actions > General**.
+   Bot events with this token can leave required checks pending. See the
+   [action's token guidance](https://github.com/googleapis/release-please-action#github-credentials).
+
+### Merge changes and publish
+
+Use **Squash and merge** for ordinary PRs. Check the final commit subject on
+`master` before confirming. Release Please reads Conventional Commits.
+
+| Example squash title | Next version after 1.0.0 |
+| --- | --- |
+| `fix: handle an empty mesh` | 1.0.1 |
+| `feat: add camera controls` | 1.1.0 |
+| `feat!: replace the camera API` | 2.0.0 |
+
+Use `feat: automate Panda releases with Release Please` for the setup PR.
+The [configuration](../../release-please-config.json)
+starts the first changelog after the bootstrap commit and selects 1.0.0.
+Only documentation or maintenance commits such as `docs:` and `chore:` normally
+leave the release PR unchanged. Check **Actions > Release Please** after merging.
+
+Review the generated changelog, the version in [CMakeLists.txt](../../CMakeLists.txt)
+and the [release manifest](../../.release-please-manifest.json). Keep the generated
+PR title, body and labels intact. Merge the release PR when ready to publish.
+The next workflow run creates the Git tag and GitHub Release (first `v1.0.0`).
+Verify both on GitHub. Do not tag the feature commit manually.
+
 ## Maintain the documentation
 
 Use [the maintenance procedure](../../.agents/skills/panda-project-maintenance/SKILL.md).
