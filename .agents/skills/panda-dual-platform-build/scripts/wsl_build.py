@@ -78,6 +78,8 @@ def synchronize(source, mirror):
     exclusions = [
         "--exclude=/.git",
         "--exclude=/.cache/",
+        "--exclude=/compile_commands.json",
+        "--exclude=/.serena/",
         "--exclude=/.idea/",
         "--exclude=/.vs/",
         "--exclude=/.vscode/",

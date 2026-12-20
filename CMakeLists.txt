@@ -74,3 +74,17 @@ if(PANDA_BUILD_DOC_CHECKS)
 endif()
 
 panda_finalize_format_checks()
+
+if(PROJECT_IS_TOP_LEVEL AND CMAKE_EXPORT_COMPILE_COMMANDS AND NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+    set(database "${CMAKE_BINARY_DIR}/compile_commands.json")
+    set(root_database "${CMAKE_SOURCE_DIR}/compile_commands.json")
+    file(CREATE_LINK "${database}" "${root_database}" SYMBOLIC RESULT link_result)
+    if(NOT link_result STREQUAL "0")
+        # CMake generates the database after configuration.
+        add_custom_target(panda_compile_commands ALL
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${database}" "${root_database}"
+                DEPENDS "${database}"
+                VERBATIM)
+        set_target_properties(panda_compile_commands PROPERTIES FOLDER "Panda/Development")
+    endif()
+endif()
