@@ -31,7 +31,7 @@ struct TextureUpload
     std::shared_ptr<api_detail::BufferResource> staging;
     std::uint64_t stagingOffset;
     std::shared_ptr<api_detail::TextureResource> destination;
-    TextureUploadRegion region;
+    panda::submission::TextureUploadRegion region;
     std::uint32_t bufferRowLength;
     bool firstForTexture;
 };

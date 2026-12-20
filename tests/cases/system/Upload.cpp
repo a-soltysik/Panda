@@ -12,7 +12,7 @@
 #include <memory>
 #include <optional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/submission/CompletionPoint.hpp>
@@ -47,26 +47,27 @@ protected:
         panda::test::expectNoLogErrors(records);
     }
 
-    auto makeDestination() -> panda::Buffer
+    auto makeDestination() -> panda::resources::Buffer
     {
         auto buffer = activeEngine().getResourceManager().createBuffer(
             {.sizeBytes = 512,
-             .usage = ::panda::BufferUsage::TransferDestination | ::panda::BufferUsage::TransferSource});
+             .usage = ::panda::resources::BufferUsage::TransferDestination |
+                      ::panda::resources::BufferUsage::TransferSource});
         return panda::expect(std::move(buffer), "Test upload destination creation failed");
     }
 
-    void finish(panda::CompletionPoint point)
+    void finish(panda::submission::CompletionPoint point)
     {
         const auto waited = activeEngine().getSubmissionManager().waitCompletion(point, std::chrono::seconds {10});
         ASSERT_TRUE(waited) << waited.error().message;
-        ASSERT_EQ(*waited, panda::WaitStatus::Completed);
+        ASSERT_EQ(*waited, panda::submission::WaitStatus::Completed);
         const auto polled = activeEngine().getSubmissionManager().pollCompletion(point);
         ASSERT_TRUE(polled);
         EXPECT_TRUE(*polled);
     }
 
     static void verifyBytes(const panda::Engine& engine,
-                            const panda::Buffer& target,
+                            const panda::resources::Buffer& target,
                             std::uint64_t offset,
                             std::span<const std::byte> expected)
     {
@@ -137,7 +138,7 @@ TEST_F(UploadSystem, SubmittedOwnerSurvivesResetAndIsReleasedAfterCompletion)
     auto batch = activeEngine().getSubmissionManager().createUploadBatch();
     const auto bytes = std::array {std::byte {1}, std::byte {2}, std::byte {3}};
     ASSERT_TRUE(batch.write(target, 1, bytes));
-    target = panda::Buffer {};
+    target = panda::resources::Buffer {};
     const auto point = batch.submit();
     ASSERT_TRUE(point);
     EXPECT_FALSE(weak.expired());
@@ -153,7 +154,7 @@ TEST_F(UploadSystem, DestructionDrainsPendingUploadsAfterApplicationOwnersAreGon
     const auto bytes = std::array {std::byte {1}, std::byte {2}};
     ASSERT_TRUE(batch.write(target, 0, bytes));
     ASSERT_TRUE(batch.submit());
-    target = panda::Buffer {};
+    target = panda::resources::Buffer {};
     EXPECT_FALSE(weak.expired());
     context.reset();
     EXPECT_TRUE(weak.expired());
@@ -170,7 +171,7 @@ TEST_F(UploadSystem, BatchAndPointRemainUsableAfterMovingEngine)
     ASSERT_TRUE(point);
     const auto waited = moved.getSubmissionManager().waitCompletion(*point, std::chrono::seconds {10});
     ASSERT_TRUE(waited);
-    ASSERT_EQ(*waited, panda::WaitStatus::Completed);
+    ASSERT_EQ(*waited, panda::submission::WaitStatus::Completed);
     verifyBytes(moved, target, 3, bytes);
-    target = panda::Buffer {};
+    target = panda::resources::Buffer {};
 }

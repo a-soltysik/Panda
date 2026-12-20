@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <functional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/Error.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <utility>
 
@@ -19,7 +19,7 @@ void expectSameHandleIdentity(const Handle& left, const Handle& right)
     EXPECT_EQ(std::hash<Handle> {}(left), std::hash<Handle> {}(right));
 }
 
-auto verifyBufferHandleIdentity(panda::Buffer& handle, const panda::Buffer& distinct) -> bool
+auto verifyBufferHandleIdentity(panda::resources::Buffer& handle, const panda::resources::Buffer& distinct) -> bool
 {
     if (!handle.isValid())
     {
@@ -31,8 +31,8 @@ auto verifyBufferHandleIdentity(panda::Buffer& handle, const panda::Buffer& dist
     {
         return false;
     }
-    handle = panda::Buffer {};
-    expectSameHandleIdentity(handle, panda::Buffer {});
+    handle = panda::resources::Buffer {};
+    expectSameHandleIdentity(handle, panda::resources::Buffer {});
     if (handle.isValid())
     {
         return false;
@@ -44,24 +44,25 @@ auto verifyBufferHandleIdentity(panda::Buffer& handle, const panda::Buffer& dist
         return false;
     }
     expectSameHandleIdentity(movedBuffer, identity);
-    movedBuffer = panda::Buffer {};
-    expectSameHandleIdentity(movedBuffer, panda::Buffer {});
+    movedBuffer = panda::resources::Buffer {};
+    expectSameHandleIdentity(movedBuffer, panda::resources::Buffer {});
     return !movedBuffer.isValid();
 }
 
 void exerciseOwnership(panda::Engine& context)
 {
-    auto created =
-        context.getResourceManager().createBuffer({.sizeBytes = 257, .usage = ::panda::BufferUsage::Storage});
+    auto created = context.getResourceManager().createBuffer(
+        {.sizeBytes = 257, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(created) << created.error().message;
-    auto second = context.getResourceManager().createBuffer({.sizeBytes = 257, .usage = ::panda::BufferUsage::Storage});
+    auto second = context.getResourceManager().createBuffer(
+        {.sizeBytes = 257, .usage = ::panda::resources::BufferUsage::Storage});
     ASSERT_TRUE(second) << second.error().message;
     EXPECT_TRUE(verifyBufferHandleIdentity(*created, *second));
     auto moved = std::move(context);
     // isValid explicitly supports a moved-from Engine.
     // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved)
     EXPECT_FALSE(context.isValid());
-    *second = panda::Buffer {};
+    *second = panda::resources::Buffer {};
 }
 
 class BufferSystem : public testing::Test

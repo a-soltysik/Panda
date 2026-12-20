@@ -10,7 +10,7 @@
 #include <functional>
 #include <iterator>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeProgram.hpp>
 #include <span>
 #include <string>
@@ -24,7 +24,7 @@
 #include "vulkan/compute/ComputeProgramState.hpp"
 #include "vulkan/renderer/ShaderReflection.hpp"
 
-namespace panda
+namespace panda::compute
 {
 namespace
 {
@@ -207,7 +207,8 @@ auto ComputeProgram::operator==(const ComputeProgram& other) const noexcept -> b
 
 namespace std
 {
-auto hash<panda::ComputeProgram>::operator()(const panda::ComputeProgram& program) const noexcept -> std::size_t
+auto hash<panda::compute::ComputeProgram>::operator()(const panda::compute::ComputeProgram& program) const noexcept
+    -> std::size_t
 {
     return hash<const void*> {}(program._state.get());
 }

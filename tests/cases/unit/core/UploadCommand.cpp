@@ -12,7 +12,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <span>
 #include <utility>
@@ -73,9 +73,11 @@ protected:
     auto makeBuffer(std::uint64_t size) -> std::shared_ptr<BufferResource>
     {
         const auto description =
-            panda::BufferDesc {.sizeBytes = size, .usage = ::panda::BufferUsage::TransferDestination};
+            panda::resources::BufferDesc {.sizeBytes = size,
+                                          .usage = ::panda::resources::BufferUsage::TransferDestination};
         // GMock's WillOnce wrapper triggers a false-positive leak report in clang-analyzer.
-        EXPECT_CALL(buffers, create(Ref(device), Ref(*pool), testing::Field(&panda::BufferDesc::sizeBytes, size)))
+        EXPECT_CALL(buffers,
+                    create(Ref(device), Ref(*pool), testing::Field(&panda::resources::BufferDesc::sizeBytes, size)))
             .Times(1)
             .WillRepeatedly(Return(panda::Result<void> {}));
         auto created = BufferResource::create(device, *pool, description);

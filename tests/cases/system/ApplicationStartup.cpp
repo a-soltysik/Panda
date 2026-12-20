@@ -1,12 +1,12 @@
 #include <gtest/gtest.h>
 
-#include <panda/tools/gui/Window.hpp>
+#include <panda/window/Window.hpp>
 
 #include "GlfwTestSupport.hpp"
 
 TEST(ApplicationStartupSystem, NativeStartupEventsAndTeardown)
 {
-    auto window = panda::tools::Window::create({160, 120}, "Panda native smoke");
+    auto window = panda::window::Window::create({160, 120}, "Panda native smoke");
     if (!window && panda::test::isGlfwPlatformUnavailable(window.error()))
     {
         GTEST_SKIP() << "Native window platform unavailable: " << window.error().message;

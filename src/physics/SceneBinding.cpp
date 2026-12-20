@@ -4,18 +4,18 @@
 #include <glm/ext/quaternion_geometric.hpp>
 #include <glm/geometric.hpp>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
-#include <panda/physics/PhysicsWorld.hpp>
-#include <panda/physics/SceneBinding.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
+#include <panda/physics/World.hpp>
+#include <panda/physics/scene/SceneBinding.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/Scene.hpp>
 #include <string>
 #include <utility>
 #include <vector>
 
-namespace panda::physics
+namespace panda::physics::scene
 {
 namespace
 {
@@ -66,7 +66,7 @@ auto writeEntityPose(panda::scene::Scene& scene, const panda::scene::Entity& ent
     return scene.setWorldTransform(entity, *transform);
 }
 
-auto getBindingStateAndPose(const PhysicsWorld& world,
+auto getBindingStateAndPose(const World& world,
                             const panda::scene::Scene& scene,
                             const Body& body,
                             const panda::scene::Entity& entity) -> Result<std::pair<BodyState, Pose>>
@@ -84,7 +84,7 @@ auto getBindingStateAndPose(const PhysicsWorld& world,
     return std::pair {*bodyState, *pose};
 }
 
-auto setInitialBodyPose(PhysicsWorld& world, const Body& body, BodyType type, const Pose& pose) -> Result<void>
+auto setInitialBodyPose(World& world, const Body& body, BodyType type, const Pose& pose) -> Result<void>
 {
     if (type == BodyType::Static)
     {
@@ -94,15 +94,15 @@ auto setInitialBodyPose(PhysicsWorld& world, const Body& body, BodyType type, co
 }
 }
 
-SceneBinding::SceneBinding(PhysicsWorld& world, panda::scene::Scene& scene)
+SceneBinding::SceneBinding(World& world, panda::scene::Scene& scene)
     : _world {&world},
       _scene {&scene}
 {
 }
 
-auto SceneBinding::create(PhysicsWorld& world, panda::scene::Scene& scene) -> Result<SceneBinding>
+auto SceneBinding::create(World& world, panda::scene::Scene& scene) -> Result<SceneBinding>
 {
-    expect(world.isValid(), "Cannot bind a moved-from PhysicsWorld");
+    expect(world.isValid(), "Cannot bind a moved-from World");
     expect(scene.isValid(), "Cannot bind a moved-from Scene");
     if (const auto fixedTimeStep = world.getFixedTimeStep(); !fixedTimeStep)
     {
@@ -180,7 +180,7 @@ auto SceneBinding::getEntryPose(const Entry& entry, const BodyState& state) cons
     if (!_scene->isAlive(entry.entity))
     {
         panda::log::Logger::instance().write(panda::log::Level::Warning,
-                                             "PhysicsWorld detached a body after its Scene entity was deleted");
+                                             "World detached a body after its Scene entity was deleted");
         return std::optional<Pose> {};
     }
     auto pose = getEntityPose(*_scene, entry.entity);
@@ -194,7 +194,7 @@ auto SceneBinding::getEntryPose(const Entry& entry, const BodyState& state) cons
     }
     if (state.type == BodyType::Dynamic && !samePose(entry.lastPublishedPose, *pose) && !samePose(state.pose, *pose))
     {
-        return std::unexpected(invalid("Dynamic Scene pose changed; use PhysicsWorld::teleport()"));
+        return std::unexpected(invalid("Dynamic Scene pose changed; use World::teleport()"));
     }
     return std::optional<Pose> {*pose};
 }

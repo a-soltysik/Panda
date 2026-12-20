@@ -6,7 +6,7 @@
 #include <expected>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <span>
 #include <vector>
 

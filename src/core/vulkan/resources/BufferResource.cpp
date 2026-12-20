@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_raii.hpp>
@@ -97,7 +97,7 @@ auto createNativeBuffer(const vk::raii::Device& device,
     const auto result = (*device).createBuffer(&info, nullptr, &buffer, *device.getDispatcher());
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     return Result<vk::raii::Buffer> {std::in_place, device, buffer};
 }
@@ -114,13 +114,14 @@ auto BufferResource::validateDescription(const BufferResourceCreateInfo& descrip
     return {};
 }
 
-auto BufferResource::getResource(const Buffer& buffer) -> const std::shared_ptr<BufferResource>&
+auto BufferResource::getResource(const panda::resources::Buffer& buffer) -> const std::shared_ptr<BufferResource>&
 {
     return buffer._resource;
 }
 
-auto BufferResource::create(const vk::raii::Device& device, MemoryPool& pool, const BufferDesc& description)
-    -> Result<std::shared_ptr<BufferResource>>
+auto BufferResource::create(const vk::raii::Device& device,
+                            MemoryPool& pool,
+                            const panda::resources::BufferDesc& description) -> Result<std::shared_ptr<BufferResource>>
 {
     const auto usage = mapBufferUsage(description.usage);
     if (!usage)
@@ -149,7 +150,8 @@ auto BufferResource::createNative(const vk::raii::Device& device,
     return createInternal(device, pool, description, {});
 }
 
-auto BufferResource::createReadback(const Buffer& source, std::uint64_t size) -> Result<std::shared_ptr<BufferResource>>
+auto BufferResource::createReadback(const panda::resources::Buffer& source, std::uint64_t size)
+    -> Result<std::shared_ptr<BufferResource>>
 {
     const auto& sourceResource = getResource(source);
     if (!sourceResource || size == 0)
@@ -164,7 +166,7 @@ auto BufferResource::createReadback(const Buffer& source, std::uint64_t size) ->
 
 auto BufferResource::createExportable(const vk::raii::Device& device,
                                       MemoryPool& pool,
-                                      const BufferDesc& description,
+                                      const panda::resources::BufferDesc& description,
                                       vk::ExternalMemoryHandleTypeFlagBits handleType)
     -> Result<std::shared_ptr<BufferResource>>
 {
@@ -240,7 +242,7 @@ auto BufferResource::bind(const vk::raii::Device& device,
     const auto result = device.bindBufferMemory2(info);
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     return {};
 }

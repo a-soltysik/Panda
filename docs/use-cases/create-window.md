@@ -3,7 +3,7 @@
 ## Goal and boundary
 
 This scenario describes one optional application workflow: choosing Panda's
-no-OpenGL GLFW wrapper, `panda::tools::Window`, to create and release a native
+no-OpenGL GLFW wrapper, `panda::window::Window`, to create and release a native
 window through RAII. The flow includes the shared GLFW session because that
 session owns GLFW initialization, termination and its process-wide error callback.
 It ends when the native window is destroyed and, for the last live window, GLFW is
@@ -13,7 +13,7 @@ The application owns each `Window`. Panda owns one shared GLFW session while any
 Panda window is alive. This scenario covers this wrapper's creation and release,
 not the event loop or rendering. [UC Run a window event loop](run-window-event-loop.md)
 explains event processing and close/minimize handling. The general windowed
-Engine API accepts any application-defined `panda::WindowSurface`; it does not
+Engine API accepts any application-defined `panda::vulkan::WindowSurface`; it does not
 require `Panda::Tools` or GLFW. That provider supplies required instance
 extensions, creates a Vulkan surface and reports framebuffer extent. See the
 [UC Create an Engine](create-context.md) for the shared contract. An Engine borrows

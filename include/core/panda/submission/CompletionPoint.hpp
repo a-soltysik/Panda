@@ -5,13 +5,13 @@
 
 #include <cstdint>
 
-namespace panda
-{
-namespace detail
+namespace panda::detail
 {
 class SubmissionQueue;
 }
 
+namespace panda::submission
+{
 /// @brief Copyable completion token; does not retain its Engine or any resource.
 /// A default token represents no submitted work. Engine outlives all uses of a
 /// token. Values are issued only after successful submission and survive moves of their Engine owner.
@@ -24,7 +24,7 @@ public:
     [[nodiscard]] auto isValid() const noexcept -> bool;
 
 private:
-    friend class detail::SubmissionQueue;
+    friend class panda::detail::SubmissionQueue;
     std::uint64_t _contextId {0};
     std::uint64_t _value {0};
 };

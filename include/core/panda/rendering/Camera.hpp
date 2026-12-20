@@ -4,11 +4,11 @@
 /// Camera lens descriptions and stateless render-camera construction.
 
 #include <glm/ext/vector_float3.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <variant>
 
-namespace panda
+namespace panda::rendering
 {
 /// @brief Perspective projection attached to a scene object or render camera.
 struct PerspectiveLens

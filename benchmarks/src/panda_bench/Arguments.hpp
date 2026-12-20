@@ -29,8 +29,9 @@ struct Options
     std::uint32_t shadowedLightCount {defaultSmokeShadowedLightCount};
     std::uint32_t particleCount {defaultParticleCount};
     panda::EngineOptions::PresentationMode presentationMode {panda::EngineOptions::PresentationMode::Fifo};
-    panda::SampleCount sampleCount {panda::SampleCount::Four};
-    panda::TextureFilteringPreset textureFilteringPreset {panda::TextureFilteringPreset::Anisotropic8x};
+    panda::rendering::SampleCount sampleCount {panda::rendering::SampleCount::Four};
+    panda::rendering::TextureFilteringPreset textureFilteringPreset {
+        panda::rendering::TextureFilteringPreset::Anisotropic8x};
     std::chrono::seconds warmupDuration {1};
     std::chrono::seconds measurementDuration {3};
     std::size_t runCount {1};

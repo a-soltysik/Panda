@@ -20,7 +20,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
@@ -56,7 +56,7 @@ auto makeDrawConstants(const glm::mat4& modelMatrix, const glm::vec4& tint) -> D
     return constants;
 }
 
-auto makeDrawConstants(const MeshDraw& draw) -> DrawConstants
+auto makeDrawConstants(const panda::rendering::MeshDraw& draw) -> DrawConstants
 {
     const auto& instance = draw.instances.front();
     return makeDrawConstants(instance.modelMatrix, instance.tint * draw.material.baseColor);
@@ -209,8 +209,9 @@ auto MeshRenderer::initializeBindingsAndPipeline() -> std::expected<void, Error>
     return {};
 }
 
-auto MeshRenderer::resize(vk::Extent2D extent, vk::Format colorFormat, SampleCount requestedSampleCount)
-    -> std::expected<void, Error>
+auto MeshRenderer::resize(vk::Extent2D extent,
+                          vk::Format colorFormat,
+                          panda::rendering::SampleCount requestedSampleCount) -> std::expected<void, Error>
 {
     auto pending = _attachments->prepareResize(extent, colorFormat, requestedSampleCount);
     if (!pending)
@@ -226,7 +227,8 @@ auto MeshRenderer::resize(vk::Extent2D extent, vk::Format colorFormat, SampleCou
     return {};
 }
 
-auto MeshRenderer::updateFrame(std::size_t frameIndex, const RenderView& view) -> std::expected<void, Error>
+auto MeshRenderer::updateFrame(std::size_t frameIndex, const panda::rendering::RenderView& view)
+    -> std::expected<void, Error>
 {
     if (const auto updated = updateFrameBindings(frameIndex, view); !updated)
     {
@@ -241,7 +243,8 @@ auto MeshRenderer::updateFrame(std::size_t frameIndex, const RenderView& view) -
     return pipelineCache().prepare(view);
 }
 
-auto MeshRenderer::updateFrameBindings(std::size_t frameIndex, const RenderView& view) -> std::expected<void, Error>
+auto MeshRenderer::updateFrameBindings(std::size_t frameIndex, const panda::rendering::RenderView& view)
+    -> std::expected<void, Error>
 {
     auto frameViews = FrameViews {.shadowArray = _attachments->getShadowView(frameIndex),
                                   .textureFallback = _attachments->getShadowLayerView(frameIndex, 0),
@@ -274,7 +277,7 @@ auto MeshRenderer::getSampleCount() const noexcept -> vk::SampleCountFlagBits
     return getOutputDescription().sampleCount;
 }
 
-auto MeshRenderer::getEffectiveAnisotropy(TextureFilteringPreset preset) const noexcept -> float
+auto MeshRenderer::getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset preset) const noexcept -> float
 {
     return _bindings->getEffectiveAnisotropy(preset);
 }
@@ -291,7 +294,7 @@ auto MeshRenderer::getResolvedColorView(std::size_t frameIndex) const -> vk::Ima
 
 void MeshRenderer::record(vk::CommandBuffer command,
                           std::size_t frameIndex,
-                          const RenderView& view,
+                          const panda::rendering::RenderView& view,
                           std::size_t performanceSlot)
 {
     _environmentDepthRecorded.at(frameIndex) = 0;
@@ -315,7 +318,9 @@ void MeshRenderer::record(vk::CommandBuffer command,
     _attachments->transitionResolvedColorToSampling(command, frameIndex);
 }
 
-void MeshRenderer::recordShadowPass(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view)
+void MeshRenderer::recordShadowPass(vk::CommandBuffer command,
+                                    std::size_t frameIndex,
+                                    const panda::rendering::RenderView& view)
 {
     _attachments->transitionShadowForAttachment(command, frameIndex);
     const auto& plan = _bindings->getShadowAtlasPlan(frameIndex);
@@ -326,7 +331,9 @@ void MeshRenderer::recordShadowPass(vk::CommandBuffer command, std::size_t frame
     _attachments->transitionShadowForSampling(command, frameIndex);
 }
 
-void MeshRenderer::recordEnvironmentDepthPass(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view)
+void MeshRenderer::recordEnvironmentDepthPass(vk::CommandBuffer command,
+                                              std::size_t frameIndex,
+                                              const panda::rendering::RenderView& view)
 {
     const auto& output = _attachments->getOutputDescription();
     setViewportAndScissor(command, output.extent);
@@ -337,7 +344,8 @@ void MeshRenderer::recordEnvironmentDepthPass(vk::CommandBuffer command, std::si
     auto materialIndex = std::uint32_t {};
     for (const auto& draw : view.meshes)
     {
-        if (!draw.instances.empty() && draw.depthTest && draw.material.alphaMode != AlphaMode::Blend &&
+        if (!draw.instances.empty() && draw.depthTest &&
+            draw.material.alphaMode != panda::rendering::AlphaMode::Blend &&
             (!draw.material.shaderProgram.isValid() || pipelineCache().hasShadowPipeline(draw)))
         {
             recordDraw(command,
@@ -359,7 +367,7 @@ void MeshRenderer::recordEnvironmentDepthPass(vk::CommandBuffer command, std::si
 
 void MeshRenderer::recordShadowLayer(vk::CommandBuffer command,
                                      std::size_t frameIndex,
-                                     const RenderView& view,
+                                     const panda::rendering::RenderView& view,
                                      std::uint32_t layer)
 {
     recordDepthAttachment(command, _attachments->getShadowLayerView(frameIndex, layer), shadowExtent);
@@ -376,7 +384,7 @@ void MeshRenderer::recordShadowLayer(vk::CommandBuffer command,
 
 void MeshRenderer::recordShadowView(vk::CommandBuffer command,
                                     std::size_t frameIndex,
-                                    const RenderView& view,
+                                    const panda::rendering::RenderView& view,
                                     std::size_t shadowViewIndex)
 {
     const auto& shadowView = _bindings->getShadowAtlasPlan(frameIndex).views.at(shadowViewIndex);
@@ -391,7 +399,7 @@ void MeshRenderer::recordShadowView(vk::CommandBuffer command,
     auto materialIndex = std::uint32_t {};
     for (const auto& draw : view.meshes)
     {
-        if (!draw.instances.empty() && draw.material.alphaMode != AlphaMode::Blend)
+        if (!draw.instances.empty() && draw.material.alphaMode != panda::rendering::AlphaMode::Blend)
         {
             recordDraw(command,
                        frameIndex,
@@ -409,7 +417,9 @@ void MeshRenderer::recordShadowView(vk::CommandBuffer command,
     }
 }
 
-void MeshRenderer::recordColorPass(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view)
+void MeshRenderer::recordColorPass(vk::CommandBuffer command,
+                                   std::size_t frameIndex,
+                                   const panda::rendering::RenderView& view)
 {
     setViewportAndScissor(command, _attachments->getOutputDescription().extent);
     bindFrameDescriptorSet(command, {.frameIndex = frameIndex, .shadowViewOffset = 0});
@@ -424,7 +434,9 @@ void MeshRenderer::recordColorPass(vk::CommandBuffer command, std::size_t frameI
     command.endRendering();
 }
 
-void MeshRenderer::recordMeshColorDraws(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view)
+void MeshRenderer::recordMeshColorDraws(vk::CommandBuffer command,
+                                        std::size_t frameIndex,
+                                        const panda::rendering::RenderView& view)
 {
     auto materialIndex = std::uint32_t {};
     for (const auto& draw : view.meshes)
@@ -434,7 +446,7 @@ void MeshRenderer::recordMeshColorDraws(vk::CommandBuffer command, std::size_t f
             ++materialIndex;
             continue;
         }
-        if (draw.material.alphaMode == AlphaMode::Blend)
+        if (draw.material.alphaMode == panda::rendering::AlphaMode::Blend)
         {
             // shortcut: sort by mesh origin; intersecting meshes need finer sorting.
             _blendDraws.push_back(
@@ -457,7 +469,9 @@ void MeshRenderer::recordMeshColorDraws(vk::CommandBuffer command, std::size_t f
     }
 }
 
-void MeshRenderer::recordProceduralColorDraws(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view)
+void MeshRenderer::recordProceduralColorDraws(vk::CommandBuffer command,
+                                              std::size_t frameIndex,
+                                              const panda::rendering::RenderView& view)
 {
     for (const auto& [index, draw] : std::views::enumerate(view.proceduralDraws))
     {
@@ -557,7 +571,7 @@ void MeshRenderer::bindFrameDescriptorSet(vk::CommandBuffer command, FrameDescri
 
 void MeshRenderer::recordDraw(vk::CommandBuffer command,
                               std::size_t frameIndex,
-                              const MeshDraw& draw,
+                              const panda::rendering::MeshDraw& draw,
                               const DrawPass& pass) const
 {
     const auto pipeline = pass.shadowPass ? pipelineCache().getShadowPipeline(draw)
@@ -574,7 +588,7 @@ void MeshRenderer::recordDraw(vk::CommandBuffer command,
 }
 
 void MeshRenderer::recordCustomShaderMeshDraw(vk::CommandBuffer command,
-                                              const MeshDraw& draw,
+                                              const panda::rendering::MeshDraw& draw,
                                               const DrawPass& pass) const
 {
     const auto& mesh = *::panda::detail::MeshResource::getResource(draw.mesh);
@@ -592,7 +606,7 @@ void MeshRenderer::recordCustomShaderMeshDraw(vk::CommandBuffer command,
 
 void MeshRenderer::recordInstancedMeshDraw(vk::CommandBuffer command,
                                            std::size_t frameIndex,
-                                           const MeshDraw& draw,
+                                           const panda::rendering::MeshDraw& draw,
                                            const DrawPass& pass) const
 {
     const auto& mesh = *::panda::detail::MeshResource::getResource(draw.mesh);
@@ -607,7 +621,7 @@ void MeshRenderer::recordInstancedMeshDraw(vk::CommandBuffer command,
 
 void MeshRenderer::bindApplicationDrawResources(vk::CommandBuffer command,
                                                 std::size_t frameIndex,
-                                                const MeshDraw& draw,
+                                                const panda::rendering::MeshDraw& draw,
                                                 const DrawPass& pass) const
 {
     if (draw.material.shaderProgram.isValid())
@@ -628,7 +642,7 @@ void MeshRenderer::bindApplicationDrawResources(vk::CommandBuffer command,
 
 void MeshRenderer::recordProceduralDraw(vk::CommandBuffer command,
                                         std::size_t frameIndex,
-                                        const ProceduralDraw& draw,
+                                        const panda::rendering::ProceduralDraw& draw,
                                         std::size_t applicationDrawIndex) const
 {
     command.bindPipeline(vk::PipelineBindPoint::eGraphics, pipelineCache().getPipeline(draw));
@@ -645,7 +659,7 @@ void MeshRenderer::recordProceduralDraw(vk::CommandBuffer command,
 
 void MeshRenderer::recordProceduralShadowDraw(vk::CommandBuffer command,
                                               std::size_t frameIndex,
-                                              const ProceduralDraw& draw,
+                                              const panda::rendering::ProceduralDraw& draw,
                                               std::size_t applicationDrawIndex) const
 {
     command.bindPipeline(vk::PipelineBindPoint::eGraphics, pipelineCache().getShadowPipeline(draw));
@@ -662,10 +676,11 @@ void MeshRenderer::recordProceduralShadowDraw(vk::CommandBuffer command,
 
 void MeshRenderer::bindTextureDescriptors(vk::CommandBuffer command,
                                           std::size_t frameIndex,
-                                          const MeshDraw& draw,
+                                          const panda::rendering::MeshDraw& draw,
                                           const DrawPass& pass) const
 {
-    if (!pass.shadowPass || (draw.material.alphaMode == AlphaMode::Mask && draw.material.baseColorTexture.isValid()))
+    if (!pass.shadowPass ||
+        (draw.material.alphaMode == panda::rendering::AlphaMode::Mask && draw.material.baseColorTexture.isValid()))
     {
         const auto textureSet = _bindings->getTextureDescriptorSet(frameIndex, pass.materialIndex);
         command.bindDescriptorSets(vk::PipelineBindPoint::eGraphics,
@@ -687,7 +702,7 @@ void MeshRenderer::recordMeshDraw(vk::CommandBuffer command,
     if (indices)
     {
         const auto nativeType =
-            indices->type == MeshIndexType::UInt16 ? vk::IndexType::eUint16 : vk::IndexType::eUint32;
+            indices->type == panda::resources::MeshIndexType::UInt16 ? vk::IndexType::eUint16 : vk::IndexType::eUint32;
         command.bindIndexBuffer(mesh.getIndexBuffer()->getNative(), 0, nativeType);
         command.drawIndexed(indices->count, instanceCount, 0, 0, firstInstance);
         return;

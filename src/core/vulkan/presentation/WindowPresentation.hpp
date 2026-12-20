@@ -1,5 +1,5 @@
 #pragma once
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
 // clang-format off
 #include "VulkanHpp.hpp" // IWYU pragma: keep
@@ -15,10 +15,10 @@
 #include <optional>
 #include <panda/EngineOptions.hpp>
 #include <panda/rendering/FrameResult.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
 #include <vector>
 
@@ -48,14 +48,14 @@ struct WindowPresentationCreateInfo
     vk::PhysicalDevice physicalDevice;
     const vk::raii::Device& device;
     vk::SurfaceKHR surface;
-    const WindowSurface& window;
+    const panda::vulkan::WindowSurface& window;
     std::uint32_t queueFamily;
     std::uint32_t presentQueueFamily;
     SwapchainMaintenance maintenance;
     api_detail::SubmissionQueue& submissions;
     resources::MemoryPool* pool {nullptr};
     api_detail::PerformanceManagerImpl* performance {nullptr};
-    std::shared_ptr<TextureFilteringPreset> textureFilteringPreset;
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> textureFilteringPreset;
     std::shared_ptr<presentation::GuiOverlay> guiOverlay;
     EngineOptions::PresentationMode presentationMode {EngineOptions::PresentationMode::Fifo};
     std::uint32_t maxLights;
@@ -63,8 +63,8 @@ struct WindowPresentationCreateInfo
 
 struct CaptureFrameRequest
 {
-    const RenderView& view;
-    const OffscreenTarget& target;
+    const panda::rendering::RenderView& view;
+    const panda::rendering::OffscreenTarget& target;
     presentation::OffscreenRenderBackend& rendering;
     std::optional<std::size_t>& submittedPerformanceSlot;
 };
@@ -86,10 +86,13 @@ public:
     [[nodiscard]] auto getEffectivePresentationMode() const noexcept -> std::optional<EngineOptions::PresentationMode>;
     [[nodiscard]] auto requestPresentationMode(EngineOptions::PresentationMode mode) -> Result<void>;
 
-    [[nodiscard]] auto render(const RenderView& view) -> std::expected<FrameResult, Error>;
-    [[nodiscard]] auto render(const RenderView& view, std::optional<std::size_t>& submittedPerformanceSlot)
-        -> std::expected<FrameResult, Error>;
-    [[nodiscard]] auto renderWithCapture(const CaptureFrameRequest& request) -> std::expected<FrameResult, Error>;
+    [[nodiscard]] auto render(const panda::rendering::RenderView& view)
+        -> std::expected<panda::rendering::FrameResult, Error>;
+    [[nodiscard]] auto render(const panda::rendering::RenderView& view,
+                              std::optional<std::size_t>& submittedPerformanceSlot)
+        -> std::expected<panda::rendering::FrameResult, Error>;
+    [[nodiscard]] auto renderWithCapture(const CaptureFrameRequest& request)
+        -> std::expected<panda::rendering::FrameResult, Error>;
     [[nodiscard]] auto drain() -> std::expected<void, Error>;
 
     [[nodiscard]] auto getImGuiContext() const noexcept -> ImGuiContext*;
@@ -140,8 +143,9 @@ private:
     [[nodiscard]] auto updateGuiOverlaySwapchain() -> std::expected<void, Error>;
     [[nodiscard]] auto beginWindowImGuiFrame() -> Result<void>;
     void handleGenerationFailure(const SwapchainGenerationError& failure);
-    [[nodiscard]] auto recordFrame(std::size_t slotIndex, const SwapchainImage& image, const RenderView& view)
-        -> std::expected<void, Error>;
+    [[nodiscard]] auto recordFrame(std::size_t slotIndex,
+                                   const SwapchainImage& image,
+                                   const panda::rendering::RenderView& view) -> std::expected<void, Error>;
     [[nodiscard]] auto recordGuiOverlay(vk::CommandBuffer command,
                                         const SwapchainImage& image,
                                         const SwapchainGeneration& generation) -> Result<void>;
@@ -151,20 +155,21 @@ private:
     [[nodiscard]] auto activeGeneration() const -> const SwapchainGeneration&;
     [[nodiscard]] auto ensureWindowGeneration(glm::uvec2 requested) -> std::expected<void, Error>;
     [[nodiscard]] auto prepareWindowFrame() -> std::expected<bool, Error>;
-    [[nodiscard]] static auto nonReadyFrameResult(AcquiredImage::Status status) -> std::optional<FrameResult>;
+    [[nodiscard]] static auto nonReadyFrameResult(AcquiredImage::Status status)
+        -> std::optional<panda::rendering::FrameResult>;
     [[nodiscard]] auto executeAcquiredFrame(std::size_t slotIndex,
-                                            const RenderView& view,
+                                            const panda::rendering::RenderView& view,
                                             std::optional<std::size_t>& submittedPerformanceSlot)
-        -> std::expected<FrameResult, Error>;
+        -> std::expected<panda::rendering::FrameResult, Error>;
     [[nodiscard]] auto submitAcquiredFrame(const AcquiredImage& acquired,
                                            std::size_t slotIndex,
-                                           const RenderView& view,
+                                           const panda::rendering::RenderView& view,
                                            std::optional<std::size_t>& submittedPerformanceSlot)
-        -> std::expected<FrameResult, Error>;
+        -> std::expected<panda::rendering::FrameResult, Error>;
     [[nodiscard]] auto executeAcquiredCaptureFrame(const CaptureFrameRequest& request)
-        -> std::expected<FrameResult, Error>;
+        -> std::expected<panda::rendering::FrameResult, Error>;
     [[nodiscard]] auto submitAcquiredCaptureFrame(const AcquiredImage& acquired, const CaptureFrameRequest& request)
-        -> std::expected<FrameResult, Error>;
+        -> std::expected<panda::rendering::FrameResult, Error>;
     [[nodiscard]] auto acquireFrame(std::size_t slotIndex) -> std::expected<AcquiredImage, Error>;
     [[nodiscard]] auto interpretAcquiredImage(vk::Result result, std::uint32_t index)
         -> std::expected<AcquiredImage, Error>;
@@ -174,24 +179,26 @@ private:
     [[nodiscard]] auto submitFrame(std::size_t slotIndex,
                                    SwapchainImage& image,
                                    FrameSelection selection,
-                                   const RenderView& view) -> std::expected<std::uint64_t, Error>;
+                                   const panda::rendering::RenderView& view) -> std::expected<std::uint64_t, Error>;
     [[nodiscard]] auto abortFrame(std::size_t slotIndex, std::uint32_t imageIndex, const Error& cause)
         -> std::expected<std::uint64_t, Error>;
     [[nodiscard]] auto handleSubmitFailure(FrameSelection selection, const Error& cause)
         -> std::expected<std::uint64_t, Error>;
     [[nodiscard]] auto presentFrame(const AcquiredImage& acquired,
                                     std::uint64_t completion,
-                                    FrameResult& frameResult,
+                                    panda::rendering::FrameResult& frameResult,
                                     const std::optional<std::size_t>& performanceSlot)
-        -> std::expected<FrameResult, Error>;
+        -> std::expected<panda::rendering::FrameResult, Error>;
     [[nodiscard]] auto finishSuccessfulPresent(const AcquiredImage& acquired,
                                                vk::Result result,
-                                               FrameResult frameResult) -> std::expected<FrameResult, Error>;
+                                               panda::rendering::FrameResult frameResult)
+        -> std::expected<panda::rendering::FrameResult, Error>;
     [[nodiscard]] auto queuePresent(const SwapchainImage& image, std::uint32_t index) -> vk::Result;
     [[nodiscard]] auto recoverPresentFailure(std::uint32_t index,
                                              vk::Result result,
                                              std::uint64_t completion,
-                                             FrameResult frameResult) -> std::expected<FrameResult, Error>;
+                                             panda::rendering::FrameResult frameResult)
+        -> std::expected<panda::rendering::FrameResult, Error>;
     [[nodiscard]] auto finishPendingImageRecovery() -> std::expected<void, Error>;
     [[nodiscard]] auto replacePendingRenderFinishedSemaphore() -> std::expected<void, Error>;
     [[nodiscard]] auto releaseImage(std::uint32_t index) const -> std::expected<void, Error>;
@@ -202,7 +209,7 @@ private:
     const vk::raii::Device& _device;
     vk::raii::Queue _presentQueue;
     vk::SurfaceKHR _surface {};
-    const WindowSurface& _window;
+    const panda::vulkan::WindowSurface& _window;
     std::uint32_t _queueFamily;
     std::uint32_t _presentQueueFamily;
     SwapchainMaintenance _maintenance;
@@ -212,7 +219,7 @@ private:
     api_detail::PerformanceManagerImpl* _performance;
     std::chrono::nanoseconds _acquireDuration {};
     std::chrono::nanoseconds _imageWaitDuration {};
-    std::shared_ptr<TextureFilteringPreset> _textureFilteringPreset;
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> _textureFilteringPreset;
     std::unique_ptr<presentation::FrameExecution> _execution;
     std::array<vk::raii::Semaphore, presentation::FrameExecution::slotCount> _acquireSemaphores {
         vk::raii::Semaphore {nullptr}, vk::raii::Semaphore {nullptr}};

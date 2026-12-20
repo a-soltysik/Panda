@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <vector>
 
@@ -42,8 +42,12 @@ TEST(TextureMipGeneration, AveragesSrgbColorInLinearLightAndAlphaLinearly)
                                     byte(0),
                                     byte(255)};
 
-    const auto chain = panda::core::vulkan::upload::generateTextureMipChain(
-        {.format = panda::PixelFormat::Rgba8Srgb, .width = 2, .height = 2, .baseLevel = source, .rowPitchBytes = 0});
+    const auto chain =
+        panda::core::vulkan::upload::generateTextureMipChain({.format = panda::resources::PixelFormat::Rgba8Srgb,
+                                                              .width = 2,
+                                                              .height = 2,
+                                                              .baseLevel = source,
+                                                              .rowPitchBytes = 0});
 
     ASSERT_TRUE(chain);
     ASSERT_EQ(chain->size(), 2U);
@@ -73,8 +77,12 @@ TEST(TextureMipGeneration, TreatsUnormChannelsAsLinearAndKeepsPaddedRowsOutOfThe
                                     byte(90),
                                     byte(90)};
 
-    const auto chain = panda::core::vulkan::upload::generateTextureMipChain(
-        {.format = panda::PixelFormat::Rgba8Unorm, .width = 1, .height = 2, .baseLevel = source, .rowPitchBytes = 8});
+    const auto chain =
+        panda::core::vulkan::upload::generateTextureMipChain({.format = panda::resources::PixelFormat::Rgba8Unorm,
+                                                              .width = 1,
+                                                              .height = 2,
+                                                              .baseLevel = source,
+                                                              .rowPitchBytes = 8});
 
     ASSERT_TRUE(chain);
     ASSERT_EQ(chain->size(), 2U);
@@ -89,7 +97,7 @@ TEST(TextureMipGeneration, RejectsShortOrUnsupportedSources)
 {
     const auto shortSource = std::array {byte(0), byte(0), byte(0)};
     const auto shortResult =
-        panda::core::vulkan::upload::generateTextureMipChain({.format = panda::PixelFormat::Rgba8Unorm,
+        panda::core::vulkan::upload::generateTextureMipChain({.format = panda::resources::PixelFormat::Rgba8Unorm,
                                                               .width = 1,
                                                               .height = 1,
                                                               .baseLevel = shortSource,
@@ -97,7 +105,7 @@ TEST(TextureMipGeneration, RejectsShortOrUnsupportedSources)
     EXPECT_FALSE(shortResult);
 
     const auto unsupported =
-        panda::core::vulkan::upload::generateTextureMipChain({.format = panda::PixelFormat::Undefined,
+        panda::core::vulkan::upload::generateTextureMipChain({.format = panda::resources::PixelFormat::Undefined,
                                                               .width = 1,
                                                               .height = 1,
                                                               .baseLevel = shortSource,
@@ -110,20 +118,28 @@ TEST(TextureMipGeneration, RejectsInvalidExtentsAndRowPitches)
 {
     const auto pixel = std::array {byte(0), byte(0), byte(0), byte(255)};
     const auto zeroWidth = panda::core::vulkan::upload::generateTextureMipChain(
-        {.format = panda::PixelFormat::Rgba8Unorm, .width = 0, .height = 1, .baseLevel = pixel});
+        {.format = panda::resources::PixelFormat::Rgba8Unorm, .width = 0, .height = 1, .baseLevel = pixel});
     const auto zeroHeight = panda::core::vulkan::upload::generateTextureMipChain(
-        {.format = panda::PixelFormat::Rgba8Unorm, .width = 1, .height = 0, .baseLevel = pixel});
+        {.format = panda::resources::PixelFormat::Rgba8Unorm, .width = 1, .height = 0, .baseLevel = pixel});
     const auto oversized =
-        panda::core::vulkan::upload::generateTextureMipChain({.format = panda::PixelFormat::Rgba8Unorm,
+        panda::core::vulkan::upload::generateTextureMipChain({.format = panda::resources::PixelFormat::Rgba8Unorm,
                                                               .width = std::numeric_limits<std::uint32_t>::max(),
                                                               .height = std::numeric_limits<std::uint32_t>::max(),
                                                               .baseLevel = {}});
-    const auto narrowPitch = panda::core::vulkan::upload::generateTextureMipChain(
-        {.format = panda::PixelFormat::Rgba8Unorm, .width = 1, .height = 1, .baseLevel = pixel, .rowPitchBytes = 2});
-    const auto unalignedPitch = panda::core::vulkan::upload::generateTextureMipChain(
-        {.format = panda::PixelFormat::Rgba8Unorm, .width = 1, .height = 2, .baseLevel = pixel, .rowPitchBytes = 6});
+    const auto narrowPitch =
+        panda::core::vulkan::upload::generateTextureMipChain({.format = panda::resources::PixelFormat::Rgba8Unorm,
+                                                              .width = 1,
+                                                              .height = 1,
+                                                              .baseLevel = pixel,
+                                                              .rowPitchBytes = 2});
+    const auto unalignedPitch =
+        panda::core::vulkan::upload::generateTextureMipChain({.format = panda::resources::PixelFormat::Rgba8Unorm,
+                                                              .width = 1,
+                                                              .height = 2,
+                                                              .baseLevel = pixel,
+                                                              .rowPitchBytes = 6});
     const auto overflowingPitch = panda::core::vulkan::upload::generateTextureMipChain(
-        {.format = panda::PixelFormat::Rgba8Unorm,
+        {.format = panda::resources::PixelFormat::Rgba8Unorm,
          .width = 1,
          .height = 2,
          .baseLevel = {},
@@ -147,14 +163,14 @@ TEST(TextureMipGeneration, PreservesBlackSrgbAndAcceptsSingleLevelBgra)
 {
     const auto black = std::array {byte(0), byte(0), byte(0), byte(0), byte(0), byte(0), byte(0), byte(0)};
     const auto generated = panda::core::vulkan::upload::generateTextureMipChain(
-        {.format = panda::PixelFormat::Bgra8Srgb, .width = 2, .height = 1, .baseLevel = black});
+        {.format = panda::resources::PixelFormat::Bgra8Srgb, .width = 2, .height = 1, .baseLevel = black});
     ASSERT_TRUE(generated);
     ASSERT_EQ(generated->size(), 2U);
     EXPECT_EQ(generated->at(1), (std::vector<std::byte> {byte(0), byte(0), byte(0), byte(0)}));
 
     const auto singlePixel = std::array {byte(10), byte(20), byte(30), byte(40)};
     const auto singleLevel = panda::core::vulkan::upload::generateTextureMipChain(
-        {.format = panda::PixelFormat::Bgra8Unorm, .width = 1, .height = 1, .baseLevel = singlePixel});
+        {.format = panda::resources::PixelFormat::Bgra8Unorm, .width = 1, .height = 1, .baseLevel = singlePixel});
     ASSERT_TRUE(singleLevel);
     EXPECT_EQ(singleLevel->size(), 1U);
 }

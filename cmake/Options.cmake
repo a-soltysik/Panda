@@ -38,17 +38,17 @@ option(PANDA_BUILD_PHYSICS "Build the optional CPU prototype physics module" OFF
 option(PANDA_BUILD_CUDA "Build Panda::Cuda" OFF)
 option(PANDA_BUILD_IMPORT "Build Panda::Import" OFF)
 
-option(PANDA_BUILD_SCENE_FILE_IO "Enable saving and loading Panda scene files" OFF)
+option(PANDA_BUILD_SCENE_IO "Enable saving and loading Panda scene files" OFF)
 
 if(PANDA_BUILD_EXAMPLES)
-    message(STATUS "PANDA_BUILD_EXAMPLES enables Panda::Panda, Panda::Tools, Panda::Window, Panda::Scene, Panda::Physics, Panda::Import and Panda::SceneFileIO")
+    message(STATUS "PANDA_BUILD_EXAMPLES enables Panda::Core, Panda::Tools, Panda::Window, Panda::Scene, Panda::Physics, Panda::Import and Panda::SceneIO")
     set(PANDA_BUILD_ENGINE ON)
     set(PANDA_BUILD_TOOLS ON)
     set(PANDA_BUILD_WINDOW ON)
     set(PANDA_BUILD_SCENE ON)
     set(PANDA_BUILD_PHYSICS ON)
     set(PANDA_BUILD_IMPORT ON)
-    set(PANDA_BUILD_SCENE_FILE_IO ON)
+    set(PANDA_BUILD_SCENE_IO ON)
 endif()
 
 if(PANDA_BUILD_BENCHMARKS)

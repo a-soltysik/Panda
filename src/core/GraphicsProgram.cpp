@@ -8,7 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/shaders/ShaderCode.hpp>
 #include <span>
@@ -23,7 +23,7 @@
 #include "vulkan/renderer/GraphicsProgramState.hpp"
 #include "vulkan/renderer/ShaderReflection.hpp"
 
-namespace panda
+namespace panda::rendering
 {
 namespace renderer = core::vulkan::renderer;
 
@@ -84,20 +84,21 @@ auto nextProgramRevision() -> std::uint64_t
     return revision.fetch_add(1, std::memory_order_relaxed);
 }
 
-auto copyShaderCode(ShaderCode code) -> OwnedShaderCode
+auto copyShaderCode(panda::shaders::ShaderCode code) -> OwnedShaderCode
 {
     return {.words = std::vector<std::uint32_t>(code.words.begin(), code.words.end()),
             .label = std::string {code.label}};
 }
 
-auto reflectStage(const ShaderCode& code, ShaderStage expectedStage, std::string_view variant)
+auto reflectStage(const panda::shaders::ShaderCode& code, ShaderStage expectedStage, std::string_view variant)
     -> Result<renderer::ShaderReflection>
 {
     return renderer::reflectShader(code.words, expectedStage, std::format("{}: {}", variant, code.label));
 }
 
-auto reflectVariant(const ShaderCode& vertex, const std::optional<ShaderCode>& fragment, std::string_view label)
-    -> Result<renderer::ShaderProgramLayout>
+auto reflectVariant(const panda::shaders::ShaderCode& vertex,
+                    const std::optional<panda::shaders::ShaderCode>& fragment,
+                    std::string_view label) -> Result<renderer::ShaderProgramLayout>
 {
     return reflectStage(vertex, ShaderStage::Vertex, label).and_then([&](auto reflectedVertex) {
         if (!fragment)
@@ -111,8 +112,8 @@ auto reflectVariant(const ShaderCode& vertex, const std::optional<ShaderCode>& f
     });
 }
 
-auto loadVariant(const ShaderCode& vertex,
-                 const std::optional<ShaderCode>& fragment,
+auto loadVariant(const panda::shaders::ShaderCode& vertex,
+                 const std::optional<panda::shaders::ShaderCode>& fragment,
                  ShaderVertexInput vertexInput,
                  std::string_view label) -> Result<ProgramVariant>
 {
@@ -148,10 +149,10 @@ auto loadShadowVariant(const GraphicsProgramDesc& description) -> Result<ShadowV
 }
 }
 
-auto renderer::sameShaderProgramInterface(const ProgramVariant& firstCamera,
-                                          const ShadowVariant& firstShadow,
-                                          const ProgramVariant& secondCamera,
-                                          const ShadowVariant& secondShadow) -> bool
+auto detail::sameShaderProgramInterface(const renderer::ProgramVariant& firstCamera,
+                                        const renderer::ShadowVariant& firstShadow,
+                                        const renderer::ProgramVariant& secondCamera,
+                                        const renderer::ShadowVariant& secondShadow) -> bool
 {
     return sameProgramInterface(firstCamera.layout, secondCamera.layout) &&
            sameShadowInterface(firstShadow, secondShadow);
@@ -191,7 +192,7 @@ auto GraphicsProgram::create(const vk::raii::Device& device, const GraphicsProgr
 
 GraphicsProgram::GraphicsProgram(std::shared_ptr<const State> state)
     : _identity {std::make_shared<Identity>()},
-      _id {detail::allocateResourceId()}
+      _id {panda::detail::allocateResourceId()}
 {
     _identity->current = std::move(state);
 }
@@ -219,7 +220,8 @@ auto GraphicsProgram::operator==(const GraphicsProgram& other) const noexcept ->
 
 namespace std
 {
-auto hash<panda::GraphicsProgram>::operator()(const panda::GraphicsProgram& program) const noexcept -> std::size_t
+auto hash<panda::rendering::GraphicsProgram>::operator()(
+    const panda::rendering::GraphicsProgram& program) const noexcept -> std::size_t
 {
     return hash<const void*> {}(program._identity.get());
 }

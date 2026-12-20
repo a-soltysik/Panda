@@ -7,7 +7,7 @@
 
 #include "Hash.hpp"
 
-namespace panda
+namespace panda::rendering
 {
 auto createStudioMaterial() -> Material
 {

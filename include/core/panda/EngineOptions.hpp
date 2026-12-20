@@ -55,6 +55,6 @@ struct EngineOptions
     /// External Vulkan memory export support.
     ExternalMemorySupport externalMemorySupport {ExternalMemorySupport::Disabled};
     /// Initial Engine-wide filtering preset for built-in material textures.
-    TextureFilteringPreset textureFilteringPreset {TextureFilteringPreset::Anisotropic8x};
+    rendering::TextureFilteringPreset textureFilteringPreset {rendering::TextureFilteringPreset::Anisotropic8x};
 };
 }

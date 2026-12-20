@@ -9,7 +9,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
 #include <utility>
@@ -24,21 +24,22 @@
 
 namespace panda::detail
 {
-auto TextureResource::getResource(const Texture& texture) -> const std::shared_ptr<TextureResource>&
+auto TextureResource::getResource(const panda::resources::Texture& texture) -> const std::shared_ptr<TextureResource>&
 {
     return texture._resource;
 }
 
 auto TextureResource::create(const vk::raii::Device& device,
                              texture_resources::MemoryPool& pool,
-                             const TextureDesc& description) -> Result<std::shared_ptr<TextureResource>>
+                             const panda::resources::TextureDesc& description)
+    -> Result<std::shared_ptr<TextureResource>>
 {
     return create(device, pool, description, vk::SampleCountFlagBits::e1);
 }
 
 auto TextureResource::create(const vk::raii::Device& device,
                              texture_resources::MemoryPool& pool,
-                             const TextureDesc& description,
+                             const panda::resources::TextureDesc& description,
                              vk::SampleCountFlagBits samples) -> Result<std::shared_ptr<TextureResource>>
 {
     const auto format = mapPixelFormat(description.format);
@@ -62,11 +63,11 @@ auto TextureResource::create(const vk::raii::Device& device,
         .format = *format,
         .usage = *usage,
         .mipLevels =
-            description.mipPolicy == TextureMipPolicy::SingleLevel
+            description.mipPolicy == panda::resources::TextureMipPolicy::SingleLevel
                 ? 1U
                 : static_cast<std::uint32_t>(std::bit_width(std::max(description.extent.x, description.extent.y))),
-        .arrayLayers = description.type == TextureType::CubeMap ? 6U : 1U,
-        .cubeCompatible = description.type == TextureType::CubeMap
+        .arrayLayers = description.type == panda::resources::TextureType::CubeMap ? 6U : 1U,
+        .cubeCompatible = description.type == panda::resources::TextureType::CubeMap
     };
     auto resource = std::shared_ptr<TextureResource> {
         new TextureResource {pool, vk::raii::Image {nullptr}, nativeDescription, samples}
@@ -127,17 +128,17 @@ auto TextureResource::getUsage() const -> vk::ImageUsageFlags
     return test::ScopedMock<test::TextureResourceMock>::getActiveMock().getUsage(*this);
 }
 
-auto TextureResource::getPublicFormat() const -> PixelFormat
+auto TextureResource::getPublicFormat() const -> panda::resources::PixelFormat
 {
     return _publicFormat;
 }
 
-auto TextureResource::getPublicType() const -> TextureType
+auto TextureResource::getPublicType() const -> panda::resources::TextureType
 {
     return _publicType;
 }
 
-auto TextureResource::getPublicUsage() const -> TextureUsage
+auto TextureResource::getPublicUsage() const -> panda::resources::TextureUsage
 {
     return _publicUsage;
 }
@@ -147,7 +148,7 @@ auto TextureResource::getMipLevels() const noexcept -> std::uint32_t
     return _mipLevels;
 }
 
-auto TextureResource::getMipPolicy() const noexcept -> TextureMipPolicy
+auto TextureResource::getMipPolicy() const noexcept -> panda::resources::TextureMipPolicy
 {
     return _mipPolicy;
 }
@@ -157,12 +158,13 @@ auto TextureResource::getSpecularEnvironmentSamplesPerTexel() const noexcept -> 
     return _specularEnvironmentSamplesPerTexel;
 }
 
-auto TextureResource::getAddressMode() const noexcept -> TextureAddressMode
+auto TextureResource::getAddressMode() const noexcept -> panda::resources::TextureAddressMode
 {
     return _addressMode;
 }
 
-auto TextureResource::getSamplerDescription() const noexcept -> const std::optional<TextureSamplerDesc>&
+auto TextureResource::getSamplerDescription() const noexcept
+    -> const std::optional<panda::resources::TextureSamplerDesc>&
 {
     return _samplerDescription;
 }

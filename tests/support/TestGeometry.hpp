@@ -6,6 +6,8 @@
 
 namespace panda::test
 {
+using panda::geometry::Geometry;
+
 [[nodiscard]] inline auto makeTestTriangleGeometry() -> Geometry
 {
     return Geometry {

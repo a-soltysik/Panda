@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <panda/physics/PhysicsWorld.hpp>
+#include <panda/physics/World.hpp>
 #include <thread>
 #include <vector>
 

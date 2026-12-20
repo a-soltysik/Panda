@@ -2,7 +2,7 @@
 
 #include <cstdint>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
 #include <span>
 #include <string>

@@ -24,8 +24,8 @@ auto nearestRank(const std::vector<std::chrono::nanoseconds>& sorted, double qua
     return sorted.at(std::max(std::size_t {1}, rank) - 1);
 }
 
-auto summarizeDurations(std::span<const panda::FramePerformanceSample> samples,
-                        std::chrono::nanoseconds panda::FramePerformanceSample::* duration)
+auto summarizeDurations(std::span<const panda::rendering::FramePerformanceSample> samples,
+                        std::chrono::nanoseconds panda::rendering::FramePerformanceSample::* duration)
     -> std::optional<SampleStatistics>
 {
     if (samples.empty())
@@ -56,7 +56,7 @@ auto summarizeDurations(std::span<const panda::FramePerformanceSample> samples,
                              .maximum = durations.back()};
 }
 
-auto cpuDurationExcludingMeasuredWaits(const panda::FramePerformanceSample& sample)
+auto cpuDurationExcludingMeasuredWaits(const panda::rendering::FramePerformanceSample& sample)
     -> std::optional<std::chrono::nanoseconds>
 {
     if (!sample.cpuPresentDuration || !sample.cpuFrameSlotWaitDuration || !sample.cpuAcquireDuration ||
@@ -81,34 +81,34 @@ auto cpuDurationExcludingMeasuredWaits(const panda::FramePerformanceSample& samp
 }
 }
 
-auto summarizeCpuFrameDuration(std::span<const panda::FramePerformanceSample> samples)
+auto summarizeCpuFrameDuration(std::span<const panda::rendering::FramePerformanceSample> samples)
     -> std::optional<SampleStatistics>
 {
-    return summarizeDurations(samples, &panda::FramePerformanceSample::cpuFrameDuration);
+    return summarizeDurations(samples, &panda::rendering::FramePerformanceSample::cpuFrameDuration);
 }
 
-auto summarizeGpuExecutionDuration(std::span<const panda::FramePerformanceSample> samples)
+auto summarizeGpuExecutionDuration(std::span<const panda::rendering::FramePerformanceSample> samples)
     -> std::optional<SampleStatistics>
 {
-    return summarizeDurations(samples, &panda::FramePerformanceSample::gpuExecutionDuration);
+    return summarizeDurations(samples, &panda::rendering::FramePerformanceSample::gpuExecutionDuration);
 }
 
-auto summarizeGpuShadowDuration(std::span<const panda::FramePerformanceSample> samples)
+auto summarizeGpuShadowDuration(std::span<const panda::rendering::FramePerformanceSample> samples)
     -> std::optional<SampleStatistics>
 {
-    return summarizeDurations(samples, &panda::FramePerformanceSample::gpuShadowDuration);
+    return summarizeDurations(samples, &panda::rendering::FramePerformanceSample::gpuShadowDuration);
 }
 
-auto summarizeGpuCameraAndOutputDuration(std::span<const panda::FramePerformanceSample> samples)
+auto summarizeGpuCameraAndOutputDuration(std::span<const panda::rendering::FramePerformanceSample> samples)
     -> std::optional<SampleStatistics>
 {
-    return summarizeDurations(samples, &panda::FramePerformanceSample::gpuCameraAndOutputDuration);
+    return summarizeDurations(samples, &panda::rendering::FramePerformanceSample::gpuCameraAndOutputDuration);
 }
 
-auto summarizeCpuExcludingMeasuredWaits(std::span<const panda::FramePerformanceSample> samples)
+auto summarizeCpuExcludingMeasuredWaits(std::span<const panda::rendering::FramePerformanceSample> samples)
     -> std::optional<SampleStatistics>
 {
-    auto active = std::vector<panda::FramePerformanceSample> {};
+    auto active = std::vector<panda::rendering::FramePerformanceSample> {};
     active.reserve(samples.size());
     for (const auto& sample : samples)
     {
@@ -117,7 +117,7 @@ auto summarizeCpuExcludingMeasuredWaits(std::span<const panda::FramePerformanceS
         {
             return std::nullopt;
         }
-        auto activeSample = panda::FramePerformanceSample {};
+        auto activeSample = panda::rendering::FramePerformanceSample {};
         activeSample.cpuFrameDuration = *duration;
         active.push_back(activeSample);
     }

@@ -2,8 +2,8 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <panda/Panda.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/Version.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <string_view>
 
 #include "LogCapture.hpp"

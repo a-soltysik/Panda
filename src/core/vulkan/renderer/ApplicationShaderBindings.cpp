@@ -15,7 +15,7 @@
 #include <map>
 #include <memory>
 #include <numeric>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/ShaderResources.hpp>
@@ -49,7 +49,7 @@ auto hasName(const ShaderProgramDescriptor& descriptor, std::string_view name) -
     return std::ranges::find(descriptor.names, name) != descriptor.names.end();
 }
 
-auto getResources(const MeshDraw& draw) -> std::span<const ShaderResourceBinding>
+auto getResources(const panda::rendering::MeshDraw& draw) -> std::span<const panda::rendering::ShaderResourceBinding>
 {
     return draw.shaderResources ? draw.shaderResources->getBindings() : draw.material.shaderResources.getBindings();
 }
@@ -114,7 +114,7 @@ auto blockSize(const ShaderProgramDescriptor& descriptor) -> vk::DeviceSize
 
 auto validateNames(const ShaderProgramLayout& reflection,
                    std::uint32_t firstSet,
-                   std::span<const ShaderResourceBinding> resources) -> Result<void>
+                   std::span<const panda::rendering::ShaderResourceBinding> resources) -> Result<void>
 {
     for (const auto& resource : resources)
     {
@@ -129,8 +129,9 @@ auto validateNames(const ShaderProgramLayout& reflection,
     return {};
 }
 
-auto findResource(const ShaderProgramDescriptor& binding, std::span<const ShaderResourceBinding> resources)
-    -> Result<const ShaderResourceBinding*>
+auto findResource(const ShaderProgramDescriptor& binding,
+                  std::span<const panda::rendering::ShaderResourceBinding> resources)
+    -> Result<const panda::rendering::ShaderResourceBinding*>
 {
     auto matches = resources | std::views::filter([&](const auto& resource) {
                        return hasName(binding, resource.name);
@@ -264,7 +265,8 @@ ApplicationShaderBindings::ApplicationShaderBindings(const vk::raii::Device& dev
 {
 }
 
-auto ApplicationShaderBindings::createLayout(const GraphicsProgram::State& program) const -> Result<ProgramLayout>
+auto ApplicationShaderBindings::createLayout(const panda::rendering::GraphicsProgram::State& program) const
+    -> Result<ProgramLayout>
 {
     const auto& frame = _frameBindings.getFrameDescriptors();
     const auto firstSet = frame.getApplicationSetIndex();
@@ -337,8 +339,8 @@ auto ApplicationShaderBindings::createNativeSetLayouts(ProgramLayout& layout) co
     return native;
 }
 
-auto ApplicationShaderBindings::getOrCreateLayout(const std::shared_ptr<const GraphicsProgram::State>& program)
-    -> Result<const ProgramLayout*>
+auto ApplicationShaderBindings::getOrCreateLayout(
+    const std::shared_ptr<const panda::rendering::GraphicsProgram::State>& program) -> Result<const ProgramLayout*>
 {
     if (const auto found = _layouts.find(program->revision); found != _layouts.end())
     {
@@ -360,7 +362,8 @@ auto ApplicationShaderBindings::getOrCreateLayout(const std::shared_ptr<const Gr
     });
 }
 
-auto ApplicationShaderBindings::prepare(std::size_t frameIndex, const RenderView& view) -> Result<void>
+auto ApplicationShaderBindings::prepare(std::size_t frameIndex, const panda::rendering::RenderView& view)
+    -> Result<void>
 {
     auto bindings = std::map<std::size_t, DrawBindings> {};
     if (auto prepared = prepareMeshDraws(frameIndex, view.meshes, bindings); !prepared)
@@ -377,7 +380,7 @@ auto ApplicationShaderBindings::prepare(std::size_t frameIndex, const RenderView
 }
 
 auto ApplicationShaderBindings::prepareMeshDraws(std::size_t frameIndex,
-                                                 std::span<const MeshDraw> draws,
+                                                 std::span<const panda::rendering::MeshDraw> draws,
                                                  std::map<std::size_t, DrawBindings>& bindings) -> Result<void>
 {
     for (const auto& [index, draw] : std::views::enumerate(draws))
@@ -396,7 +399,7 @@ auto ApplicationShaderBindings::prepareMeshDraws(std::size_t frameIndex,
 }
 
 auto ApplicationShaderBindings::prepareProceduralDraws(std::size_t frameIndex,
-                                                       std::span<const ProceduralDraw> draws,
+                                                       std::span<const panda::rendering::ProceduralDraw> draws,
                                                        std::size_t firstDrawIndex,
                                                        std::map<std::size_t, DrawBindings>& bindings) -> Result<void>
 {
@@ -419,20 +422,23 @@ auto ApplicationShaderBindings::prepareProceduralDraws(std::size_t frameIndex,
     return {};
 }
 
-auto ApplicationShaderBindings::prepareDraw(std::size_t frameIndex, const MeshDraw& draw) -> Result<DrawBindings>
+auto ApplicationShaderBindings::prepareDraw(std::size_t frameIndex, const panda::rendering::MeshDraw& draw)
+    -> Result<DrawBindings>
 {
     return prepareProgram(frameIndex, draw.material.shaderProgram.snapshot(), getResources(draw));
 }
 
-auto ApplicationShaderBindings::prepareProceduralDraw(std::size_t frameIndex, const ProceduralDraw& draw)
+auto ApplicationShaderBindings::prepareProceduralDraw(std::size_t frameIndex,
+                                                      const panda::rendering::ProceduralDraw& draw)
     -> Result<DrawBindings>
 {
     return prepareProgram(frameIndex, draw.shaderProgram.snapshot(), draw.shaderResources.getBindings());
 }
 
-auto ApplicationShaderBindings::prepareProgram(std::size_t frameIndex,
-                                               const std::shared_ptr<const GraphicsProgram::State>& program,
-                                               std::span<const ShaderResourceBinding> resources) -> Result<DrawBindings>
+auto ApplicationShaderBindings::prepareProgram(
+    std::size_t frameIndex,
+    const std::shared_ptr<const panda::rendering::GraphicsProgram::State>& program,
+    std::span<const panda::rendering::ShaderResourceBinding> resources) -> Result<DrawBindings>
 {
     const auto hasApplicationBindings =
         program && !program->camera.layout.descriptors.empty() &&
@@ -456,8 +462,8 @@ auto ApplicationShaderBindings::prepareProgram(std::size_t frameIndex,
 }
 
 auto ApplicationShaderBindings::bindResources(std::size_t frameIndex,
-                                              const GraphicsProgram::State& program,
-                                              std::span<const ShaderResourceBinding> resources,
+                                              const panda::rendering::GraphicsProgram::State& program,
+                                              std::span<const panda::rendering::ShaderResourceBinding> resources,
                                               const ProgramLayout& layout) const -> Result<DrawBindings>
 {
     const auto& reflection = program.camera.layout;
@@ -473,7 +479,7 @@ auto ApplicationShaderBindings::bindResources(std::size_t frameIndex,
 
 auto ApplicationShaderBindings::bindSets(std::size_t frameIndex,
                                          const ShaderProgramLayout& reflection,
-                                         std::span<const ShaderResourceBinding> resources,
+                                         std::span<const panda::rendering::ShaderResourceBinding> resources,
                                          const ProgramLayout& layout) const -> Result<std::vector<BoundSet>>
 {
     const auto firstSet = _frameBindings.getFrameDescriptors().getApplicationSetIndex();
@@ -497,11 +503,11 @@ auto ApplicationShaderBindings::bindSets(std::size_t frameIndex,
     return result;
 }
 
-auto ApplicationShaderBindings::resolveResources(std::size_t frameIndex,
-                                                 const ShaderProgramLayout& reflection,
-                                                 std::uint32_t setIndex,
-                                                 std::span<const ShaderResourceBinding> resources) const
-    -> Result<std::vector<BoundResource>>
+auto ApplicationShaderBindings::resolveResources(
+    std::size_t frameIndex,
+    const ShaderProgramLayout& reflection,
+    std::uint32_t setIndex,
+    std::span<const panda::rendering::ShaderResourceBinding> resources) const -> Result<std::vector<BoundResource>>
 {
     auto result = std::vector<BoundResource> {};
     auto descriptions = reflection.descriptors | std::views::filter([&](const auto& descriptor) {
@@ -560,19 +566,20 @@ auto ApplicationShaderBindings::makeDescriptorWrites(vk::DescriptorSet set,
 
 auto ApplicationShaderBindings::createResource(std::size_t frameIndex,
                                                const ShaderProgramDescriptor& binding,
-                                               const ShaderResourceBinding& resource) const -> Result<BoundResource>
+                                               const panda::rendering::ShaderResourceBinding& resource) const
+    -> Result<BoundResource>
 {
-    if (const auto* uniform = std::get_if<ShaderUniformBlock>(&resource.resource);
+    if (const auto* uniform = std::get_if<panda::rendering::ShaderUniformBlock>(&resource.resource);
         uniform != nullptr && binding.kind == ShaderDescriptorKind::UniformBuffer)
     {
         return createUniform(binding, *uniform);
     }
-    if (const auto* storage = std::get_if<BufferRange>(&resource.resource);
+    if (const auto* storage = std::get_if<panda::resources::BufferRange>(&resource.resource);
         storage != nullptr && binding.kind == ShaderDescriptorKind::StorageBuffer)
     {
         return resolveStorage(binding, *storage);
     }
-    if (const auto* texture = std::get_if<Texture>(&resource.resource);
+    if (const auto* texture = std::get_if<panda::resources::Texture>(&resource.resource);
         texture != nullptr && binding.kind == ShaderDescriptorKind::CombinedImageSampler)
     {
         return resolveTexture(frameIndex, binding, *texture);
@@ -581,7 +588,8 @@ auto ApplicationShaderBindings::createResource(std::size_t frameIndex,
 }
 
 auto ApplicationShaderBindings::createUniform(const ShaderProgramDescriptor& binding,
-                                              const ShaderUniformBlock& value) const -> Result<BoundResource>
+                                              const panda::rendering::ShaderUniformBlock& value) const
+    -> Result<BoundResource>
 {
     const auto bytes = value.bytes.size();
     if (bytes == 0 || bytes != blockSize(binding) ||
@@ -607,7 +615,8 @@ auto ApplicationShaderBindings::createUniform(const ShaderProgramDescriptor& bin
         });
 }
 
-auto ApplicationShaderBindings::resolveStorage(const ShaderProgramDescriptor& binding, const BufferRange& range) const
+auto ApplicationShaderBindings::resolveStorage(const ShaderProgramDescriptor& binding,
+                                               const panda::resources::BufferRange& range) const
     -> Result<BoundResource>
 {
     const auto& buffer = BufferResource::getResource(range.buffer);
@@ -633,7 +642,7 @@ auto ApplicationShaderBindings::resolveStorage(const ShaderProgramDescriptor& bi
 
 auto ApplicationShaderBindings::resolveTexture(std::size_t frameIndex,
                                                const ShaderProgramDescriptor& binding,
-                                               const Texture& value) const -> Result<BoundResource>
+                                               const panda::resources::Texture& value) const -> Result<BoundResource>
 {
     if (!value.isValid() || !binding.sampledImage)
     {
@@ -641,8 +650,9 @@ auto ApplicationShaderBindings::resolveTexture(std::size_t frameIndex,
     }
     const auto& texture = *::panda::detail::TextureResource::getResource(value);
     const auto& image = *binding.sampledImage;
-    const auto expectedDimension =
-        value.getType() == TextureType::CubeMap ? ShaderImageDimension::Cube : ShaderImageDimension::TwoDimensional;
+    const auto expectedDimension = value.getType() == panda::resources::TextureType::CubeMap
+                                       ? ShaderImageDimension::Cube
+                                       : ShaderImageDimension::TwoDimensional;
     if (!texture.belongsTo(_pool) || !(texture.getUsage() & vk::ImageUsageFlagBits::eSampled) || !texture.isUploaded())
     {
         return std::unexpected {
@@ -664,8 +674,8 @@ auto ApplicationShaderBindings::resolveTexture(std::size_t frameIndex,
     });
 }
 
-auto ApplicationShaderBindings::getPipelineLayout(const std::shared_ptr<const GraphicsProgram::State>& program) const
-    -> vk::PipelineLayout
+auto ApplicationShaderBindings::getPipelineLayout(
+    const std::shared_ptr<const panda::rendering::GraphicsProgram::State>& program) const -> vk::PipelineLayout
 {
     const auto found = _layouts.find(program->revision);
     return found != _layouts.end() ? *found->second.pipeline : _frameBindings.getFrameDescriptors().getPipelineLayout();
@@ -692,7 +702,7 @@ void ApplicationShaderBindings::bind(vk::CommandBuffer command, DrawBindingIndex
 
 void ApplicationShaderBindings::bindForShadow(vk::CommandBuffer command,
                                               DrawBindingIndex index,
-                                              const GraphicsProgram& program) const
+                                              const panda::rendering::GraphicsProgram& program) const
 {
     const auto state = program.snapshot();
     if (state && std::holds_alternative<ProgramVariant>(state->shadow))

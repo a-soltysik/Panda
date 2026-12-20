@@ -10,8 +10,8 @@
 #include <expected>
 #include <panda/DeviceInfo.hpp>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/Error.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <span>
 #include <string>
 #include <string_view>

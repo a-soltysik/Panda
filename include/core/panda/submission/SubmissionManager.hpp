@@ -4,7 +4,7 @@
 /// Engine-owned upload submission and completion operations.
 
 #include <chrono>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeManager.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
@@ -12,17 +12,21 @@
 namespace panda
 {
 class Engine;
+}
 
-namespace core::vulkan::upload
+namespace panda::core::vulkan::upload
 {
 class UploadManager;
 }
 
-namespace detail
+namespace panda::detail
 {
+class EngineImpl;
 class SubmissionQueue;
 }
 
+namespace panda::submission
+{
 /// @brief Creates upload batches and observes submitted work for one Engine.
 /// This facade is borrowed from Engine and must not outlive it. Calls are serialized
 /// with other operations on the owning Engine.
@@ -50,14 +54,15 @@ public:
         -> Result<WaitStatus>;
 
 private:
-    friend class Engine;
+    friend class ::panda::Engine;
+    friend class panda::detail::EngineImpl;
 
-    explicit SubmissionManager(detail::SubmissionQueue& submissions,
-                               core::vulkan::upload::UploadManager& uploads,
-                               ComputeManager& compute) noexcept;
+    explicit SubmissionManager(panda::detail::SubmissionQueue& submissions,
+                               panda::core::vulkan::upload::UploadManager& uploads,
+                               compute::ComputeManager& compute) noexcept;
 
-    detail::SubmissionQueue& _submissions;
-    core::vulkan::upload::UploadManager& _uploads;
-    ComputeManager& _compute;
+    panda::detail::SubmissionQueue& _submissions;
+    panda::core::vulkan::upload::UploadManager& _uploads;
+    compute::ComputeManager& _compute;
 };
 }

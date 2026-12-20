@@ -3,9 +3,9 @@
 #include <functional>
 #include <panda/compute/ComputeProgram.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/Mesh.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 #include <panda/resources/Texture.hpp>
 #include <utility>
 
@@ -16,12 +16,12 @@ class ResourceHandleTest : public testing::Test
 {
 };
 
-using ResourceHandleTypes = testing::Types<panda::Mesh,
-                                           panda::Texture,
-                                           panda::Buffer,
-                                           panda::OffscreenTarget,
-                                           panda::GraphicsProgram,
-                                           panda::ComputeProgram>;
+using ResourceHandleTypes = testing::Types<panda::resources::Mesh,
+                                           panda::resources::Texture,
+                                           panda::resources::Buffer,
+                                           panda::rendering::OffscreenTarget,
+                                           panda::rendering::GraphicsProgram,
+                                           panda::compute::ComputeProgram>;
 
 TYPED_TEST_SUITE(ResourceHandleTest, ResourceHandleTypes);
 }

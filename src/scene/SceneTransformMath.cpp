@@ -15,7 +15,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/matrix.hpp>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/math/Transform.hpp>
 #include <utility>
 
@@ -128,7 +128,7 @@ auto decomposeBasis(const glm::mat4& matrix) -> Result<Basis>
 }
 }
 
-auto validateTransform(const Transform& transform) -> Result<std::pair<Transform, glm::mat4>>
+auto validateTransform(const panda::math::Transform& transform) -> Result<std::pair<panda::math::Transform, glm::mat4>>
 {
     auto matrix = createModelMatrix(transform);
     if (!matrix)
@@ -140,14 +140,15 @@ auto validateTransform(const Transform& transform) -> Result<std::pair<Transform
     return std::pair {normalized, *matrix};
 }
 
-auto decomposeTransform(const glm::mat4& matrix) -> Result<std::pair<Transform, glm::mat4>>
+auto decomposeTransform(const glm::mat4& matrix) -> Result<std::pair<panda::math::Transform, glm::mat4>>
 {
     auto basis = decomposeBasis(matrix);
     if (!basis)
     {
         return std::unexpected {basis.error()};
     }
-    auto transform = Transform {.position = glm::vec3 {matrix[3]}, .rotation = basis->rotation, .scale = basis->scale};
+    auto transform =
+        panda::math::Transform {.position = glm::vec3 {matrix[3]}, .rotation = basis->rotation, .scale = basis->scale};
     auto reconstructed = createModelMatrix(transform);
     if (!reconstructed)
     {

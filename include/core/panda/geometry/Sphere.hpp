@@ -4,10 +4,10 @@
 /// CPU geometry for a unit sphere.
 
 #include <cstdint>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/geometry/Geometry.hpp>
 
-namespace panda
+namespace panda::geometry
 {
 /// @brief Tessellation chosen once when creating sphere geometry.
 struct SphereGeometryOptions

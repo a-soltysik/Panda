@@ -115,10 +115,19 @@ Do not throw exceptions for Panda error propagation. Catch exceptions from
 dependencies at a meaningful adapter boundary and convert them once into the public
 error model.
 
-For `Engine`, `Scene`, `Window`, `PhysicsWorld`, `SceneBinding` and `UploadBatch`,
+A violated documented precondition is a fatal programmer contract violation,
+checked with `panda::expect` in Debug and Release. It is not a recoverable `Result`
+error. Use `Result<T>` for failures that can still occur after the caller meets
+those preconditions, including backend/device failures and unsupported
+resource-specific configurations. For optional Engine services, query
+`Engine::getFeatures()` before access; a getter or operation guarded by that
+discoverable capability uses `expect`, while unpredictable resource and runtime
+failures remain recoverable.
+
+For `Engine`, `Scene`, `Window`, `World`, `SceneBinding` and `UploadBatch`,
 only `isValid()` is safe after a move. Every other operation on an invalid owner is
 a fatal contract violation checked with `expect`, even when the signature returns
-`Result`; normal destruction still releases the moved-from shell. A wrong-thread `Window` or `PhysicsWorld` operation that returns
+`Result`; normal destruction still releases the moved-from shell. A wrong-thread `Window` or `World` operation that returns
 `Result` returns `InvalidArgument` before backend access; moving or destroying a
 `Window` on the wrong thread is fatal. `GLFW_NOT_INITIALIZED` during a live Panda
 session is fatal because it breaks the session's initialization guarantee.

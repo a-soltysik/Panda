@@ -16,7 +16,7 @@ set(DOXYGEN_WARN_AS_ERROR FAIL_ON_WARNINGS)
 set(DOXYGEN_RECURSIVE YES)
 set(DOXYGEN_FILE_PATTERNS "*.hpp")
 
-set(api_targets panda_base panda_core panda_scene panda_tools panda_cuda)
+get_property(api_targets GLOBAL PROPERTY PANDA_PUBLIC_COMPONENTS)
 set(api_headers)
 foreach(target IN LISTS api_targets)
     if(TARGET ${target})

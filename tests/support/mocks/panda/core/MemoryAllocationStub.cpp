@@ -5,7 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <span>
 #include <utility>
 

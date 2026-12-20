@@ -12,7 +12,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <utility>
 #include <vector>
 

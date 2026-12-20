@@ -5,17 +5,17 @@
 
 #include <cstdint>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/SampleCount.hpp>  // IWYU pragma: export
 #include <panda/submission/CompletionPoint.hpp>
 
-namespace panda
+namespace panda::rendering
 {
 /// @brief GPU work accepted for one frame and its effective rendering settings.
 struct FrameSubmission
 {
     /// @brief Engine-scoped token for the accepted GPU work.
-    CompletionPoint completion;
+    submission::CompletionPoint completion;
     /// @brief Color/depth sample count used by this submission.
     SampleCount effectiveSampleCount {SampleCount::One};
     /// @brief Effective anisotropy limit for trilinear mipmapped material samplers.
@@ -41,7 +41,7 @@ enum class PresentationStatus : std::uint8_t
 struct FrameResult
 {
     /// @brief Submitted GPU work, absent when this call did not submit a frame.
-    std::optional<FrameSubmission> submission;
+    std::optional<FrameSubmission> submission {};
     /// @brief Presentation outcome, or the presentation error after a successful submission.
     Result<PresentationStatus> presentation {PresentationStatus::NotApplicable};
 };

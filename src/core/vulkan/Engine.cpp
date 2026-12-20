@@ -1,13 +1,11 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 // clang-format on
 
 #include <cstdint>
 #include <expected>
-#include <functional>
 #include <memory>
-#include <optional>
 #include <panda/DeviceInfo.hpp>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
@@ -37,85 +35,76 @@
 
 namespace panda
 {
-namespace vulkan = core::vulkan;
+namespace core_vulkan = core::vulkan;
 
 namespace
 {
-auto isValidTextureFilteringPreset(TextureFilteringPreset preset) -> bool
+auto isValidTextureFilteringPreset(panda::rendering::TextureFilteringPreset preset) -> bool
 {
     switch (preset)
     {
-    case TextureFilteringPreset::Nearest:
-    case TextureFilteringPreset::Bilinear:
-    case TextureFilteringPreset::Trilinear:
-    case TextureFilteringPreset::Anisotropic2x:
-    case TextureFilteringPreset::Anisotropic4x:
-    case TextureFilteringPreset::Anisotropic8x:
-    case TextureFilteringPreset::Anisotropic16x:
+    case panda::rendering::TextureFilteringPreset::Nearest:
+    case panda::rendering::TextureFilteringPreset::Bilinear:
+    case panda::rendering::TextureFilteringPreset::Trilinear:
+    case panda::rendering::TextureFilteringPreset::Anisotropic2x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic4x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic8x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic16x:
         return true;
     }
     return false;
 }
 
-template <typename T>
-auto borrowIfPresent(const std::unique_ptr<T>& owner) noexcept -> std::optional<std::reference_wrapper<T>>
-{
-    if (!owner)
-    {
-        return std::nullopt;
-    }
-    return std::ref(*owner);
-}
 }
 
-class Engine::Impl
+class detail::EngineImpl
 {
 public:
-    Impl(const Impl&) = delete;
-    auto operator=(const Impl&) -> Impl& = delete;
-    Impl(Impl&&) = delete;
-    auto operator=(Impl&&) -> Impl& = delete;
+    EngineImpl(const EngineImpl&) = delete;
+    auto operator=(const EngineImpl&) -> EngineImpl& = delete;
+    EngineImpl(EngineImpl&&) = delete;
+    auto operator=(EngineImpl&&) -> EngineImpl& = delete;
 
-    explicit Impl(vulkan::EngineCreateInfo resources);
-    ~Impl() noexcept;
+    explicit EngineImpl(core_vulkan::EngineCreateInfo resources);
+    ~EngineImpl() noexcept;
 
-    [[nodiscard]] auto getResourceManager() const noexcept -> const ResourceManager&;
-    [[nodiscard]] auto getSubmissionManager() const noexcept -> const SubmissionManager&;
-    [[nodiscard]] auto getComputeManager() const noexcept -> const ComputeManager&;
-    [[nodiscard]] auto getOffscreenRenderer() const noexcept -> const OffscreenRenderer&;
-    [[nodiscard]] auto getWindowRenderer() const noexcept -> const WindowRenderer&;
+    [[nodiscard]] auto getResourceManager() const noexcept -> const panda::resources::ResourceManager&;
+    [[nodiscard]] auto getSubmissionManager() const noexcept -> const panda::submission::SubmissionManager&;
+    [[nodiscard]] auto getComputeManager() const noexcept -> const panda::compute::ComputeManager&;
+    [[nodiscard]] auto getOffscreenRenderer() const noexcept -> const panda::rendering::OffscreenRenderer&;
+    [[nodiscard]] auto getWindowRenderer() const noexcept -> const panda::rendering::WindowRenderer&;
     [[nodiscard]] auto getDeviceInfo() const -> const DeviceInfo&;
     [[nodiscard]] auto getFeatures() const noexcept -> EngineFeatures;
-    [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>;
-    [[nodiscard]] auto getTextureFilteringPreset() const noexcept -> TextureFilteringPreset;
-    [[nodiscard]] auto setTextureFilteringPreset(TextureFilteringPreset preset) -> Result<void>;
-    [[nodiscard]] auto getPerformanceManager() noexcept -> PerformanceManager&;
-    [[nodiscard]] auto getExternalBufferManager() noexcept -> ExternalBufferManager&;
+    [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<panda::rendering::SampleCount>>;
+    [[nodiscard]] auto getTextureFilteringPreset() const noexcept -> panda::rendering::TextureFilteringPreset;
+    [[nodiscard]] auto setTextureFilteringPreset(panda::rendering::TextureFilteringPreset preset) -> Result<void>;
+    [[nodiscard]] auto getPerformanceManager() noexcept -> panda::rendering::PerformanceManager&;
+    [[nodiscard]] auto getExternalBufferManager() noexcept -> panda::interop::ExternalBufferManager&;
     void drain();
     void initializeOptionalManagers(std::uint32_t maxLights);
 
 private:
-    std::unique_ptr<vulkan::DeviceContext> _device;
-    std::unique_ptr<vulkan::resources::MemoryPool> _memoryPool;
+    std::unique_ptr<core_vulkan::DeviceContext> _device;
+    std::unique_ptr<core_vulkan::resources::MemoryPool> _memoryPool;
     std::unique_ptr<detail::SubmissionQueue> _submissions;
-    std::unique_ptr<vulkan::upload::UploadManager> _uploads;
-    ComputeManager _computeManager;
+    std::unique_ptr<core_vulkan::upload::UploadManager> _uploads;
+    panda::compute::ComputeManager _computeManager;
     std::unique_ptr<detail::ExternalBufferInterop> _externalInterop;
     std::unique_ptr<detail::PerformanceManagerImpl> _performance;
-    std::shared_ptr<TextureFilteringPreset> _textureFilteringPreset;
-    std::unique_ptr<vulkan::presentation::OffscreenRenderBackend> _backend;
-    std::unique_ptr<vulkan::WindowPresentation> _presentation;
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> _textureFilteringPreset;
+    std::unique_ptr<core_vulkan::presentation::OffscreenRenderBackend> _backend;
+    std::unique_ptr<core_vulkan::WindowPresentation> _presentation;
     EngineFeatures _features;
-    ResourceManager _resourceManager;
-    SubmissionManager _submissionManager;
+    panda::resources::ResourceManager _resourceManager;
+    panda::submission::SubmissionManager _submissionManager;
     bool _frameActive {false};
-    OffscreenRenderer _offscreenRenderer;
-    std::unique_ptr<WindowRenderer> _windowRenderer;
-    std::unique_ptr<PerformanceManager> _performanceManager;
-    ExternalBufferManager _externalBufferManager;
+    panda::rendering::OffscreenRenderer _offscreenRenderer;
+    std::unique_ptr<panda::rendering::WindowRenderer> _windowRenderer;
+    std::unique_ptr<panda::rendering::PerformanceManager> _performanceManager;
+    std::unique_ptr<panda::interop::ExternalBufferManager> _externalBufferManager;
 };
 
-Engine::Impl::Impl(vulkan::EngineCreateInfo resources)
+detail::EngineImpl::EngineImpl(core_vulkan::EngineCreateInfo resources)
     : _device {
           std::move(resources.device)
 },
@@ -132,88 +121,94 @@ Engine::Impl::Impl(vulkan::EngineCreateInfo resources)
       _backend {std::move(resources.offscreenRenderBackend)}, _presentation {std::move(resources.windowPresentation)},
       _features {resources.features}, _resourceManager {_device->device, *_memoryPool, *_uploads},
       _submissionManager {*_submissions, *_uploads, _computeManager},
-      _offscreenRenderer {OffscreenRenderer::Dependencies {.rendering = *_backend,
-                                                           .pool = *_memoryPool,
-                                                           .uploads = *_uploads,
-                                                           .frameActive = _frameActive,
-                                                           .performance = _performance.get(),
-                                                           .maxLights = resources.maxLights}},
-      _externalBufferManager {borrowIfPresent(_externalInterop)}
+      _offscreenRenderer {panda::rendering::OffscreenRenderer::Dependencies {.rendering = *_backend,
+                                                                             .pool = *_memoryPool,
+                                                                             .uploads = *_uploads,
+                                                                             .frameActive = _frameActive,
+                                                                             .performance = _performance.get(),
+                                                                             .maxLights = resources.maxLights}},
+      _externalBufferManager {}
 {
     initializeOptionalManagers(resources.maxLights);
 }
 
-void Engine::Impl::initializeOptionalManagers(std::uint32_t maxLights)
+void detail::EngineImpl::initializeOptionalManagers(std::uint32_t maxLights)
 {
     if (_presentation)
     {
-        _windowRenderer = std::unique_ptr<WindowRenderer> {
-            new WindowRenderer {WindowRenderer::Dependencies {.presentation = *_presentation,
-                                                              .rendering = *_backend,
-                                                              .pool = *_memoryPool,
-                                                              .uploads = *_uploads,
-                                                              .frameActive = _frameActive,
-                                                              .performance = _performance.get(),
-                                                              .maxLights = maxLights}}};
+        _windowRenderer = std::unique_ptr<panda::rendering::WindowRenderer> {new panda::rendering::WindowRenderer {
+            panda::rendering::WindowRenderer::Dependencies {.presentation = *_presentation,
+                                                            .rendering = *_backend,
+                                                            .pool = *_memoryPool,
+                                                            .uploads = *_uploads,
+                                                            .frameActive = _frameActive,
+                                                            .performance = _performance.get(),
+                                                            .maxLights = maxLights}}};
     }
     if (_performance)
     {
-        _performanceManager = std::unique_ptr<PerformanceManager> {new PerformanceManager {*_performance}};
+        _performanceManager = std::unique_ptr<panda::rendering::PerformanceManager> {
+            new panda::rendering::PerformanceManager {*_performance}};
+    }
+    if (_externalInterop)
+    {
+        _externalBufferManager = std::unique_ptr<panda::interop::ExternalBufferManager> {
+            new panda::interop::ExternalBufferManager {*_externalInterop}};
     }
 }
 
-Engine::Impl::~Impl() noexcept
+detail::EngineImpl::~EngineImpl() noexcept
 {
     expect(!_frameActive, "Cannot destroy Engine while a RenderFrame is active");
     drain();
 }
 
-auto Engine::Impl::getResourceManager() const noexcept -> const ResourceManager&
+auto detail::EngineImpl::getResourceManager() const noexcept -> const panda::resources::ResourceManager&
 {
     return _resourceManager;
 }
 
-auto Engine::Impl::getSubmissionManager() const noexcept -> const SubmissionManager&
+auto detail::EngineImpl::getSubmissionManager() const noexcept -> const panda::submission::SubmissionManager&
 {
     return _submissionManager;
 }
 
-auto Engine::Impl::getComputeManager() const noexcept -> const ComputeManager&
+auto detail::EngineImpl::getComputeManager() const noexcept -> const panda::compute::ComputeManager&
 {
     return _computeManager;
 }
 
-auto Engine::Impl::getOffscreenRenderer() const noexcept -> const OffscreenRenderer&
+auto detail::EngineImpl::getOffscreenRenderer() const noexcept -> const panda::rendering::OffscreenRenderer&
 {
     return _offscreenRenderer;
 }
 
-auto Engine::Impl::getWindowRenderer() const noexcept -> const WindowRenderer&
+auto detail::EngineImpl::getWindowRenderer() const noexcept -> const panda::rendering::WindowRenderer&
 {
     return expect(_windowRenderer, "A window renderer requires a windowed Engine");
 }
 
-auto Engine::Impl::getDeviceInfo() const -> const DeviceInfo&
+auto detail::EngineImpl::getDeviceInfo() const -> const DeviceInfo&
 {
     return _device->info;
 }
 
-auto Engine::Impl::getFeatures() const noexcept -> EngineFeatures
+auto detail::EngineImpl::getFeatures() const noexcept -> EngineFeatures
 {
     return _features;
 }
 
-auto Engine::Impl::getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>
+auto detail::EngineImpl::getSupportedSampleCounts() const -> Result<std::vector<panda::rendering::SampleCount>>
 {
     return _backend->getSupportedSampleCounts();
 }
 
-auto Engine::Impl::getTextureFilteringPreset() const noexcept -> TextureFilteringPreset
+auto detail::EngineImpl::getTextureFilteringPreset() const noexcept -> panda::rendering::TextureFilteringPreset
 {
     return *_textureFilteringPreset;
 }
 
-auto Engine::Impl::setTextureFilteringPreset(TextureFilteringPreset preset) -> Result<void>
+auto detail::EngineImpl::setTextureFilteringPreset(panda::rendering::TextureFilteringPreset preset) -> Result<void>
 {
     if (!isValidTextureFilteringPreset(preset))
     {
@@ -223,17 +218,17 @@ auto Engine::Impl::setTextureFilteringPreset(TextureFilteringPreset preset) -> R
     return {};
 }
 
-auto Engine::Impl::getPerformanceManager() noexcept -> PerformanceManager&
+auto detail::EngineImpl::getPerformanceManager() noexcept -> panda::rendering::PerformanceManager&
 {
     return expect(_performanceManager, "Performance sampling is not enabled for this Engine");
 }
 
-auto Engine::Impl::getExternalBufferManager() noexcept -> ExternalBufferManager&
+auto detail::EngineImpl::getExternalBufferManager() noexcept -> panda::interop::ExternalBufferManager&
 {
-    return _externalBufferManager;
+    return expect(_externalBufferManager, "External memory export is not enabled for this Engine");
 }
 
-void Engine::Impl::drain()
+void detail::EngineImpl::drain()
 {
     static constexpr auto timeoutNanoseconds = std::uint64_t {10'000'000'000};
     expect(!_uploads->hasActiveBatches(), "Engine destroyed with live upload batches");
@@ -257,8 +252,8 @@ void Engine::Impl::drain()
            "Engine destroyed with live Buffer, Texture, Mesh or OffscreenTarget owners");
 }
 
-Engine::Engine(vulkan::EngineCreateInfo&& resources)
-    : _implementation {std::make_unique<Impl>(std::move(resources))}
+Engine::Engine(core_vulkan::EngineCreateInfo&& resources)
+    : _implementation {std::make_unique<detail::EngineImpl>(std::move(resources))}
 {
 }
 
@@ -281,52 +276,52 @@ auto Engine::getFeatures() const -> EngineFeatures
     return expect(_implementation, "Cannot use a moved-from Engine").getFeatures();
 }
 
-auto Engine::getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>
+auto Engine::getSupportedSampleCounts() const -> Result<std::vector<panda::rendering::SampleCount>>
 {
     return expect(_implementation, "Cannot use a moved-from Engine").getSupportedSampleCounts();
 }
 
-auto Engine::getTextureFilteringPreset() const -> TextureFilteringPreset
+auto Engine::getTextureFilteringPreset() const -> panda::rendering::TextureFilteringPreset
 {
     return expect(_implementation, "Cannot use a moved-from Engine").getTextureFilteringPreset();
 }
 
-auto Engine::setTextureFilteringPreset(TextureFilteringPreset preset) const -> Result<void>
+auto Engine::setTextureFilteringPreset(panda::rendering::TextureFilteringPreset preset) const -> Result<void>
 {
     return expect(_implementation, "Cannot use a moved-from Engine").setTextureFilteringPreset(preset);
 }
 
-auto Engine::getResourceManager() const -> const ResourceManager&
+auto Engine::getResourceManager() const -> const panda::resources::ResourceManager&
 {
     return expect(_implementation, "Cannot use a moved-from Engine").getResourceManager();
 }
 
-auto Engine::getSubmissionManager() const -> const SubmissionManager&
+auto Engine::getSubmissionManager() const -> const panda::submission::SubmissionManager&
 {
     return expect(_implementation, "Cannot use a moved-from Engine").getSubmissionManager();
 }
 
-auto Engine::getComputeManager() const -> const ComputeManager&
+auto Engine::getComputeManager() const -> const panda::compute::ComputeManager&
 {
     return expect(_implementation, "Cannot use a moved-from Engine").getComputeManager();
 }
 
-auto Engine::getOffscreenRenderer() const -> const OffscreenRenderer&
+auto Engine::getOffscreenRenderer() const -> const panda::rendering::OffscreenRenderer&
 {
     return expect(_implementation, "Cannot use a moved-from Engine").getOffscreenRenderer();
 }
 
-auto Engine::getWindowRenderer() const -> const WindowRenderer&
+auto Engine::getWindowRenderer() const -> const panda::rendering::WindowRenderer&
 {
     return expect(_implementation, "Cannot use a moved-from Engine").getWindowRenderer();
 }
 
-auto Engine::getPerformanceManager() -> PerformanceManager&
+auto Engine::getPerformanceManager() -> panda::rendering::PerformanceManager&
 {
     return expect(_implementation, "Cannot use a moved-from Engine").getPerformanceManager();
 }
 
-auto Engine::getExternalBufferManager() -> ExternalBufferManager&
+auto Engine::getExternalBufferManager() -> panda::interop::ExternalBufferManager&
 {
     return expect(_implementation, "Cannot use a moved-from Engine").getExternalBufferManager();
 }
@@ -336,12 +331,13 @@ auto Engine::create(const EngineOptions& options) -> Result<Engine>
     return createInternal(nullptr, options);
 }
 
-auto Engine::createWithSurface(const WindowSurface& surface, const EngineOptions& options) -> Result<Engine>
+auto Engine::createWithSurface(const panda::vulkan::WindowSurface& surface, const EngineOptions& options)
+    -> Result<Engine>
 {
     return createInternal(&surface, options);
 }
 
-auto Engine::createInternal(const WindowSurface* surface, const EngineOptions& options) -> Result<Engine>
+auto Engine::createInternal(const panda::vulkan::WindowSurface* surface, const EngineOptions& options) -> Result<Engine>
 {
     if (!isValidTextureFilteringPreset(options.textureFilteringPreset))
     {

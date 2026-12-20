@@ -8,9 +8,9 @@
 #endif
 
 #include <glm/ext/matrix_float4x4.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
-namespace panda
+namespace panda::math
 {
 /// @brief Builds a right-handed Vulkan perspective projection with one Y correction.
 /// @param verticalFieldOfViewRadians Finite vertical field of view in radians, between zero and pi.

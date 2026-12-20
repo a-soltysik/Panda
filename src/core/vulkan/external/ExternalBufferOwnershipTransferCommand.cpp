@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_raii.hpp>
@@ -18,7 +18,7 @@
 
 namespace panda::detail
 {
-ExternalBufferOwnershipTransferCommand::ExternalBufferOwnershipTransferCommand(Buffer bufferOwner,
+ExternalBufferOwnershipTransferCommand::ExternalBufferOwnershipTransferCommand(panda::resources::Buffer bufferOwner,
                                                                                vk::BufferMemoryBarrier2 barrier)
     : _bufferOwner {std::move(bufferOwner)},
       _barrier {barrier}
@@ -26,7 +26,7 @@ ExternalBufferOwnershipTransferCommand::ExternalBufferOwnershipTransferCommand(B
 }
 
 auto ExternalBufferOwnershipTransferCommand::create(const vk::raii::Device& device,
-                                                    Buffer bufferOwner,
+                                                    panda::resources::Buffer bufferOwner,
                                                     std::uint32_t family,
                                                     ExternalBufferOwnershipTransferDirection direction)
     -> Result<std::unique_ptr<ExternalBufferOwnershipTransferCommand>>
@@ -64,7 +64,7 @@ auto ExternalBufferOwnershipTransferCommand::initialize(const vk::raii::Device& 
     const auto created = (*device).createCommandPool(&poolInfo, nullptr, &pool, *device.getDispatcher());
     if (created != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(created)};
+        return std::unexpected {vulkan::makeVulkanError(created)};
     }
     _pool = vk::raii::CommandPool {device, pool};
     const auto info = vk::CommandBufferAllocateInfo {.commandPool = *_pool,
@@ -73,7 +73,7 @@ auto ExternalBufferOwnershipTransferCommand::initialize(const vk::raii::Device& 
     const auto allocated = (*device).allocateCommandBuffers(&info, &_command, *device.getDispatcher());
     if (allocated != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(allocated)};
+        return std::unexpected {vulkan::makeVulkanError(allocated)};
     }
     return record();
 }
@@ -84,13 +84,13 @@ auto ExternalBufferOwnershipTransferCommand::record() const -> Result<void>
         _command.begin(vk::CommandBufferBeginInfo {.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
     if (begun != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(begun)};
+        return std::unexpected {vulkan::makeVulkanError(begun)};
     }
     _command.pipelineBarrier2(vk::DependencyInfo {.bufferMemoryBarrierCount = 1, .pBufferMemoryBarriers = &_barrier});
     const auto ended = _command.end();
     if (ended != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(ended)};
+        return std::unexpected {vulkan::makeVulkanError(ended)};
     }
     return {};
 }

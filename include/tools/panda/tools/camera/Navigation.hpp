@@ -6,7 +6,7 @@
 #include <imgui.h>
 
 #include <glm/vec2.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/math/Transform.hpp>
 
 namespace panda::tools::camera
@@ -42,6 +42,6 @@ struct NavigationBindings
 /// @param bindings Keys, mouse button and movement sensitivity.
 /// @param deltaSeconds Elapsed frame time in seconds; must be finite and nonnegative.
 /// @return Updated pose, or InvalidArgument for invalid settings, time or missing ImGui frame.
-[[nodiscard]] auto navigate(const Transform& pose, const NavigationBindings& bindings, float deltaSeconds)
-    -> Result<Transform>;
+[[nodiscard]] auto navigate(const math::Transform& pose, const NavigationBindings& bindings, float deltaSeconds)
+    -> Result<math::Transform>;
 }

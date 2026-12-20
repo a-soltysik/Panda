@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Mesh.hpp>
 
 #include "BufferResource.hpp"
@@ -18,10 +18,11 @@ namespace mesh_resources = ::panda::core::vulkan::resources;
 class MeshResource final
 {
 public:
-    [[nodiscard]] static auto getResource(const Mesh& mesh) -> const std::shared_ptr<MeshResource>&;
+    [[nodiscard]] static auto getResource(const panda::resources::Mesh& mesh) -> const std::shared_ptr<MeshResource>&;
     [[nodiscard]] static auto create(const vk::raii::Device& device,
                                      mesh_resources::MemoryPool& pool,
-                                     const MeshDesc& description) -> Result<std::shared_ptr<MeshResource>>;
+                                     const panda::resources::MeshDesc& description)
+        -> Result<std::shared_ptr<MeshResource>>;
     [[nodiscard]] auto getVertexBuffer() const -> const std::shared_ptr<BufferResource>&;
     [[nodiscard]] auto getIndexBuffer() const -> const std::shared_ptr<BufferResource>&;
     [[nodiscard]] auto getLayout() const -> const mesh_resources::MeshLayout&;

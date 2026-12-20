@@ -10,16 +10,16 @@
 
 namespace panda::core::vulkan
 {
-[[nodiscard]] inline auto mapSampleCount(vk::SampleCountFlagBits sampleCount) -> panda::SampleCount
+[[nodiscard]] inline auto mapSampleCount(vk::SampleCountFlagBits sampleCount) -> panda::rendering::SampleCount
 {
     switch (sampleCount)
     {
     case vk::SampleCountFlagBits::e1:
-        return panda::SampleCount::One;
+        return panda::rendering::SampleCount::One;
     case vk::SampleCountFlagBits::e2:
-        return panda::SampleCount::Two;
+        return panda::rendering::SampleCount::Two;
     case vk::SampleCountFlagBits::e4:
-        return panda::SampleCount::Four;
+        return panda::rendering::SampleCount::Four;
     case vk::SampleCountFlagBits::e8:
     case vk::SampleCountFlagBits::e16:
     case vk::SampleCountFlagBits::e32:

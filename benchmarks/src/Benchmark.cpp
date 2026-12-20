@@ -9,7 +9,7 @@
 #include <filesystem>
 #include <panda/Stopwatch.hpp>
 #include <panda/diagnostics/HostInfo.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda_bench/Arguments.hpp>
 #include <panda_bench/Report.hpp>
 #include <panda_bench/Revision.hpp>
@@ -54,7 +54,7 @@ auto makeProfileReport(const Options& options) -> Report
 
 auto makeReport(const Options& options) -> Report
 {
-    const auto hostInfo = panda::getHostInfo();
+    const auto hostInfo = panda::diagnostics::getHostInfo();
     auto report = makeProfileReport(options);
     report.revision = revision;
     report.operatingSystem = PANDA_BENCH_OS;

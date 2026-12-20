@@ -1,16 +1,16 @@
 panda_add_component(panda_physics
     ALIAS Panda::Physics
     INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/physics"
-    SOURCES PhysicsWorld.cpp Collision.cpp
-    PUBLIC_HEADERS panda/physics/PhysicsWorld.hpp
+    SOURCES World.cpp Collision.cpp
+    PUBLIC_HEADERS panda/physics/World.hpp
     PRIVATE_HEADERS Collision.hpp PhysicsWorldState.hpp
-    LIBRARIES PUBLIC panda_base glm::glm PRIVATE panda_base_internal)
+    LIBRARIES PUBLIC Panda::Base glm::glm PRIVATE panda_base_internal)
 
-if(TARGET Panda::Scene)
+if (TARGET Panda::Scene)
     panda_add_component(panda_physics_scene
         ALIAS Panda::PhysicsScene
         INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/physics"
         SOURCES SceneBinding.cpp
-        PUBLIC_HEADERS panda/physics/SceneBinding.hpp
+        PUBLIC_HEADERS panda/physics/scene/SceneBinding.hpp
         LIBRARIES PUBLIC Panda::Physics Panda::Scene)
-endif()
+endif ()

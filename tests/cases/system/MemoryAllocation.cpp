@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_raii.hpp>
@@ -42,7 +42,7 @@ auto makeTestBuffer(const vk::raii::Device& device) -> panda::Result<vk::raii::B
     const auto result = (*device).createBuffer(&info, nullptr, &native, *device.getDispatcher());
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {panda::makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     return panda::Result<vk::raii::Buffer> {std::in_place, device, native};
 }
@@ -271,7 +271,7 @@ auto allocateForBuffer(panda::core::vulkan::resources::MemoryPool& pool,
     const auto bound = buffer.bindMemory(allocation->getMemory(), allocation->getRange().offset);
     if (bound != vk::Result::eSuccess)
     {
-        return std::unexpected {panda::makeVulkanError(bound)};
+        return std::unexpected {panda::vulkan::makeVulkanError(bound)};
     }
     return allocation;
 }

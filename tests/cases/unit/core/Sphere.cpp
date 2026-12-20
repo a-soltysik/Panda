@@ -9,7 +9,7 @@
 
 TEST(SphereGeometry, HasDefaultOutwardTessellationAndUnitNormals)
 {
-    const auto sphere = panda::createSphereGeometry();
+    const auto sphere = panda::geometry::createSphereGeometry();
     ASSERT_TRUE(sphere);
     const auto& indices = std::get<std::vector<std::uint16_t>>(sphere->indices);
     ASSERT_EQ(sphere->vertices.size(), 561);
@@ -36,15 +36,15 @@ TEST(SphereGeometry, HasDefaultOutwardTessellationAndUnitNormals)
 
 TEST(SphereGeometry, UsesRequestedResolutionAndRejectsInvalidOrUnrepresentableCounts)
 {
-    const auto sphere = panda::createSphereGeometry({.longitudeSegments = 8, .latitudeRings = 4});
+    const auto sphere = panda::geometry::createSphereGeometry({.longitudeSegments = 8, .latitudeRings = 4});
     ASSERT_TRUE(sphere);
     EXPECT_EQ(sphere->vertices.size(), 45);
     EXPECT_EQ(std::get<std::vector<std::uint16_t>>(sphere->indices).size(), 144);
-    EXPECT_FALSE(panda::createSphereGeometry({.longitudeSegments = 2, .latitudeRings = 4}));
-    EXPECT_FALSE(panda::createSphereGeometry({.longitudeSegments = 8, .latitudeRings = 1}));
-    EXPECT_FALSE(panda::createSphereGeometry({.longitudeSegments = 100000, .latitudeRings = 100000}));
-    EXPECT_FALSE(panda::createSphereGeometry({.longitudeSegments = 49000000, .latitudeRings = 86}));
-    const auto largeSphere = panda::createSphereGeometry({.longitudeSegments = 256, .latitudeRings = 256});
+    EXPECT_FALSE(panda::geometry::createSphereGeometry({.longitudeSegments = 2, .latitudeRings = 4}));
+    EXPECT_FALSE(panda::geometry::createSphereGeometry({.longitudeSegments = 8, .latitudeRings = 1}));
+    EXPECT_FALSE(panda::geometry::createSphereGeometry({.longitudeSegments = 100000, .latitudeRings = 100000}));
+    EXPECT_FALSE(panda::geometry::createSphereGeometry({.longitudeSegments = 49000000, .latitudeRings = 86}));
+    const auto largeSphere = panda::geometry::createSphereGeometry({.longitudeSegments = 256, .latitudeRings = 256});
     ASSERT_TRUE(largeSphere);
     EXPECT_TRUE(std::holds_alternative<std::vector<std::uint32_t>>(largeSphere->indices));
 }

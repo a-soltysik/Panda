@@ -1,6 +1,6 @@
 panda_add_test(panda_integration_core integration
     SOURCES ImplementationSubstitution.cpp
-    LIBRARIES Panda::Panda PandaTest::LogCapture
+    LIBRARIES Panda::Core PandaTest::LogCapture
     MOCKS PandaTest::CoreVersionMock)
 
 
@@ -10,13 +10,13 @@ panda_add_test(panda_integration_presentation integration
     HEADERS "${PROJECT_SOURCE_DIR}/tests/support/PresentationTestSupport.hpp"
             "${PROJECT_SOURCE_DIR}/tests/support/VulkanTestSupport.hpp"
             "${PROJECT_SOURCE_DIR}/tests/support/mocks/panda/core/WindowSurfaceMock.hpp"
-    LIBRARIES Panda::Panda PandaTest::Support
+    LIBRARIES Panda::Core PandaTest::Support
     MOCKS PandaTest::VulkanMock PandaTest::SwapchainGenerationMock)
 
 panda_add_test(panda_integration_upload integration
     VULKAN_INTERNAL
     SOURCES BufferUpload.cpp
-    LIBRARIES Panda::Panda PandaTest::Support
+    LIBRARIES Panda::Core PandaTest::Support
     MOCKS PandaTest::VulkanMock)
 
 
@@ -25,7 +25,7 @@ panda_add_test(panda_integration_context_resources integration
     SOURCES ContextResources.cpp
     HEADERS "${PROJECT_SOURCE_DIR}/tests/support/VulkanTestSupport.hpp"
             "${PROJECT_SOURCE_DIR}/tests/support/mocks/panda/core/WindowSurfaceMock.hpp"
-    LIBRARIES Panda::Panda PandaTest::Support PandaTest::LogCapture
+    LIBRARIES Panda::Core PandaTest::Support PandaTest::LogCapture
     MOCKS PandaTest::VulkanMock PandaTest::SwapchainGenerationMock)
 panda_add_shaders(panda_integration_context_resources
     NAMESPACE test::program
@@ -37,21 +37,21 @@ panda_add_test(panda_integration_memory_block integration
     VULKAN_INTERNAL
     INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/src/core/vulkan/resources"
     SOURCES MemoryBlock.cpp
-    LIBRARIES Panda::Panda PandaTest::Support
+    LIBRARIES Panda::Core PandaTest::Support
     MOCKS PandaTest::VulkanMock)
 
 panda_add_test(panda_integration_memory_pool integration
     VULKAN_INTERNAL
     INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/src/core/vulkan/resources"
     SOURCES MemoryPool.cpp
-    LIBRARIES Panda::Panda PandaTest::Support
+    LIBRARIES Panda::Core PandaTest::Support
     MOCKS PandaTest::VulkanMock)
 
 panda_add_test(panda_integration_texture_resource integration
     VULKAN_INTERNAL
     INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/src/core/vulkan/resources"
     SOURCES TextureResource.cpp
-    LIBRARIES Panda::Panda PandaTest::Support
+    LIBRARIES Panda::Core PandaTest::Support
     MOCKS PandaTest::VulkanMock)
 
 panda_add_test(panda_integration_shader_resources integration
@@ -59,7 +59,7 @@ panda_add_test(panda_integration_shader_resources integration
     INCLUDE_DIRECTORIES "${PROJECT_SOURCE_DIR}/src/core/vulkan/resources"
                          "${PROJECT_BINARY_DIR}/src/core/generated"
     SOURCES ShaderResources.cpp ShaderReflection.cpp FrameBindings.cpp MeshPipelineCache.cpp
-    LIBRARIES Panda::Panda panda_core_internal PandaTest::Support
+    LIBRARIES Panda::Core panda_core_internal PandaTest::Support
     MOCKS PandaTest::VulkanMock PandaTest::BufferResourceMock PandaTest::TextureResourceMock
           PandaTest::SubmissionQueueMock)
 panda_add_static_analysis_dependency(panda_integration_shader_resources panda_builtin_shaders)

@@ -8,7 +8,7 @@
 #include <gmock/gmock.h>
 
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Mesh.hpp>
 
 #include "BufferResource.hpp"
@@ -36,7 +36,9 @@ public:
     // NOLINTBEGIN(modernize-use-trailing-return-type)
     MOCK_METHOD(panda::Result<MeshResourcePlan>,
                 create,
-                (const vk::raii::Device&, panda::core::vulkan::resources::MemoryPool&, const panda::MeshDesc&),
+                (const vk::raii::Device&,
+                 panda::core::vulkan::resources::MemoryPool&,
+                 const panda::resources::MeshDesc&),
                 ());
     // cppcheck's gMock parser cannot model const-reference returns.
     // cppcheck-suppress syntaxError

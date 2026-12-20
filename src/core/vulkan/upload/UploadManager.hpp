@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <list>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
 #include <span>
@@ -64,17 +64,17 @@ public:
                                      std::uint64_t offset,
                                      std::size_t size) const -> Result<void>;
     [[nodiscard]] auto validateTextureWrite(const std::shared_ptr<api_detail::TextureResource>& destination,
-                                            const TextureUploadRegion& region,
+                                            const panda::submission::TextureUploadRegion& region,
                                             std::size_t size) const -> Result<TextureUploadLayout>;
     [[nodiscard]] auto createStaging(std::uint64_t size) const -> Result<std::shared_ptr<api_detail::BufferResource>>;
     [[nodiscard]] auto submit(std::span<const UploadOperation> writes,
                               std::span<const std::shared_ptr<api_detail::BufferResource>> stagingPages = {})
-        -> Result<CompletionPoint>;
+        -> Result<panda::submission::CompletionPoint>;
     void retainBatch();
     void releaseBatch();
 
 private:
-    [[nodiscard]] auto commit(std::unique_ptr<UploadCommand> packet) -> Result<CompletionPoint>;
+    [[nodiscard]] auto commit(std::unique_ptr<UploadCommand> packet) -> Result<panda::submission::CompletionPoint>;
 
     struct PendingUpload
     {

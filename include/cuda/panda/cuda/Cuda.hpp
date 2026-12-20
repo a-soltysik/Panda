@@ -4,9 +4,9 @@
 /// Optional CUDA availability and external-buffer interoperability API.
 
 #include <cstdint>
-#include <panda/base/Error.hpp>
-#include <panda/cuda/CudaSession.hpp>
-#include <panda/cuda/SharedCudaBuffer.hpp>
+#include <panda/Error.hpp>
+#include <panda/cuda/Session.hpp>
+#include <panda/cuda/SharedBuffer.hpp>
 
 namespace panda::cuda
 {

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <panda/base/StrongAlias.hpp>
+#include <panda/StrongAlias.hpp>
 
 namespace panda::core::vulkan::upload
 {

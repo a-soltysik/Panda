@@ -10,15 +10,15 @@
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/vec2.hpp>
 #include <memory>
-#include <panda/base/Error.hpp>
-#include <panda/base/StrongAlias.hpp>
+#include <panda/Error.hpp>
+#include <panda/StrongAlias.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
 #include <string>
 #include <vector>
 
 struct GLFWwindow;
 
-namespace panda::tools
+namespace panda::window
 {
 class GlfwSession;
 
@@ -31,7 +31,7 @@ struct WindowIdTag;
 /// Operations, moves and destruction require the main thread, outside callbacks.
 /// Panda exclusively manages GLFW initialization, termination and its error callback
 /// while windows exist. Do not independently manage GLFW during that time.
-class Window final : public WindowSurface
+class Window final : public vulkan::WindowSurface
 {
 public:
     /// @brief Non-owning native window identity, valid only for a live Window; the backend may reuse it later.

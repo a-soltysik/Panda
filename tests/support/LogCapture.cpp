@@ -5,7 +5,7 @@
 
 #include <algorithm>
 #include <memory>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <tuple>
 
 #include "panda/base/SinkMock.hpp"

@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <utility>
 #include <vector>
@@ -33,7 +33,7 @@ struct OutputDescription
     vk::Format colorFormat {vk::Format::eUndefined};
     vk::Format depthFormat {vk::Format::eUndefined};
     vk::SampleCountFlagBits sampleCount {vk::SampleCountFlagBits::e1};
-    SampleCount requestedSampleCount {SampleCount::Four};
+    panda::rendering::SampleCount requestedSampleCount {panda::rendering::SampleCount::Four};
 };
 
 struct RenderAttachmentsCreateInfo
@@ -44,7 +44,7 @@ struct RenderAttachmentsCreateInfo
     vk::Extent2D extent;
     vk::Format colorFormat;
     std::size_t frameCount;
-    SampleCount requestedSampleCount {SampleCount::Four};
+    panda::rendering::SampleCount requestedSampleCount {panda::rendering::SampleCount::Four};
 };
 
 class RenderAttachments final
@@ -62,7 +62,7 @@ public:
     [[nodiscard]] static auto create(const RenderAttachmentsCreateInfo& info)
         -> std::expected<std::unique_ptr<RenderAttachments>, Error>;
     [[nodiscard]] static auto getSupportedSampleCounts(vk::PhysicalDevice physicalDevice, vk::Format colorFormat)
-        -> Result<std::vector<SampleCount>>;
+        -> Result<std::vector<panda::rendering::SampleCount>>;
     [[nodiscard]] static auto validateRequiredFormats(vk::PhysicalDevice physicalDevice) -> Result<void>;
 
     RenderAttachments(const RenderAttachments&) = delete;
@@ -82,8 +82,8 @@ public:
     void transitionResolvedColorToSampling(vk::CommandBuffer command, std::size_t frameIndex) const;
     [[nodiscard]] auto prepareResize(vk::Extent2D extent,
                                      vk::Format colorFormat,
-                                     SampleCount requestedSampleCount = SampleCount::Four)
-        -> std::expected<PendingResize, Error>;
+                                     panda::rendering::SampleCount requestedSampleCount =
+                                         panda::rendering::SampleCount::Four) -> std::expected<PendingResize, Error>;
     [[nodiscard]] auto ensureShadowAtlasLayers(std::size_t frameIndex, std::uint32_t layerCount)
         -> std::expected<bool, Error>;
     void publishResize(PendingResize resize) noexcept;

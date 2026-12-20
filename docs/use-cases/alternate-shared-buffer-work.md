@@ -23,7 +23,7 @@ callback on its session stream.
 ## Preconditions
 
 1. **Shared buffer.** [UC Create and import an external buffer](create-external-buffer.md)
-   has produced a live `SharedCudaBuffer`. The originating `Engine` outlives the
+   has produced a live `SharedBuffer`. The originating `Engine` outlives the
    buffer; the buffer retains its CUDA session, which may outlive Engine after the
    final shared-buffer owner is released.
 2. **Initial state and ownership.** Vulkan has uploaded valid instance state and
@@ -41,7 +41,7 @@ callback on its session stream.
    release and timeline signal, returning a token with wait value `N` and signal
    value `N+1` for this buffer cycle.
 3. **Queue one CUDA batch.** The application calls
-   `SharedCudaBuffer::submitWork(release, callback)`. CUDA waits for `N` on the session
+   `SharedBuffer::submitWork(release, callback)`. CUDA waits for `N` on the session
    stream, then the callback queues all selected steps against the borrowed mapped
    device pointer. Panda queues one signal at the token's signal value after the
    callback's stream work.
@@ -60,7 +60,7 @@ sequenceDiagram
     participant A as Application
     participant X as ExternalBufferManager
     participant V as Vulkan queue
-    participant Q as SharedCudaBuffer
+    participant Q as SharedBuffer
     participant R as CUDA Runtime
     participant F as OffscreenRenderer
     A ->> A: Step 1 - choose the step count

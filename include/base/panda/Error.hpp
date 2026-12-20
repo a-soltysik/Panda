@@ -15,7 +15,7 @@ namespace panda
 /// @brief Recovery-oriented category for a failed engine operation.
 enum class ErrorCode : std::uint8_t
 {
-    /// The requested operation or capability is unavailable on this backend or device.
+    /// A recoverable request or resource configuration is unsupported by this backend or device.
     Unsupported,
     /// The caller supplied an invalid value or used an object in an invalid state.
     InvalidArgument,
@@ -41,7 +41,7 @@ struct NativeError
     /// Native API name, such as Vulkan or GLFW.
     std::string api;
     /// Native status value, preserving its signed representation.
-    std::int64_t code {0};
+    std::int64_t code;
 };
 
 /// @brief Recoverable engine failure with optional backend diagnostics.
@@ -52,7 +52,7 @@ struct Error
     /// Human-readable cause and suggested response where known.
     std::string message;
     /// Backend-specific status for detailed logging or diagnosis.
-    std::optional<NativeError> native;
+    std::optional<NativeError> native {};
     /// Source location where this error was created; intended for diagnostics.
     std::source_location source;
 };

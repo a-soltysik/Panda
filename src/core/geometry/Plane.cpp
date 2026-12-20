@@ -7,7 +7,7 @@
 #include <panda/geometry/Plane.hpp>
 #include <vector>
 
-namespace panda
+namespace panda::geometry
 {
 auto createPlaneGeometry() -> Geometry
 {

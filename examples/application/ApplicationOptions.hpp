@@ -2,7 +2,7 @@
 
 #include <filesystem>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <span>
 
 namespace panda::application

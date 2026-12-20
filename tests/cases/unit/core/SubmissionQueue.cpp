@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <span>
 #include <utility>
@@ -268,14 +268,14 @@ TEST_F(SubmissionQueueTest, WaitTimeoutPreservesPendingWorkAndSuccessCachesCompl
     expectWait(1, 7, VK_TIMEOUT);
     const auto timedOut = submissions.wait(point, 7);
     ASSERT_TRUE(timedOut);
-    EXPECT_EQ(*timedOut, panda::WaitStatus::Timeout);
+    EXPECT_EQ(*timedOut, panda::submission::WaitStatus::Timeout);
     expectWait(1, 99);
     const auto completed = submissions.wait(point, 99);
     ASSERT_TRUE(completed);
-    EXPECT_EQ(*completed, panda::WaitStatus::Completed);
+    EXPECT_EQ(*completed, panda::submission::WaitStatus::Completed);
     const auto cached = submissions.wait(point, 0);
     ASSERT_TRUE(cached);
-    EXPECT_EQ(*cached, panda::WaitStatus::Completed);
+    EXPECT_EQ(*cached, panda::submission::WaitStatus::Completed);
 }
 
 TEST_F(SubmissionQueueTest, EmptyAndForeignTokensAreRejectedWithoutReadingOrWaiting)
@@ -292,7 +292,7 @@ TEST_F(SubmissionQueueTest, EmptyAndForeignTokensAreRejectedWithoutReadingOrWait
     const auto point = first.getPoint(*submitted);
     EXPECT_FALSE(second.poll(point));
     EXPECT_FALSE(second.wait(point, 0));
-    const auto empty = panda::CompletionPoint {};
+    const auto empty = panda::submission::CompletionPoint {};
     EXPECT_FALSE(empty.isValid());
     EXPECT_FALSE(first.poll(empty));
     EXPECT_FALSE(first.wait(empty, 0));
@@ -413,7 +413,7 @@ TEST_F(SubmissionQueueTest, RegressingCounterDoesNotEraseKnownCompletion)
     EXPECT_EQ(invalid.error().code, panda::ErrorCode::BackendFailure);
     const auto cached = submissions.wait(point, 0);
     ASSERT_TRUE(cached);
-    EXPECT_EQ(*cached, panda::WaitStatus::Completed);
+    EXPECT_EQ(*cached, panda::submission::WaitStatus::Completed);
 }
 
 TEST_F(SubmissionQueueTest, SubmitDeviceLossPreventsRetry)

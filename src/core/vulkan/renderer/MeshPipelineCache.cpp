@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -19,7 +19,7 @@
 #include <memory>
 #include <optional>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/geometry/VertexLayout.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -81,48 +81,84 @@ constexpr auto noColorBlend = vk::PipelineColorBlendStateCreateInfo {};
 constexpr auto dynamic = vk::PipelineDynamicStateCreateInfo {
     .dynamicStateCount = static_cast<std::uint32_t>(dynamicStates.size()), .pDynamicStates = dynamicStates.data()};
 
-auto meshDepthStencilState(bool depthTest, AlphaMode alphaMode) -> vk::PipelineDepthStencilStateCreateInfo
+auto meshDepthStencilState(bool depthTest, panda::rendering::AlphaMode alphaMode)
+    -> vk::PipelineDepthStencilStateCreateInfo
 {
     if (!depthTest)
     {
         return noDepthStencil;
     }
-    if (alphaMode == AlphaMode::Blend)
+    if (alphaMode == panda::rendering::AlphaMode::Blend)
     {
         return blendDepthStencil;
     }
     return depthStencil;
 }
 
-auto findVertexAttribute(const Mesh& mesh, VertexAttributeSemantic semantic) -> const VertexAttribute*
+auto findVertexAttribute(const panda::resources::Mesh& mesh, panda::geometry::VertexAttributeSemantic semantic)
+    -> const panda::geometry::VertexAttribute*
 {
     const auto& attributes = mesh.getVertexAttributes();
-    const auto attribute = std::ranges::find(attributes, semantic, &VertexAttribute::semantic);
+    const auto attribute = std::ranges::find(attributes, semantic, &panda::geometry::VertexAttribute::semantic);
     return attribute == attributes.end() ? nullptr : &*attribute;
 }
 
-auto hasVertexAttribute(const Mesh& mesh, VertexAttributeSemantic semantic) -> bool
+auto hasVertexAttribute(const panda::resources::Mesh& mesh, panda::geometry::VertexAttributeSemantic semantic) -> bool
 {
     return mesh.isValid() && ::panda::detail::MeshResource::getResource(mesh)->getLayout().hasVertexAttribute(semantic);
 }
 
-auto usesNormalMap(const MeshDraw& draw, bool hasUv, bool hasTangent) -> bool
+auto usesNormalMap(const panda::rendering::MeshDraw& draw, bool hasUv, bool hasTangent) -> bool
 {
-    return draw.material.model == MaterialModel::Lit && draw.material.normalTexture.isValid() && hasUv && hasTangent;
+    return draw.material.model == panda::rendering::MaterialModel::Lit && draw.material.normalTexture.isValid() &&
+           hasUv && hasTangent;
 }
 
-auto usesTextureCoordinates(const Material& material, bool hasNormalMap) -> bool
+auto usesTextureCoordinates(const panda::rendering::Material& material, bool hasNormalMap) -> bool
 {
     return material.baseColorTexture.isValid() || material.metallicRoughnessTexture.isValid() ||
            material.emissiveTexture.isValid() || material.occlusionTexture.isValid() || hasNormalMap;
 }
 
-auto vertexAttributeOffset(const VertexAttribute* attribute) -> std::uint32_t
+struct MeshVertexInputSelection
+{
+    const panda::geometry::VertexAttribute* position;
+    const panda::geometry::VertexAttribute* normal;
+    const panda::geometry::VertexAttribute* color;
+    const panda::geometry::VertexAttribute* texCoord;
+    const panda::geometry::VertexAttribute* tangent;
+    bool hasNormalMap;
+    bool hasTextureCoordinates;
+};
+
+auto selectMeshVertexInputs(const panda::rendering::MeshDraw& draw, bool lit, bool hasCustomProgram)
+    -> MeshVertexInputSelection
+{
+    using panda::geometry::VertexAttributeSemantic;
+
+    const auto* normal =
+        lit || hasCustomProgram ? findVertexAttribute(draw.mesh, VertexAttributeSemantic::Normal) : nullptr;
+    const auto* color = findVertexAttribute(draw.mesh, VertexAttributeSemantic::Color);
+    const auto hasUv = hasVertexAttribute(draw.mesh, VertexAttributeSemantic::TexCoord0);
+    const auto hasTangentAttribute = hasVertexAttribute(draw.mesh, VertexAttributeSemantic::Tangent);
+    const auto hasNormalMap = hasCustomProgram ? hasTangentAttribute : usesNormalMap(draw, hasUv, hasTangentAttribute);
+    const auto hasTextureCoordinates = hasCustomProgram ? hasUv : usesTextureCoordinates(draw.material, hasNormalMap);
+    return {.position = findVertexAttribute(draw.mesh, VertexAttributeSemantic::Position),
+            .normal = normal,
+            .color = color,
+            .texCoord =
+                hasTextureCoordinates ? findVertexAttribute(draw.mesh, VertexAttributeSemantic::TexCoord0) : nullptr,
+            .tangent = hasNormalMap ? findVertexAttribute(draw.mesh, VertexAttributeSemantic::Tangent) : nullptr,
+            .hasNormalMap = hasNormalMap,
+            .hasTextureCoordinates = hasTextureCoordinates};
+}
+
+auto vertexAttributeOffset(const panda::geometry::VertexAttribute* attribute) -> std::uint32_t
 {
     return attribute != nullptr ? attribute->offsetBytes : 0U;
 }
 
-auto shadowAttributeOffset(const VertexAttribute* attribute, bool used) -> std::uint32_t
+auto shadowAttributeOffset(const panda::geometry::VertexAttribute* attribute, bool used) -> std::uint32_t
 {
     return used ? vertexAttributeOffset(attribute) : 0U;
 }
@@ -132,7 +168,7 @@ auto hasCustomShadow(const auto& program) -> bool
     return program && std::get_if<ProgramVariant>(&program->shadow) != nullptr;
 }
 
-auto hasShadowPass(std::span<const Light> lights) -> bool
+auto hasShadowPass(std::span<const panda::rendering::Light> lights) -> bool
 {
     return std::ranges::any_of(lights, [](const auto& light) {
         return std::visit(
@@ -156,19 +192,19 @@ auto makePipelineMultisampling(vk::SampleCountFlagBits sampleCount) -> vk::Pipel
     return {.rasterizationSamples = sampleCount};
 }
 
-constexpr auto shaderAttributeName(VertexAttributeSemantic semantic) -> std::string_view
+constexpr auto shaderAttributeName(panda::geometry::VertexAttributeSemantic semantic) -> std::string_view
 {
     switch (semantic)
     {
-    case VertexAttributeSemantic::Position:
+    case panda::geometry::VertexAttributeSemantic::Position:
         return "vertexPosition";
-    case VertexAttributeSemantic::Normal:
+    case panda::geometry::VertexAttributeSemantic::Normal:
         return "vertexNormal";
-    case VertexAttributeSemantic::TexCoord0:
+    case panda::geometry::VertexAttributeSemantic::TexCoord0:
         return "vertexTextureCoordinates";
-    case VertexAttributeSemantic::Tangent:
+    case panda::geometry::VertexAttributeSemantic::Tangent:
         return "vertexTangent";
-    case VertexAttributeSemantic::Color:
+    case panda::geometry::VertexAttributeSemantic::Color:
         return "vertexColor";
     }
     return {};
@@ -191,7 +227,7 @@ auto reflectedFormat(vk::Format format) -> std::optional<ShaderInterfaceFormat>
 }
 
 auto makeVertexAttributeDescription(std::span<const ShaderInterfaceVariable> vertexInputs,
-                                    VertexAttributeSemantic semantic,
+                                    panda::geometry::VertexAttributeSemantic semantic,
                                     vk::Format format,
                                     std::uint32_t offset) -> Result<vk::VertexInputAttributeDescription>
 {
@@ -210,18 +246,19 @@ auto makeVertexAttributeDescription(std::span<const ShaderInterfaceVariable> ver
                                                 .offset = offset};
 }
 
-auto makeRasterizationState(RenderFace renderFace, bool mirrored) -> vk::PipelineRasterizationStateCreateInfo
+auto makeRasterizationState(panda::rendering::RenderFace renderFace, bool mirrored)
+    -> vk::PipelineRasterizationStateCreateInfo
 {
     auto cullMode = vk::CullModeFlagBits::eNone;
     switch (renderFace)
     {
-    case RenderFace::Front:
+    case panda::rendering::RenderFace::Front:
         cullMode = vk::CullModeFlagBits::eBack;
         break;
-    case RenderFace::Back:
+    case panda::rendering::RenderFace::Back:
         cullMode = vk::CullModeFlagBits::eFront;
         break;
-    case RenderFace::Both:
+    case panda::rendering::RenderFace::Both:
         break;
     }
     return {.polygonMode = vk::PolygonMode::eFill,
@@ -296,7 +333,7 @@ struct GraphicsPipelineState
 
 struct VertexAttributeSource
 {
-    VertexAttributeSemantic semantic;
+    panda::geometry::VertexAttributeSemantic semantic;
     vk::Format format;
     std::uint32_t offset;
     bool enabled = true;
@@ -304,7 +341,7 @@ struct VertexAttributeSource
 
 auto meshVertexAttributeSources(const MeshPipelineCache::MeshPipelineKey& key) -> std::array<VertexAttributeSource, 5>
 {
-    using enum VertexAttributeSemantic;
+    using enum panda::geometry::VertexAttributeSemantic;
     return {
         VertexAttributeSource {.semantic = Position,
                                .format = vk::Format::eR32G32B32Sfloat,
@@ -401,7 +438,7 @@ auto meshVertexInputs(std::span<const ShaderInterfaceVariable> inputs) -> std::v
     return meshInputs;
 }
 
-auto isMeshDrawMirrored(const MeshDraw& draw) -> bool
+auto isMeshDrawMirrored(const panda::rendering::MeshDraw& draw) -> bool
 {
     return !draw.instances.empty() && glm::determinant(glm::mat3 {draw.instances.front().modelMatrix}) < 0.0F;
 }
@@ -479,7 +516,7 @@ auto shadowVertexAttributes(const MeshPipelineCache::ShadowPipelineKey& key,
                             std::span<const ShaderInterfaceVariable> inputs)
     -> Result<std::vector<vk::VertexInputAttributeDescription>>
 {
-    using enum VertexAttributeSemantic;
+    using enum panda::geometry::VertexAttributeSemantic;
     const auto sources = std::array {
         VertexAttributeSource {.semantic = Position,
                                .format = vk::Format::eR32G32B32Sfloat,
@@ -761,14 +798,17 @@ auto MeshPipelineCache::meshShaderLayout(const MeshPipelineKey& key)
 auto MeshPipelineCache::shadowShaderLayout(const ShadowPipelineKey& key)
     -> Result<std::reference_wrapper<const ShaderProgramLayout>>
 {
-    const auto variant =
-        std::array {key.hasColor, key.hasBaseColorTexture, key.alphaMode == AlphaMode::Mask, key.instanced};
+    const auto variant = std::array {key.hasColor,
+                                     key.hasBaseColorTexture,
+                                     key.alphaMode == panda::rendering::AlphaMode::Mask,
+                                     key.instanced};
     return cachedShaderProgram(
         _shadowShaderLayouts,
         variant,
         ShaderProgramRequest {
             .vertexWords = shadowVertexShaderWords(key.hasColor, key.hasBaseColorTexture, key.instanced),
-            .fragmentWords = shadowFragmentShaderWords(key.alphaMode == AlphaMode::Mask, key.hasBaseColorTexture),
+            .fragmentWords =
+                shadowFragmentShaderWords(key.alphaMode == panda::rendering::AlphaMode::Mask, key.hasBaseColorTexture),
             .descriptorSchema = _shaderDescriptorSchema,
             .label = "shadow pipeline"});
 }
@@ -793,30 +833,22 @@ auto MeshPipelineCache::skyboxShaderLayout() -> Result<std::reference_wrapper<co
     return std::cref(*_skyboxShaderLayout);
 }
 
-auto MeshPipelineCache::makeMeshPipelineKey(const MeshDraw& draw, bool hasEnvironment) -> MeshPipelineKey
+auto MeshPipelineCache::makeMeshPipelineKey(const rendering::MeshDraw& draw, bool hasEnvironment) -> MeshPipelineKey
 {
     const auto program = draw.material.shaderProgram.snapshot();
-    const auto lit = draw.material.model == MaterialModel::Lit;
-    const auto* normal = lit || program ? findVertexAttribute(draw.mesh, VertexAttributeSemantic::Normal) : nullptr;
-    const auto* color = findVertexAttribute(draw.mesh, VertexAttributeSemantic::Color);
-    const auto hasUv = hasVertexAttribute(draw.mesh, VertexAttributeSemantic::TexCoord0);
-    const auto hasTangentAttribute = hasVertexAttribute(draw.mesh, VertexAttributeSemantic::Tangent);
-    const auto hasNormalMap = program ? hasTangentAttribute : usesNormalMap(draw, hasUv, hasTangentAttribute);
-    const auto hasTextureCoordinates = program ? hasUv : usesTextureCoordinates(draw.material, hasNormalMap);
-    const auto* texCoord =
-        hasTextureCoordinates ? findVertexAttribute(draw.mesh, VertexAttributeSemantic::TexCoord0) : nullptr;
-    const auto* tangent = hasNormalMap ? findVertexAttribute(draw.mesh, VertexAttributeSemantic::Tangent) : nullptr;
-    return {.lit = program ? normal != nullptr : lit,
-            .hasColor = color != nullptr,
-            .hasTextureCoordinates = hasTextureCoordinates,
-            .hasNormalMap = hasNormalMap,
+    const auto lit = draw.material.model == rendering::MaterialModel::Lit;
+    const auto inputs = selectMeshVertexInputs(draw, lit, program != nullptr);
+    return {.lit = program ? inputs.normal != nullptr : lit,
+            .hasColor = inputs.color != nullptr,
+            .hasTextureCoordinates = inputs.hasTextureCoordinates,
+            .hasNormalMap = inputs.hasNormalMap,
             .instanced = !program && !draw.instances.empty(),
             .vertexStride = draw.mesh.getVertexStrideBytes(),
-            .positionOffset = vertexAttributeOffset(findVertexAttribute(draw.mesh, VertexAttributeSemantic::Position)),
-            .normalOffset = vertexAttributeOffset(normal),
-            .texCoordOffset = vertexAttributeOffset(texCoord),
-            .tangentOffset = vertexAttributeOffset(tangent),
-            .colorOffset = vertexAttributeOffset(color),
+            .positionOffset = vertexAttributeOffset(inputs.position),
+            .normalOffset = vertexAttributeOffset(inputs.normal),
+            .texCoordOffset = vertexAttributeOffset(inputs.texCoord),
+            .tangentOffset = vertexAttributeOffset(inputs.tangent),
+            .colorOffset = vertexAttributeOffset(inputs.color),
             .renderFace = draw.material.renderFace,
             .alphaMode = draw.material.alphaMode,
             .depthTest = draw.depthTest,
@@ -826,27 +858,28 @@ auto MeshPipelineCache::makeMeshPipelineKey(const MeshDraw& draw, bool hasEnviro
             .customProgram = program};
 }
 
-auto MeshPipelineCache::makeProceduralPipelineKey(const ProceduralDraw& draw) -> MeshPipelineKey
+auto MeshPipelineCache::makeProceduralPipelineKey(const panda::rendering::ProceduralDraw& draw) -> MeshPipelineKey
 {
     const auto program = draw.shaderProgram.snapshot();
-    return {.renderFace = RenderFace::Both,
+    return {.renderFace = panda::rendering::RenderFace::Both,
             .procedural = true,
             .customProgramRevision = program ? program->revision : 0,
             .customProgram = program};
 }
 
-auto MeshPipelineCache::makeShadowPipelineKey(const MeshDraw& draw) -> ShadowPipelineKey
+auto MeshPipelineCache::makeShadowPipelineKey(const panda::rendering::MeshDraw& draw) -> ShadowPipelineKey
 {
     auto customProgram = draw.material.shaderProgram.snapshot();
     customProgram = hasCustomShadow(customProgram) ? customProgram : nullptr;
-    const auto* position = findVertexAttribute(draw.mesh, VertexAttributeSemantic::Position);
-    const auto* normal = findVertexAttribute(draw.mesh, VertexAttributeSemantic::Normal);
-    const auto* texCoord = findVertexAttribute(draw.mesh, VertexAttributeSemantic::TexCoord0);
-    const auto* tangent = findVertexAttribute(draw.mesh, VertexAttributeSemantic::Tangent);
-    const auto* color = findVertexAttribute(draw.mesh, VertexAttributeSemantic::Color);
-    const auto hasColor = color != nullptr && (customProgram != nullptr || draw.material.alphaMode == AlphaMode::Mask);
+    const auto* position = findVertexAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::Position);
+    const auto* normal = findVertexAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::Normal);
+    const auto* texCoord = findVertexAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::TexCoord0);
+    const auto* tangent = findVertexAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::Tangent);
+    const auto* color = findVertexAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::Color);
+    const auto hasColor =
+        color != nullptr && (customProgram != nullptr || draw.material.alphaMode == panda::rendering::AlphaMode::Mask);
     const auto hasBaseColorTexture =
-        draw.material.alphaMode == AlphaMode::Mask && draw.material.baseColorTexture.isValid();
+        draw.material.alphaMode == panda::rendering::AlphaMode::Mask && draw.material.baseColorTexture.isValid();
     return {.vertexStride = draw.mesh.getVertexStrideBytes(),
             .positionOffset = vertexAttributeOffset(position),
             .texCoordOffset = shadowAttributeOffset(texCoord, hasBaseColorTexture),
@@ -866,10 +899,10 @@ auto MeshPipelineCache::makeShadowPipelineKey(const MeshDraw& draw) -> ShadowPip
             .customProgram = customProgram};
 }
 
-auto MeshPipelineCache::makeShadowPipelineKey(const ProceduralDraw& draw) -> ShadowPipelineKey
+auto MeshPipelineCache::makeShadowPipelineKey(const panda::rendering::ProceduralDraw& draw) -> ShadowPipelineKey
 {
     const auto program = draw.shaderProgram.snapshot();
-    return {.renderFace = RenderFace::Both,
+    return {.renderFace = panda::rendering::RenderFace::Both,
             .procedural = true,
             .customProgramRevision = program ? program->revision : 0,
             .customProgram = program};
@@ -891,7 +924,7 @@ void MeshPipelineCache::setOutputCompatibility(OutputCompatibility compatibility
     _outputCompatibility = compatibility;
 }
 
-auto MeshPipelineCache::prepare(const RenderView& view) -> std::expected<void, Error>
+auto MeshPipelineCache::prepare(const panda::rendering::RenderView& view) -> std::expected<void, Error>
 {
     if (view.skybox)
     {
@@ -910,8 +943,9 @@ auto MeshPipelineCache::prepare(const RenderView& view) -> std::expected<void, E
     return prepareProceduralDraws(view, shadows, environmentDepth);
 }
 
-auto MeshPipelineCache::prepareMeshDraws(const RenderView& view, bool hasShadowPass, bool hasEnvironmentDepthPass)
-    -> Result<void>
+auto MeshPipelineCache::prepareMeshDraws(const panda::rendering::RenderView& view,
+                                         bool hasShadowPass,
+                                         bool hasEnvironmentDepthPass) -> Result<void>
 {
     for (const auto& draw : view.meshes)
     {
@@ -929,8 +963,9 @@ auto MeshPipelineCache::prepareMeshDraws(const RenderView& view, bool hasShadowP
     return {};
 }
 
-auto MeshPipelineCache::prepareProceduralDraws(const RenderView& view, bool hasShadowPass, bool hasEnvironmentDepthPass)
-    -> Result<void>
+auto MeshPipelineCache::prepareProceduralDraws(const panda::rendering::RenderView& view,
+                                               bool hasShadowPass,
+                                               bool hasEnvironmentDepthPass) -> Result<void>
 {
     for (const auto& draw : view.proceduralDraws)
     {
@@ -961,7 +996,7 @@ auto MeshPipelineCache::prepareSkybox() -> std::expected<void, Error>
     return {};
 }
 
-auto MeshPipelineCache::prepareDraw(const MeshDraw& draw,
+auto MeshPipelineCache::prepareDraw(const panda::rendering::MeshDraw& draw,
                                     bool hasEnvironment,
                                     bool hasShadowPass,
                                     bool hasEnvironmentDepthPass) -> Result<void>
@@ -976,7 +1011,7 @@ auto MeshPipelineCache::prepareDraw(const MeshDraw& draw,
     }
     warnMissingNormalMapInputs(draw);
     return prepare(makeMeshPipelineKey(draw, hasEnvironment)).and_then([&] {
-        if (draw.material.alphaMode == AlphaMode::Blend)
+        if (draw.material.alphaMode == panda::rendering::AlphaMode::Blend)
         {
             return Result<void> {};
         }
@@ -984,12 +1019,12 @@ auto MeshPipelineCache::prepareDraw(const MeshDraw& draw,
     });
 }
 
-void MeshPipelineCache::warnMissingNormalMapInputs(const MeshDraw& draw)
+void MeshPipelineCache::warnMissingNormalMapInputs(const panda::rendering::MeshDraw& draw)
 {
-    if (draw.material.model == MaterialModel::Lit && draw.material.normalTexture.isValid())
+    if (draw.material.model == panda::rendering::MaterialModel::Lit && draw.material.normalTexture.isValid())
     {
-        const auto hasUv = hasVertexAttribute(draw.mesh, VertexAttributeSemantic::TexCoord0);
-        const auto hasTangent = hasVertexAttribute(draw.mesh, VertexAttributeSemantic::Tangent);
+        const auto hasUv = hasVertexAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::TexCoord0);
+        const auto hasTangent = hasVertexAttribute(draw.mesh, panda::geometry::VertexAttributeSemantic::Tangent);
         if (!hasUv && !_warnedMissingNormalMapUv)
         {
             panda::log::warning("Ignoring normal map because the mesh has no TexCoord0 attribute");
@@ -1003,12 +1038,14 @@ void MeshPipelineCache::warnMissingNormalMapInputs(const MeshDraw& draw)
     }
 }
 
-auto MeshPipelineCache::prepareCustomDraw(const MeshDraw& draw, bool hasShadowPass, bool hasEnvironmentDepthPass)
-    -> Result<void>
+auto MeshPipelineCache::prepareCustomDraw(const panda::rendering::MeshDraw& draw,
+                                          bool hasShadowPass,
+                                          bool hasEnvironmentDepthPass) -> Result<void>
 {
     const auto camera = makeMeshPipelineKey(draw);
     const auto& program = camera.customProgram;
-    if (!program || program->device != &_device || program->vertexInput != ShaderVertexInput::StandardMesh)
+    if (!program || program->device != &_device ||
+        program->vertexInput != panda::rendering::ShaderVertexInput::StandardMesh)
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Mesh draw needs a standard mesh shader program from this Engine")};
@@ -1018,12 +1055,12 @@ auto MeshPipelineCache::prepareCustomDraw(const MeshDraw& draw, bool hasShadowPa
     });
 }
 
-auto MeshPipelineCache::prepareCustomShadowDraw(const MeshDraw& draw,
+auto MeshPipelineCache::prepareCustomShadowDraw(const panda::rendering::MeshDraw& draw,
                                                 const MeshPipelineKey& camera,
                                                 bool hasShadowPass,
                                                 bool hasEnvironmentDepthPass) -> Result<void>
 {
-    if ((!hasShadowPass && !hasEnvironmentDepthPass) || draw.material.alphaMode == AlphaMode::Blend)
+    if ((!hasShadowPass && !hasEnvironmentDepthPass) || draw.material.alphaMode == panda::rendering::AlphaMode::Blend)
     {
         return {};
     }
@@ -1032,13 +1069,13 @@ auto MeshPipelineCache::prepareCustomShadowDraw(const MeshDraw& draw,
     {
         return prepare(makeShadowPipelineKey(draw));
     }
-    const auto* mode = std::get_if<ShaderShadowMode>(&program->shadow);
+    const auto* mode = std::get_if<panda::rendering::ShaderShadowMode>(&program->shadow);
     if (mode == nullptr)
     {
         return std::unexpected {
             makeError(ErrorCode::Unsupported, "Explicit shader shadows are unavailable for mesh draws")};
     }
-    if (*mode == ShaderShadowMode::None)
+    if (*mode == panda::rendering::ShaderShadowMode::None)
     {
         return hasShadowPass ? Result<void> {std::unexpected {
                                    makeError(ErrorCode::InvalidArgument, "Custom mesh draw has no shadow variant")}}
@@ -1047,12 +1084,13 @@ auto MeshPipelineCache::prepareCustomShadowDraw(const MeshDraw& draw,
     return prepare(makeShadowPipelineKey(draw));
 }
 
-auto MeshPipelineCache::prepareProceduralDraw(const ProceduralDraw& draw,
+auto MeshPipelineCache::prepareProceduralDraw(const panda::rendering::ProceduralDraw& draw,
                                               bool hasShadowPass,
                                               bool hasEnvironmentDepthPass) -> Result<void>
 {
     const auto program = draw.shaderProgram.snapshot();
-    if (!program || program->device != &_device || program->vertexInput != ShaderVertexInput::Procedural)
+    if (!program || program->device != &_device ||
+        program->vertexInput != panda::rendering::ShaderVertexInput::Procedural)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument,
                                           "Procedural draw needs a procedural shader program from this Engine")};
@@ -1111,32 +1149,32 @@ auto MeshPipelineCache::prepare(const ShadowPipelineKey& key) -> std::expected<v
     return {};
 }
 
-auto MeshPipelineCache::getPipeline(const MeshDraw& draw, bool hasEnvironment) const -> vk::Pipeline
+auto MeshPipelineCache::getPipeline(const panda::rendering::MeshDraw& draw, bool hasEnvironment) const -> vk::Pipeline
 {
     return *_pipelines.at(makeMeshPipelineKey(draw, hasEnvironment));
 }
 
-auto MeshPipelineCache::getPipeline(const ProceduralDraw& draw) const -> vk::Pipeline
+auto MeshPipelineCache::getPipeline(const panda::rendering::ProceduralDraw& draw) const -> vk::Pipeline
 {
     return *_pipelines.at(makeProceduralPipelineKey(draw));
 }
 
-auto MeshPipelineCache::getShadowPipeline(const MeshDraw& draw) const -> vk::Pipeline
+auto MeshPipelineCache::getShadowPipeline(const panda::rendering::MeshDraw& draw) const -> vk::Pipeline
 {
     return *_shadowPipelines.at(makeShadowPipelineKey(draw));
 }
 
-auto MeshPipelineCache::getShadowPipeline(const ProceduralDraw& draw) const -> vk::Pipeline
+auto MeshPipelineCache::getShadowPipeline(const panda::rendering::ProceduralDraw& draw) const -> vk::Pipeline
 {
     return *_shadowPipelines.at(makeShadowPipelineKey(draw));
 }
 
-auto MeshPipelineCache::hasShadowPipeline(const MeshDraw& draw) const -> bool
+auto MeshPipelineCache::hasShadowPipeline(const panda::rendering::MeshDraw& draw) const -> bool
 {
     return _shadowPipelines.contains(makeShadowPipelineKey(draw));
 }
 
-auto MeshPipelineCache::hasShadowPipeline(const ProceduralDraw& draw) const -> bool
+auto MeshPipelineCache::hasShadowPipeline(const panda::rendering::ProceduralDraw& draw) const -> bool
 {
     return _shadowPipelines.contains(makeShadowPipelineKey(draw));
 }
@@ -1237,17 +1275,17 @@ auto MeshPipelineCache::createMeshPipeline(const MeshPipelineKey& key,
                                                   : makeShaderStages(modules.front(), modules.back());
     const auto rendering = makeColorPipelineRendering(_outputCompatibility);
     const auto multisampling = makePipelineMultisampling(_outputCompatibility.sampleCount);
-    const auto state =
-        GraphicsPipelineState {.stages = stages,
-                               .rendering = rendering,
-                               .multisampling = multisampling,
-                               .rasterization = makeRasterizationState(key.renderFace, key.mirrored),
-                               .depthStencil = meshDepthStencilState(key.depthTest, key.alphaMode),
-                               .colorBlend = key.alphaMode == AlphaMode::Blend ? alphaBlend : opaqueBlend,
-                               .vertexInput = vertexInput,
-                               .layout = key.customProgram && _applicationBindings != nullptr
-                                             ? _applicationBindings->getPipelineLayout(key.customProgram)
-                                             : _pipelineLayout};
+    const auto state = GraphicsPipelineState {
+        .stages = stages,
+        .rendering = rendering,
+        .multisampling = multisampling,
+        .rasterization = makeRasterizationState(key.renderFace, key.mirrored),
+        .depthStencil = meshDepthStencilState(key.depthTest, key.alphaMode),
+        .colorBlend = key.alphaMode == panda::rendering::AlphaMode::Blend ? alphaBlend : opaqueBlend,
+        .vertexInput = vertexInput,
+        .layout = key.customProgram && _applicationBindings != nullptr
+                      ? _applicationBindings->getPipelineLayout(key.customProgram)
+                      : _pipelineLayout};
     const auto createInfo = makeGraphicsPipelineCreateInfo(state);
     return checkedCreation(_device.createGraphicsPipeline(nullptr, createInfo));
 }
@@ -1300,7 +1338,8 @@ auto MeshPipelineCache::createShadowPipeline(const ShadowPipelineKey& key) -> st
         return createCustomShadowPipeline(key);
     }
     const auto vertexWords = shadowVertexShaderWords(key.hasColor, key.hasBaseColorTexture, key.instanced);
-    const auto fragmentWords = shadowFragmentShaderWords(key.alphaMode == AlphaMode::Mask, key.hasBaseColorTexture);
+    const auto fragmentWords =
+        shadowFragmentShaderWords(key.alphaMode == panda::rendering::AlphaMode::Mask, key.hasBaseColorTexture);
     auto programLayout = shadowShaderLayout(key);
     if (!programLayout)
     {

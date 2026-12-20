@@ -8,14 +8,14 @@
 #include <span>
 #include <vector>
 
-namespace panda
+namespace panda::image
 {
 /// @brief Borrowed, tightly packed RGBA8 pixels with top-to-bottom rows.
 /// RGB bytes are sRGB encoded and alpha bytes are linear UNORM. The pixel span must remain valid while the view is used.
 struct Rgba8ImageView
 {
     /// Pixel extent; x is width and y is height.
-    glm::uvec2 extent {};
+    glm::uvec2 extent;
     /// Borrowed RGBA bytes, with no padding between rows.
     std::span<const std::uint8_t> rgba;
 };
@@ -25,7 +25,7 @@ struct Rgba8ImageView
 struct Rgba8Image
 {
     /// Pixel extent; x is width and y is height.
-    glm::uvec2 extent {};  // NOLINT(misc-non-private-member-variables-in-classes): preserve aggregate value fields.
+    glm::uvec2 extent;  // NOLINT(misc-non-private-member-variables-in-classes): preserve aggregate value fields.
     /// RGBA bytes, with no padding between rows.
     std::vector<std::uint8_t>
         rgba;  // NOLINT(misc-non-private-member-variables-in-classes): preserve aggregate value fields.

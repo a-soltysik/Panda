@@ -1,5 +1,5 @@
 #pragma once
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
 // clang-format off
 #include "VulkanHpp.hpp" // IWYU pragma: keep
@@ -37,7 +37,7 @@ struct SelectedDevice
     float timestampPeriodNanoseconds {0.0F};
 };
 
-[[nodiscard]] auto instanceExtensions(const WindowSurface* surface, bool enableValidation = false)
+[[nodiscard]] auto instanceExtensions(const panda::vulkan::WindowSurface* surface, bool enableValidation = false)
     -> std::expected<InstanceExtensions, Error>;
 
 [[nodiscard]] auto selectPresentMode(vk::PhysicalDevice physicalDevice,

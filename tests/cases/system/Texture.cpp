@@ -7,8 +7,8 @@
 #include <cstdint>
 #include <functional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/Error.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
 #include <panda/submission/CompletionPoint.hpp>
@@ -28,7 +28,7 @@ void expectSameHandleIdentity(const Handle& left, const Handle& right)
     EXPECT_EQ(std::hash<Handle> {}(left), std::hash<Handle> {}(right));
 }
 
-auto verifyTextureHandleIdentity(panda::Texture& handle) -> bool
+auto verifyTextureHandleIdentity(panda::resources::Texture& handle) -> bool
 {
     if (!handle.isValid())
     {
@@ -40,8 +40,8 @@ auto verifyTextureHandleIdentity(panda::Texture& handle) -> bool
     {
         return false;
     }
-    handle = panda::Texture {};
-    expectSameHandleIdentity(handle, panda::Texture {});
+    handle = panda::resources::Texture {};
+    expectSameHandleIdentity(handle, panda::resources::Texture {});
     if (handle.isValid())
     {
         return false;
@@ -53,8 +53,8 @@ auto verifyTextureHandleIdentity(panda::Texture& handle) -> bool
         return false;
     }
     expectSameHandleIdentity(moved, identity);
-    moved = panda::Texture {};
-    expectSameHandleIdentity(moved, panda::Texture {});
+    moved = panda::resources::Texture {};
+    expectSameHandleIdentity(moved, panda::resources::Texture {});
     return !moved.isValid();
 }
 }
@@ -70,10 +70,10 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
             GTEST_SKIP() << context.error().message;
         }
         ASSERT_TRUE(context) << context.error().message;
-        const auto description = panda::TextureDesc {
+        const auto description = panda::resources::TextureDesc {
             .extent = glm::uvec2 {32, 16},
-            .format = ::panda::PixelFormat::Rgba8Unorm,
-            .usage = ::panda::TextureUsage::TransferDestination | ::panda::TextureUsage::Sampled
+            .format = ::panda::resources::PixelFormat::Rgba8Unorm,
+            .usage = ::panda::resources::TextureUsage::TransferDestination | ::panda::resources::TextureUsage::Sampled
         };
         auto created = context->getResourceManager().createTexture(description);
         if (!created && created.error().code == panda::ErrorCode::Unsupported)
@@ -90,11 +90,11 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
         auto batch = context->getSubmissionManager().createUploadBatch();
         const auto top = std::vector<std::byte>(std::size_t {8} * 136, std::byte {0x25});
         const auto bottom = std::vector<std::byte>(std::size_t {32} * 8 * 4, std::byte {0x6a});
-        const auto topRegion = panda::TextureUploadRegion {
+        const auto topRegion = panda::submission::TextureUploadRegion {
             .extent = glm::uvec2 {32, 8},
             .sourceRowStrideBytes = 136
         };
-        const auto bottomRegion = panda::TextureUploadRegion {
+        const auto bottomRegion = panda::submission::TextureUploadRegion {
             .offsetTexels = glm::ivec2 {0,  8},
             .extent = glm::uvec2 {32, 8}
         };
@@ -106,7 +106,7 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
         ASSERT_TRUE(submitted) << submitted.error().message;
         const auto waited = context->getSubmissionManager().waitCompletion(*submitted, std::chrono::seconds {10});
         ASSERT_TRUE(waited) << waited.error().message;
-        ASSERT_EQ(*waited, panda::WaitStatus::Completed);
+        ASSERT_EQ(*waited, panda::submission::WaitStatus::Completed);
 
         EXPECT_TRUE(verifyTextureHandleIdentity(*created));
 
@@ -121,9 +121,9 @@ TEST(TextureSystem, UploadsTextureRegionsAndReleasesSharedImageOwnersWithoutVali
         const auto fullWaited =
             context->getSubmissionManager().waitCompletion(*fullSubmitted, std::chrono::seconds {10});
         ASSERT_TRUE(fullWaited) << fullWaited.error().message;
-        ASSERT_EQ(*fullWaited, panda::WaitStatus::Completed);
-        *fullTexture = panda::Texture {};
-        EXPECT_EQ(*fullTexture, panda::Texture {});
+        ASSERT_EQ(*fullWaited, panda::submission::WaitStatus::Completed);
+        *fullTexture = panda::resources::Texture {};
+        EXPECT_EQ(*fullTexture, panda::resources::Texture {});
     }
     const auto error = std::ranges::find_if(records.entries, [](const auto& entry) {
         return entry.level == panda::log::Level::Error;
@@ -142,18 +142,18 @@ TEST(TextureSystem, UploadsCompleteSuppliedAndGeneratedMipChains)
 
     const auto unsupportedGeneratedFormat = context->getResourceManager().createTexture({
         .extent = {4, 4},
-        .format = panda::PixelFormat::Rgba16Float,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::Generate
+        .format = panda::resources::PixelFormat::Rgba16Float,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::Generate
     });
     ASSERT_FALSE(unsupportedGeneratedFormat);
     EXPECT_EQ(unsupportedGeneratedFormat.error().code, panda::ErrorCode::InvalidArgument);
 
     auto supplied = context->getResourceManager().createTexture({
         .extent = {4, 4},
-        .format = panda::PixelFormat::Rgba8Srgb,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::Supplied
+        .format = panda::resources::PixelFormat::Rgba8Srgb,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::Supplied
     });
     ASSERT_TRUE(supplied) << supplied.error().message;
     ASSERT_EQ(supplied->getMipLevels(), 3U);
@@ -182,13 +182,13 @@ TEST(TextureSystem, UploadsCompleteSuppliedAndGeneratedMipChains)
     const auto suppliedWait =
         context->getSubmissionManager().waitCompletion(*suppliedCompletion, std::chrono::seconds {10});
     ASSERT_TRUE(suppliedWait) << suppliedWait.error().message;
-    ASSERT_EQ(*suppliedWait, panda::WaitStatus::Completed);
+    ASSERT_EQ(*suppliedWait, panda::submission::WaitStatus::Completed);
 
     auto generated = context->getResourceManager().createTexture({
         .extent = {2, 2},
-        .format = panda::PixelFormat::Rgba8Srgb,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::Generate
+        .format = panda::resources::PixelFormat::Rgba8Srgb,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::Generate
     });
     ASSERT_TRUE(generated) << generated.error().message;
     ASSERT_EQ(generated->getMipLevels(), 2U);
@@ -215,7 +215,7 @@ TEST(TextureSystem, UploadsCompleteSuppliedAndGeneratedMipChains)
     const auto generatedWait =
         context->getSubmissionManager().waitCompletion(*generatedCompletion, std::chrono::seconds {10});
     ASSERT_TRUE(generatedWait) << generatedWait.error().message;
-    EXPECT_EQ(*generatedWait, panda::WaitStatus::Completed);
+    EXPECT_EQ(*generatedWait, panda::submission::WaitStatus::Completed);
 }
 
 TEST(TextureSystem, UploadsEveryCubemapFaceAndSuppliedMipBeforeSubmission)
@@ -229,17 +229,17 @@ TEST(TextureSystem, UploadsEveryCubemapFaceAndSuppliedMipBeforeSubmission)
 
     auto cubemap = context->getResourceManager().createTexture({
         .extent = {4, 4},
-        .format = panda::PixelFormat::Rgba16Float,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::Supplied,
-        .type = panda::TextureType::CubeMap
+        .format = panda::resources::PixelFormat::Rgba16Float,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::Supplied,
+        .type = panda::resources::TextureType::CubeMap
     });
     if (!cubemap && cubemap.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << cubemap.error().message;
     }
     ASSERT_TRUE(cubemap) << cubemap.error().message;
-    ASSERT_EQ(cubemap->getType(), panda::TextureType::CubeMap);
+    ASSERT_EQ(cubemap->getType(), panda::resources::TextureType::CubeMap);
     ASSERT_EQ(cubemap->getMipLevels(), 3U);
 
     const auto levels =
@@ -251,7 +251,7 @@ TEST(TextureSystem, UploadsEveryCubemapFaceAndSuppliedMipBeforeSubmission)
     for (auto mipLevel = std::uint32_t {}; mipLevel < levels.size(); ++mipLevel)
     {
         const auto extent = 4U >> mipLevel;
-        const auto region = panda::TextureUploadRegion {
+        const auto region = panda::submission::TextureUploadRegion {
             .extent = {extent, extent},
             .mipLevel = mipLevel,
             .arrayLayer = 0
@@ -284,7 +284,7 @@ TEST(TextureSystem, UploadsEveryCubemapFaceAndSuppliedMipBeforeSubmission)
     ASSERT_TRUE(completion) << completion.error().message;
     const auto waited = context->getSubmissionManager().waitCompletion(*completion, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
-    EXPECT_EQ(*waited, panda::WaitStatus::Completed);
+    EXPECT_EQ(*waited, panda::submission::WaitStatus::Completed);
 }
 
 TEST(TextureSystem, GeneratesAndUploadsPrefilteredCubemapMipChain)
@@ -298,22 +298,22 @@ TEST(TextureSystem, GeneratesAndUploadsPrefilteredCubemapMipChain)
 
     auto invalidSamples = context->getResourceManager().createTexture({
         .extent = {2, 2},
-        .format = panda::PixelFormat::Rgba16Float,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::GenerateSpecularEnvironment,
+        .format = panda::resources::PixelFormat::Rgba16Float,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::GenerateSpecularEnvironment,
         .specularEnvironmentSamplesPerTexel = 0,
-        .type = panda::TextureType::CubeMap
+        .type = panda::resources::TextureType::CubeMap
     });
     ASSERT_FALSE(invalidSamples);
     EXPECT_EQ(invalidSamples.error().code, panda::ErrorCode::InvalidArgument);
 
     auto cubemap = context->getResourceManager().createTexture({
         .extent = {2, 2},
-        .format = panda::PixelFormat::Rgba16Float,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::GenerateSpecularEnvironment,
+        .format = panda::resources::PixelFormat::Rgba16Float,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::GenerateSpecularEnvironment,
         .specularEnvironmentSamplesPerTexel = 4,
-        .type = panda::TextureType::CubeMap
+        .type = panda::resources::TextureType::CubeMap
     });
     if (!cubemap && cubemap.error().code == panda::ErrorCode::Unsupported)
     {
@@ -360,5 +360,5 @@ TEST(TextureSystem, GeneratesAndUploadsPrefilteredCubemapMipChain)
     ASSERT_TRUE(completion) << completion.error().message;
     const auto waited = context->getSubmissionManager().waitCompletion(*completion, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
-    EXPECT_EQ(*waited, panda::WaitStatus::Completed);
+    EXPECT_EQ(*waited, panda::submission::WaitStatus::Completed);
 }

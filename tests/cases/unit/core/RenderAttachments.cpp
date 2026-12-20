@@ -16,7 +16,7 @@
 #include <expected>
 #include <map>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <utility>
 #include <vector>
@@ -290,9 +290,10 @@ TEST_F(RenderAttachmentsTest, FailedMsaaReplacementKeepsPublishedResourcesAndAll
     const auto initialCreateCount = createdUsages.size();
     failColorAllocation = true;
 
-    const auto resized =
-        (*attachments)
-            ->prepareResize(initialDescription.extent, initialDescription.colorFormat, panda::SampleCount::Two);
+    const auto resized = (*attachments)
+                             ->prepareResize(initialDescription.extent,
+                                             initialDescription.colorFormat,
+                                             panda::rendering::SampleCount::Two);
 
     ASSERT_FALSE(resized);
     EXPECT_EQ(resized.error().code, panda::ErrorCode::ResourceExhausted);
@@ -318,9 +319,10 @@ TEST_F(RenderAttachmentsTest, FailedMsaaReplacementKeepsPublishedResourcesAndAll
     EXPECT_TRUE(previous->depthAttachments.empty());
     (*attachments)->publishResize(std::move(*previous));
     failColorAllocation = false;
-    auto retry =
-        (*attachments)
-            ->prepareResize(initialDescription.extent, initialDescription.colorFormat, panda::SampleCount::Two);
+    auto retry = (*attachments)
+                     ->prepareResize(initialDescription.extent,
+                                     initialDescription.colorFormat,
+                                     panda::rendering::SampleCount::Two);
     ASSERT_TRUE(retry);
     (*attachments)->publishResize(std::move(*retry));
     EXPECT_EQ((*attachments)->getOutputDescription().sampleCount, vk::SampleCountFlagBits::e2);
@@ -348,12 +350,14 @@ TEST_F(RenderAttachmentsTest, SelectsTheHighestSupportedCountAtOrBelowTheRequest
     constexpr auto format = vk::Format::eB8G8R8A8Srgb;
     const auto supported = RenderAttachments::getSupportedSampleCounts(physical, format);
     ASSERT_TRUE(supported);
-    EXPECT_THAT(*supported, testing::UnorderedElementsAre(panda::SampleCount::One, panda::SampleCount::Two));
+    EXPECT_THAT(*supported,
+                testing::UnorderedElementsAre(panda::rendering::SampleCount::One, panda::rendering::SampleCount::Two));
 
     auto attachments = createAttachments({.width = 64, .height = 64}, format);
     ASSERT_TRUE(attachments);
     EXPECT_EQ((*attachments)->getOutputDescription().sampleCount, vk::SampleCountFlagBits::e2);
-    const auto off = (*attachments)->prepareResize({.width = 64, .height = 64}, format, panda::SampleCount::One);
+    const auto off =
+        (*attachments)->prepareResize({.width = 64, .height = 64}, format, panda::rendering::SampleCount::One);
     ASSERT_TRUE(off);
     EXPECT_EQ(off->description.sampleCount, vk::SampleCountFlagBits::e1);
     EXPECT_TRUE(off->colorAttachments.empty());

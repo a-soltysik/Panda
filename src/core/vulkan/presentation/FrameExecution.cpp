@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -39,7 +39,7 @@ namespace panda::core::vulkan::presentation
 {
 namespace
 {
-void retainTexture(std::vector<Texture>& retained, const Texture& texture)
+void retainTexture(std::vector<panda::resources::Texture>& retained, const panda::resources::Texture& texture)
 {
     if (texture.isValid())
     {
@@ -47,7 +47,7 @@ void retainTexture(std::vector<Texture>& retained, const Texture& texture)
     }
 }
 
-void retainViewTextures(std::vector<Texture>& retained, const RenderView& view)
+void retainViewTextures(std::vector<panda::resources::Texture>& retained, const panda::rendering::RenderView& view)
 {
     retained.reserve((view.meshes.size() * renderer::materialTextureSlots.size()) + (view.environment ? 2U : 0U) +
                      (view.skybox ? 1U : 0U));
@@ -83,7 +83,7 @@ auto createFrameCommands(const vk::raii::Device& device,
         device.getDispatcher()->vkCreateCommandPool(static_cast<VkDevice>(*device), &poolInfo, nullptr, &rawPool);
     if (createdPool != VK_SUCCESS)
     {
-        return std::unexpected {makeVulkanError(static_cast<vk::Result>(createdPool))};
+        return std::unexpected {panda::vulkan::makeVulkanError(static_cast<vk::Result>(createdPool))};
     }
     pool = vk::raii::CommandPool {device, rawPool};
     const auto allocateInfo = vk::CommandBufferAllocateInfo {.commandPool = *pool,
@@ -92,7 +92,7 @@ auto createFrameCommands(const vk::raii::Device& device,
     auto commands = (*device).allocateCommandBuffers(allocateInfo, *device.getDispatcher());
     if (commands.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(commands.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(commands.result)};
     }
     command = commands.value.front();
     return {};
@@ -155,13 +155,13 @@ auto FrameExecution::initialize() -> std::expected<void, Error>
 }
 
 auto FrameExecution::retainViewResources(ExecutionSlot& slot,
-                                         const RenderView& view,
+                                         const panda::rendering::RenderView& view,
                                          std::shared_ptr<::panda::detail::OffscreenTargetResource> target)
     -> std::expected<void, Error>
 {
     slot.retainedMeshes.clear();
     slot.retainedMeshes.reserve(view.meshes.size());
-    std::ranges::transform(view.meshes, std::back_inserter(slot.retainedMeshes), &MeshDraw::mesh);
+    std::ranges::transform(view.meshes, std::back_inserter(slot.retainedMeshes), &panda::rendering::MeshDraw::mesh);
     slot.retainedTextures.clear();
     retainViewTextures(slot.retainedTextures, view);
     slot.retainedTarget = std::move(target);
@@ -169,7 +169,7 @@ auto FrameExecution::retainViewResources(ExecutionSlot& slot,
 }
 
 auto FrameExecution::prepareSlot(std::size_t index,
-                                 const RenderView& view,
+                                 const panda::rendering::RenderView& view,
                                  std::shared_ptr<::panda::detail::OffscreenTargetResource> target)
     -> std::expected<void, Error>
 {
@@ -191,19 +191,19 @@ auto FrameExecution::beginCommands(std::size_t index) -> std::expected<void, Err
     const auto reset = slot.pool.reset();
     if (reset != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(reset)};
+        return std::unexpected {panda::vulkan::makeVulkanError(reset)};
     }
     const auto begun = slot.command.begin(vk::CommandBufferBeginInfo {});
     if (begun != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(begun)};
+        return std::unexpected {panda::vulkan::makeVulkanError(begun)};
     }
     return {};
 }
 
 auto FrameExecution::recordContent(std::size_t index,
                                    const FrameOutput& output,
-                                   const RenderView& view,
+                                   const panda::rendering::RenderView& view,
                                    const FrameOutput* additionalOutput) -> std::expected<void, Error>
 {
     if (_performance != nullptr)
@@ -227,7 +227,7 @@ auto FrameExecution::recordContent(std::size_t index,
 
 auto FrameExecution::recordViewContent(std::size_t index,
                                        const FrameOutput& output,
-                                       const RenderView& view,
+                                       const panda::rendering::RenderView& view,
                                        const FrameOutput* additionalOutput) -> std::expected<void, Error>
 {
     if (view.meshes.empty() && view.proceduralDraws.empty() && !view.skybox)
@@ -248,7 +248,7 @@ auto FrameExecution::recordViewContent(std::size_t index,
 
 auto FrameExecution::recordRendererView(std::size_t index,
                                         const FrameOutput& output,
-                                        const RenderView& view,
+                                        const panda::rendering::RenderView& view,
                                         const FrameOutput* additionalOutput) -> std::expected<void, Error>
 {
     auto& slot = _slots.at(index);
@@ -275,15 +275,16 @@ void FrameExecution::recordToneMappingOutputs(const ExecutionSlot& slot,
 
 auto FrameExecution::prepareOutput(vk::Extent2D extent,
                                    vk::Format colorFormat,
-                                   const RenderView& view,
+                                   const panda::rendering::RenderView& view,
                                    std::optional<vk::Format> additionalOutputFormat) -> Result<void>
 {
     if (view.meshes.empty() && view.proceduralDraws.empty() && !view.skybox)
     {
         return {};
     }
-    const auto requestedSampleCount =
-        view.meshes.empty() && view.proceduralDraws.empty() ? SampleCount::One : view.requestedSampleCount;
+    const auto requestedSampleCount = view.meshes.empty() && view.proceduralDraws.empty()
+                                          ? panda::rendering::SampleCount::One
+                                          : view.requestedSampleCount;
     if (const auto renderer = prepareRenderer(extent, requestedSampleCount); !renderer)
     {
         return renderer;
@@ -295,7 +296,7 @@ auto FrameExecution::prepareOutput(vk::Extent2D extent,
     return prepareToneMappingOutputs(colorFormat, additionalOutputFormat);
 }
 
-auto FrameExecution::prepareRenderer(vk::Extent2D extent, SampleCount requested) -> Result<void>
+auto FrameExecution::prepareRenderer(vk::Extent2D extent, panda::rendering::SampleCount requested) -> Result<void>
 {
     if (!_renderer)
     {
@@ -313,7 +314,7 @@ auto FrameExecution::prepareRenderer(vk::Extent2D extent, SampleCount requested)
     return _toneMapping ? setToneMappingInputViews() : Result<void> {};
 }
 
-auto FrameExecution::resizeRenderer(vk::Extent2D extent, SampleCount requested) -> Result<void>
+auto FrameExecution::resizeRenderer(vk::Extent2D extent, panda::rendering::SampleCount requested) -> Result<void>
 {
     // The attachment replacements may release objects used by either slot.
     return drain().and_then([this, extent, requested] {
@@ -356,8 +357,9 @@ auto FrameExecution::prepareToneMappingOutputs(vk::Format colorFormat, std::opti
     return {};
 }
 
-auto FrameExecution::initializeRenderer(vk::Extent2D extent, vk::Format colorFormat, SampleCount requested)
-    -> Result<void>
+auto FrameExecution::initializeRenderer(vk::Extent2D extent,
+                                        vk::Format colorFormat,
+                                        panda::rendering::SampleCount requested) -> Result<void>
 {
     if (_pool == nullptr)
     {
@@ -383,7 +385,7 @@ auto FrameExecution::endCommands(std::size_t index) -> std::expected<void, Error
     const auto ended = _slots.at(index).command.end();
     if (ended != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(ended)};
+        return std::unexpected {panda::vulkan::makeVulkanError(ended)};
     }
     return {};
 }
@@ -424,13 +426,14 @@ void FrameExecution::discardUnsubmittedInputs(std::size_t index)
 auto FrameExecution::waitCompletion(std::uint64_t value) const -> std::expected<void, Error>
 {
     static constexpr auto timeoutNanoseconds = std::uint64_t {10'000'000'000};
-    return _submissions.waitValue(value, timeoutNanoseconds).and_then([](WaitStatus status) -> Result<void> {
-        if (status == WaitStatus::Timeout)
-        {
-            return std::unexpected {makeError(ErrorCode::Timeout, "GPU completion wait timed out")};
-        }
-        return {};
-    });
+    return _submissions.waitValue(value, timeoutNanoseconds)
+        .and_then([](panda::submission::WaitStatus status) -> Result<void> {
+            if (status == panda::submission::WaitStatus::Timeout)
+            {
+                return std::unexpected {makeError(ErrorCode::Timeout, "GPU completion wait timed out")};
+            }
+            return {};
+        });
 }
 
 auto FrameExecution::drain() -> std::expected<void, Error>
@@ -457,13 +460,14 @@ auto FrameExecution::isGpuTimestampSamplingEnabled() const noexcept -> bool
     return _performance != nullptr;
 }
 
-auto FrameExecution::getSampleCount(const RenderView& view) const noexcept -> SampleCount
+auto FrameExecution::getSampleCount(const panda::rendering::RenderView& view) const noexcept
+    -> panda::rendering::SampleCount
 {
-    return view.meshes.empty() && view.proceduralDraws.empty() ? SampleCount::One
+    return view.meshes.empty() && view.proceduralDraws.empty() ? panda::rendering::SampleCount::One
                                                                : mapSampleCount(_renderer->getSampleCount());
 }
 
-auto FrameExecution::getEffectiveAnisotropy(const RenderView& view) const noexcept -> float
+auto FrameExecution::getEffectiveAnisotropy(const panda::rendering::RenderView& view) const noexcept -> float
 {
     return (view.meshes.empty() && view.proceduralDraws.empty()) || !_textureFilteringPreset
                ? 1.0F

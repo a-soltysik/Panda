@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -72,7 +72,7 @@ auto createLogicalDevice(const vk::raii::PhysicalDevice& physicalDevice, const v
     const auto result = (*physicalDevice).createDevice(&info, nullptr, &device, *physicalDevice.getDispatcher());
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     // Unlike leaf objects, Device construction uses the handle immediately to load Vulkan functions.
     return vk::raii::Device {physicalDevice, device};
@@ -113,8 +113,9 @@ auto makeDevice(const vk::raii::PhysicalDevice& physicalDevice,
     return createLogicalDevice(physicalDevice, deviceInfo);
 }
 
-auto initializeDevice(EngineCreateInfo& resources, const WindowSurface* surface, const EngineOptions& options)
-    -> Result<void>;
+auto initializeDevice(EngineCreateInfo& resources,
+                      const panda::vulkan::WindowSurface* surface,
+                      const EngineOptions& options) -> Result<void>;
 void populateDeviceUuid(EngineCreateInfo& resources, SelectedDevice& selected);
 auto queryExternalSupport(EngineCreateInfo& resources, const EngineOptions& options)
     -> Result<std::optional<api_detail::ExternalSupport>>;
@@ -123,7 +124,7 @@ auto initializeLogicalDevice(EngineCreateInfo& resources,
                              bool windowed,
                              const std::optional<api_detail::ExternalSupport>& externalSupport) -> Result<void>;
 auto initializeSelectedDevice(EngineCreateInfo& resources,
-                              const WindowSurface* surface,
+                              const panda::vulkan::WindowSurface* surface,
                               const SelectedDevice& selected,
                               const EngineOptions& options) -> Result<void>;
 auto initializeSelectedDeviceResources(EngineCreateInfo& resources,
@@ -133,7 +134,7 @@ auto initializePerformance(EngineCreateInfo& resources,
                            const SelectedDevice& selected,
                            bool enableFramePerformanceSampling) -> Result<void>;
 auto initializePresentation(EngineCreateInfo& resources,
-                            const WindowSurface& surface,
+                            const panda::vulkan::WindowSurface& surface,
                             const SelectedDevice& selected,
                             const EngineOptions& options) -> Result<void>;
 void populateEngineDiagnostics(EngineCreateInfo& resources,
@@ -141,7 +142,8 @@ void populateEngineDiagnostics(EngineCreateInfo& resources,
                                const EngineOptions& options);
 }
 
-auto createResources(const WindowSurface* surface, const EngineOptions& options) -> Result<EngineCreateInfo>
+auto createResources(const panda::vulkan::WindowSurface* surface, const EngineOptions& options)
+    -> Result<EngineCreateInfo>
 {
     auto resources = EngineCreateInfo {};
     resources.device = std::make_unique<DeviceContext>();
@@ -213,8 +215,9 @@ auto initializeLogicalDevice(EngineCreateInfo& resources,
     return {};
 }
 
-auto initializeDevice(EngineCreateInfo& resources, const WindowSurface* surface, const EngineOptions& options)
-    -> Result<void>
+auto initializeDevice(EngineCreateInfo& resources,
+                      const panda::vulkan::WindowSurface* surface,
+                      const EngineOptions& options) -> Result<void>
 {
     auto selected = selectPhysicalDevice(resources, options.maxLights, options.presentationMode);
     if (!selected)
@@ -266,7 +269,7 @@ auto initializeGuiOverlay(EngineCreateInfo& resources, const SelectedDevice& sel
 }
 
 auto initializeSelectedDevice(EngineCreateInfo& resources,
-                              const WindowSurface* surface,
+                              const panda::vulkan::WindowSurface* surface,
                               const SelectedDevice& selected,
                               const EngineOptions& options) -> Result<void>
 {
@@ -307,7 +310,7 @@ void populateEngineDiagnostics(EngineCreateInfo& resources,
     resources.device->info = selected.info;
     resources.features = EngineFeatures {
         .windowRenderingEnabled = resources.windowPresentation != nullptr,
-        .imguiEnabled = options.enableImGui,
+        .imguiEnabled = resources.guiOverlay != nullptr,
         .validationEnabled = options.enableValidation,
         .performance = {.hasGpuTimestampQueries = selected.timestampValidBits != 0,
                         .isGpuTimestampSamplingEnabled = resources.performance != nullptr},
@@ -376,7 +379,7 @@ auto initializePerformance(EngineCreateInfo& resources,
 }
 
 auto initializePresentation(EngineCreateInfo& resources,
-                            const WindowSurface& surface,
+                            const panda::vulkan::WindowSurface& surface,
                             const SelectedDevice& selected,
                             const EngineOptions& options) -> Result<void>
 {

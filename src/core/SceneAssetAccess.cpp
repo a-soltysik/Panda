@@ -14,24 +14,24 @@
 
 namespace panda::detail
 {
-auto SceneAssetAccess::getOrigin(const Mesh& mesh) -> const SceneAssetOrigin*
+auto SceneAssetAccess::getOrigin(const panda::resources::Mesh& mesh) -> const SceneAssetOrigin*
 {
     const auto& resource = MeshResource::getResource(mesh);
     return resource && resource->_origin ? &*resource->_origin : nullptr;
 }
 
-auto SceneAssetAccess::getOrigin(const Texture& texture) -> const SceneAssetOrigin*
+auto SceneAssetAccess::getOrigin(const panda::resources::Texture& texture) -> const SceneAssetOrigin*
 {
     const auto& resource = TextureResource::getResource(texture);
     return resource && resource->_origin ? &*resource->_origin : nullptr;
 }
 
-void SceneAssetAccess::setOrigin(const Mesh& mesh, SceneAssetOrigin origin)
+void SceneAssetAccess::setOrigin(const panda::resources::Mesh& mesh, SceneAssetOrigin origin)
 {
     MeshResource::getResource(mesh)->_origin = std::move(origin);
 }
 
-void SceneAssetAccess::setOrigin(const Texture& texture, SceneAssetOrigin origin)
+void SceneAssetAccess::setOrigin(const panda::resources::Texture& texture, SceneAssetOrigin origin)
 {
     TextureResource::getResource(texture)->_origin = std::move(origin);
 }

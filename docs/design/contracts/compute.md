@@ -68,15 +68,20 @@ the platform external-memory extension when available; `Required` returns
 CUDA dependency. With `Optional`, the application reads
 `Engine::getFeatures().externalMemoryExportEnabled` immediately after creation:
 `true` means external-memory export was enabled for that Engine; `false` means to
-choose another path before allocating a shared buffer. `Required` fails Engine
-creation instead of returning `false`.
+choose another path before accessing `Engine::getExternalBufferManager()` or
+allocating a shared buffer. That getter is a fatal contract violation when the
+feature is false. `Required` fails Engine creation instead of returning `false`.
 
 The flag describes Engine-level Vulkan export setup only. Support for an individual
 buffer usage is queried when that buffer is requested. CUDA applications can also
-create `CudaSession` before allocating buffers; failure to match the selected Vulkan
+create `Session` before allocating buffers; failure to match the selected Vulkan
 device is reported then, so they can select an application-owned fallback early.
 `EngineFeatures::externalSemaphoreExportEnabled` separately reports whether the
-Engine can export the opaque timeline semaphore handle used by the handoff.
+Engine can export the opaque timeline semaphore handle used by the handoff. Memory
+export remains usable when semaphore export is unavailable: callers may create and
+import the memory-only buffer, but must not call `releaseToExternal` or
+`acquireFromExternal` unless this separate feature is true. Those handoff calls are
+fatal contract violations when the feature is false.
 
 `ExternalBufferManager::createBuffer(BufferDesc)` validates the request, checks
 export support for the requested Vulkan usage, creates a device-local buffer backed
@@ -92,24 +97,25 @@ paired timeline semaphore with initial value 0. The semaphore handle can be abse
 on devices without export support. Ordinary `ResourceManager::createBuffer`
 resources remain non-exportable.
 
-`Panda::Cuda::CudaSession::create(const DeviceUuid&)` copies the selected device
+`Panda::Cuda::Session::create(const DeviceUuid&)` copies the selected device
 identity, matches a CUDA device and creates one non-blocking stream.
 It does not borrow or retain an Engine. After all imported buffers are released,
-the session may outlive the Engine. `CudaSession::importBuffer(ExternalBuffer)`
+the session may outlive the Engine. `Session::importBuffer(ExternalBuffer)`
 imports and maps the dedicated allocation once, and imports the paired timeline
-semaphore when one is present. `SharedCudaBuffer` retains the imported allocation
+semaphore when one is present. `SharedBuffer` retains the imported allocation
 and semaphore, its Vulkan buffer and the CUDA session; the originating Engine must
 outlive each shared-buffer copy, and `close()` reports `ResourcesInUse` while those
 owners remain alive. On Linux, successful FD import transfers handle ownership to
-CUDA; on Windows, `SharedCudaBuffer` retains the typed HANDLE owner until it is
+CUDA; on Windows, `SharedBuffer` retains the typed HANDLE owner until it is
 released. CUDA destroys the imported semaphore when the last shared-buffer owner
 is released.
 
-`ExternalBufferManager::releaseToExternal(Buffer)` records a Vulkan queue-family
+`ExternalBufferManager::releaseToExternal(Buffer)` requires
+`externalSemaphoreExportEnabled` and records a Vulkan queue-family
 release and signals the paired timeline semaphore. It returns a move-only
 `ExternalBufferRelease` token tied to that Engine, buffer and cycle. Its
 `getWaitValue()` is the Vulkan signal value; `getSignalValue()` is the next value
-for the external adapter. `SharedCudaBuffer::submitWork(release, callback)` checks
+for the external adapter. `SharedBuffer::submitWork(release, callback)` checks
 the token's buffer and cycle, queues a CUDA wait for the token's wait value, invokes
 the callback with the matched session's `cudaStream_t`, a borrowed `std::byte*`
 device address and the logical buffer size, then signals the token's signal value.
@@ -119,7 +125,8 @@ shared buffer retains their owners while alive. The method reports enqueue
 completion, not GPU completion, and performs no CPU or device-wide wait. Its result
 contains the callback enqueue result; the next signal value is on the token.
 
-`ExternalBufferManager::acquireFromExternal(release)` queues the external signal
+`ExternalBufferManager::acquireFromExternal(release)` requires
+`externalSemaphoreExportEnabled` and queues the external signal
 wait and matching Vulkan acquire, consumes the token only after Vulkan accepts the
 submission and returns its `CompletionPoint`. A generic adapter must queue the
 token's signal before acquire; the token proves buffer/cycle identity and values,
@@ -131,10 +138,12 @@ reacquire with the same token before handling that error. There is no automatic
 recovery from a missing external signal.
 Neither Vulkan handoff waits on the CPU. Calls reject ordinary or foreign-Engine
 buffers with `InvalidArgument`; origin is checked by memory-pool identity, even
-when two Engines select the same Vulkan device. An exported buffer without a paired
-semaphore returns `Unsupported` after origin validation. The Buffer view can come
-from either `ExternalBuffer` or `SharedCudaBuffer`, so ownership can be reacquired
-after import. Submissions for a shared buffer must be serialized.
+when two Engines select the same Vulkan device. If the Engine-wide semaphore
+feature is disabled, calling either handoff method is a fatal contract violation.
+If the feature is enabled but a particular buffer has no paired semaphore, that
+resource-specific condition returns `Unsupported` after origin validation. The
+Buffer view can come from either `ExternalBuffer` or `SharedBuffer`, so ownership
+can be reacquired after import. Submissions for a shared buffer must be serialized.
 
 ## Required synchronization contract
 

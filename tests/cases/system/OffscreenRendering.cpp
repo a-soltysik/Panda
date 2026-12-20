@@ -18,7 +18,7 @@
 #include <memory>
 #include <optional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/geometry/Sphere.hpp>
@@ -27,13 +27,13 @@
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/FrameResult.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/ShaderResources.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/BufferRange.hpp>
 #include <panda/resources/Mesh.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
 #include <panda/submission/CompletionPoint.hpp>
@@ -54,7 +54,8 @@
 
 namespace
 {
-auto createUploadedMesh(const panda::Engine& context, const panda::Geometry& geometry) -> panda::Result<panda::Mesh>
+auto createUploadedMesh(const panda::Engine& context, const panda::geometry::Geometry& geometry)
+    -> panda::Result<panda::resources::Mesh>
 {
     auto mesh = context.getResourceManager().createMeshForGeometry(geometry);
     if (!mesh)
@@ -76,59 +77,62 @@ auto createUploadedMesh(const panda::Engine& context, const panda::Geometry& geo
     {
         return std::unexpected {waited.error()};
     }
-    if (*waited != panda::WaitStatus::Completed)
+    if (*waited != panda::submission::WaitStatus::Completed)
     {
         return std::unexpected {panda::makeError(panda::ErrorCode::Timeout, "Mesh upload timed out")};
     }
     return mesh;
 }
 
-auto createBlendQuad(const panda::Engine& context) -> panda::Result<panda::Mesh>
+auto createBlendQuad(const panda::Engine& context) -> panda::Result<panda::resources::Mesh>
 {
-    auto geometry = panda::Geometry {};
-    geometry.vertices = {{.position = {-0.8F, -0.8F, 0.0F}},
-                         {.position = {0.8F, -0.8F, 0.0F}},
-                         {.position = {0.8F, 0.8F, 0.0F}},
-                         {.position = {-0.8F, -0.8F, 0.0F}},
-                         {.position = {0.8F, 0.8F, 0.0F}},
-                         {.position = {-0.8F, 0.8F, 0.0F}}};
+    auto geometry = panda::geometry::Geometry {};
+    geometry.vertices = {
+        {.position = {-0.8F, -0.8F, 0.0F}, .normal = {}},
+        {.position = {0.8F, -0.8F, 0.0F},  .normal = {}},
+        {.position = {0.8F, 0.8F, 0.0F},   .normal = {}},
+        {.position = {-0.8F, -0.8F, 0.0F}, .normal = {}},
+        {.position = {0.8F, 0.8F, 0.0F},   .normal = {}},
+        {.position = {-0.8F, 0.8F, 0.0F},  .normal = {}}
+    };
     return createUploadedMesh(context, geometry);
 }
 
-auto makeBlendDraw(const panda::Mesh& mesh, float z, glm::vec4 color) -> panda::MeshDraw
+auto makeBlendDraw(const panda::resources::Mesh& mesh, float z, glm::vec4 color) -> panda::rendering::MeshDraw
 {
     auto transform = glm::mat4 {1.0F};
     transform[3].z = z;
-    auto draw = panda::MeshDraw {.mesh = mesh,
-                                 .instances = {panda::DrawInstance {.modelMatrix = transform}},
-                                 .shaderResources = {}};
-    draw.material.model = panda::MaterialModel::Unlit;
+    auto draw = panda::rendering::MeshDraw {.mesh = mesh,
+                                            .instances = {panda::rendering::DrawInstance {.modelMatrix = transform}},
+                                            .shaderResources = {}};
+    draw.material.model = panda::rendering::MaterialModel::Unlit;
     draw.material.baseColor = color;
-    draw.material.renderFace = panda::RenderFace::Both;
-    draw.material.alphaMode = panda::AlphaMode::Blend;
+    draw.material.renderFace = panda::rendering::RenderFace::Both;
+    draw.material.alphaMode = panda::rendering::AlphaMode::Blend;
     return draw;
 }
 
-auto makeBlendView(const panda::Mesh& mesh, bool reverse) -> panda::Result<panda::RenderView>
+auto makeBlendView(const panda::resources::Mesh& mesh, bool reverse) -> panda::Result<panda::rendering::RenderView>
 {
-    const auto camera = panda::createRenderCamera({
+    const auto camera = panda::rendering::createRenderCamera({
         .position = {0.0F, 0.0F, 3.0F},
         .target = {},
         .up = {0.0F, 1.0F, 0.0F},
         .aspectRatio = 1.0F,
-        .lens =
-            panda::PerspectiveLens {.verticalFieldOfViewRadians = 0.7853982F, .nearPlane = 0.1F, .farPlane = 20.0F}
+        .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = 0.7853982F,
+                     .nearPlane = 0.1F,
+                     .farPlane = 20.0F}
     });
     if (!camera)
     {
         return std::unexpected {camera.error()};
     }
-    auto view = panda::RenderView {.camera = *camera,
-                                   .lights = {},
-                                   .meshes = {},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
+    auto view = panda::rendering::RenderView {.camera = *camera,
+                                              .lights = {},
+                                              .meshes = {},
+                                              .environment = {},
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
     const auto red = makeBlendDraw(mesh, 0.0F, {0.8F, 0.0F, 0.0F, 0.5F});
     const auto blue = makeBlendDraw(mesh, 0.25F, {0.0F, 0.0F, 0.7F, 0.5F});
     view.meshes = reverse ? std::vector {blue, red} : std::vector {red, blue};
@@ -136,9 +140,9 @@ auto makeBlendView(const panda::Mesh& mesh, bool reverse) -> panda::Result<panda
 }
 
 auto createTexturedQuad(const panda::Engine& context, glm::vec2 uvMin = {0.0F, 0.0F}, glm::vec2 uvMax = {64.0F, 64.0F})
-    -> panda::Result<panda::Mesh>
+    -> panda::Result<panda::resources::Mesh>
 {
-    auto geometry = panda::Geometry {
+    auto geometry = panda::geometry::Geometry {
         .vertices = {{.position = {-0.8F, -0.8F, 0.0F}, .normal = {0.0F, 0.0F, 1.0F}, .uv = uvMin},
                      {.position = {0.8F, -0.8F, 0.0F}, .normal = {0.0F, 0.0F, 1.0F}, .uv = {uvMax.x, uvMin.y}},
                      {.position = {0.8F, 0.8F, 0.0F}, .normal = {0.0F, 0.0F, 1.0F}, .uv = uvMax},
@@ -165,38 +169,40 @@ auto createTexturedQuad(const panda::Engine& context, glm::vec2 uvMin = {0.0F, 0
     {
         return std::unexpected {waited.error()};
     }
-    if (*waited != panda::WaitStatus::Completed)
+    if (*waited != panda::submission::WaitStatus::Completed)
     {
         return std::unexpected {panda::makeError(panda::ErrorCode::Timeout, "Textured quad upload timed out")};
     }
     return mesh;
 }
 
-auto makeTexturedView(const panda::Mesh& mesh, const panda::Texture& texture) -> panda::Result<panda::RenderView>
+auto makeTexturedView(const panda::resources::Mesh& mesh, const panda::resources::Texture& texture)
+    -> panda::Result<panda::rendering::RenderView>
 {
-    const auto camera = panda::createRenderCamera({
+    const auto camera = panda::rendering::createRenderCamera({
         .position = {0.0F, 0.0F, 3.0F},
         .target = {},
         .up = {0.0F, 1.0F, 0.0F},
         .aspectRatio = 1.0F,
-        .lens =
-            panda::PerspectiveLens {.verticalFieldOfViewRadians = 0.7853982F, .nearPlane = 0.1F, .farPlane = 20.0F}
+        .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = 0.7853982F,
+                     .nearPlane = 0.1F,
+                     .farPlane = 20.0F}
     });
     if (!camera)
     {
         return std::unexpected {camera.error()};
     }
-    auto draw = panda::MeshDraw {.mesh = mesh, .shaderResources = {}};
-    draw.material.model = panda::MaterialModel::Unlit;
-    draw.material.renderFace = panda::RenderFace::Both;
+    auto draw = panda::rendering::MeshDraw {.mesh = mesh, .shaderResources = {}};
+    draw.material.model = panda::rendering::MaterialModel::Unlit;
+    draw.material.renderFace = panda::rendering::RenderFace::Both;
     draw.material.baseColorTexture = texture;
-    auto view = panda::RenderView {.camera = *camera,
-                                   .lights = {},
-                                   .meshes = {},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
-    view.requestedSampleCount = panda::SampleCount::One;
+    auto view = panda::rendering::RenderView {.camera = *camera,
+                                              .lights = {},
+                                              .meshes = {},
+                                              .environment = {},
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
+    view.requestedSampleCount = panda::rendering::SampleCount::One;
     view.meshes.push_back(std::move(draw));
     return view;
 }
@@ -244,23 +250,23 @@ auto hasUnsupportedError(const std::expected<Value, panda::Error>& result) -> bo
     return !result && result.error().code == panda::ErrorCode::Unsupported;
 }
 
-auto pixelAt(const panda::Rgba8Image& image, std::uint32_t x, std::uint32_t y) -> std::array<std::uint8_t, 4>
+auto pixelAt(const panda::image::Rgba8Image& image, std::uint32_t x, std::uint32_t y) -> std::array<std::uint8_t, 4>
 {
     const auto offset = ((static_cast<std::size_t>(y) * image.extent.x) + x) * 4U;
     return {image.rgba.at(offset), image.rgba.at(offset + 1), image.rgba.at(offset + 2), image.rgba.at(offset + 3)};
 }
 
 auto renderEveryFilteringPreset(const panda::Engine& engine,
-                                const panda::RenderView& view,
-                                const panda::OffscreenTarget& target) -> panda::Result<void>
+                                const panda::rendering::RenderView& view,
+                                const panda::rendering::OffscreenTarget& target) -> panda::Result<void>
 {
-    for (const auto preset : std::array {panda::TextureFilteringPreset::Nearest,
-                                         panda::TextureFilteringPreset::Bilinear,
-                                         panda::TextureFilteringPreset::Trilinear,
-                                         panda::TextureFilteringPreset::Anisotropic2x,
-                                         panda::TextureFilteringPreset::Anisotropic4x,
-                                         panda::TextureFilteringPreset::Anisotropic8x,
-                                         panda::TextureFilteringPreset::Anisotropic16x})
+    for (const auto preset : std::array {panda::rendering::TextureFilteringPreset::Nearest,
+                                         panda::rendering::TextureFilteringPreset::Bilinear,
+                                         panda::rendering::TextureFilteringPreset::Trilinear,
+                                         panda::rendering::TextureFilteringPreset::Anisotropic2x,
+                                         panda::rendering::TextureFilteringPreset::Anisotropic4x,
+                                         panda::rendering::TextureFilteringPreset::Anisotropic8x,
+                                         panda::rendering::TextureFilteringPreset::Anisotropic16x})
     {
         if (const auto selected = engine.setTextureFilteringPreset(preset); !selected)
         {
@@ -278,29 +284,29 @@ auto renderEveryFilteringPreset(const panda::Engine& engine,
     return {};
 }
 
-auto centerPixel(const panda::Rgba8Image& image) -> std::array<std::uint8_t, 4>
+auto centerPixel(const panda::image::Rgba8Image& image) -> std::array<std::uint8_t, 4>
 {
     return pixelAt(image, image.extent.x / 2, image.extent.y / 2);
 }
 
 auto makeSkyboxCamera(glm::vec3 position, glm::vec3 target, float farPlane = 20.0F)
-    -> panda::Result<panda::RenderCamera>
+    -> panda::Result<panda::rendering::RenderCamera>
 {
-    return panda::createRenderCamera({
+    return panda::rendering::createRenderCamera({
         .position = position,
         .target = target,
         .up = {0.0F,                                              1.0F, 0.0F},
         .aspectRatio = 1.0F,
-        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(60.0F),
+        .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(60.0F),
                .nearPlane = 0.1F,
                .farPlane = farPlane                                         }
     });
 }
 
-auto renderOffscreenPixels(const panda::SubmissionManager& submissions,
-                           const panda::OffscreenRenderer& renderer,
-                           const panda::RenderView& view,
-                           const panda::OffscreenTarget& target) -> panda::Result<panda::Rgba8Image>
+auto renderOffscreenPixels(const panda::submission::SubmissionManager& submissions,
+                           const panda::rendering::OffscreenRenderer& renderer,
+                           const panda::rendering::RenderView& view,
+                           const panda::rendering::OffscreenTarget& target) -> panda::Result<panda::image::Rgba8Image>
 {
     const auto frame = renderer.beginFrame(target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
@@ -312,28 +318,29 @@ auto renderOffscreenPixels(const panda::SubmissionManager& submissions,
     return panda::test::rendering::readRenderedImage(submissions, renderer, target, frame->submission->completion);
 }
 
-auto makeSpecularEnvironmentView(const panda::RenderCamera& camera,
-                                 const panda::Texture& diffuse,
-                                 const panda::Texture& specular,
-                                 const panda::Mesh& sphere) -> panda::RenderView
+auto makeSpecularEnvironmentView(const panda::rendering::RenderCamera& camera,
+                                 const panda::resources::Texture& diffuse,
+                                 const panda::resources::Texture& specular,
+                                 const panda::resources::Mesh& sphere) -> panda::rendering::RenderView
 {
-    auto draw = panda::MeshDraw {.mesh = sphere, .shaderResources = {}};
-    draw.material.model = panda::MaterialModel::Lit;
-    draw.material.renderFace = panda::RenderFace::Both;
+    auto draw = panda::rendering::MeshDraw {.mesh = sphere, .shaderResources = {}};
+    draw.material.model = panda::rendering::MaterialModel::Lit;
+    draw.material.renderFace = panda::rendering::RenderFace::Both;
     draw.material.metallic = 1.0F;
     draw.material.roughness = 0.65F;
-    auto view = panda::RenderView {.camera = camera,
-                                   .lights = {},
-                                   .meshes = {std::move(draw)},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
-    view.environment = panda::EnvironmentLighting {.diffuseIrradiance = diffuse, .specularRadiance = specular};
-    view.requestedSampleCount = panda::SampleCount::One;
+    auto view = panda::rendering::RenderView {.camera = camera,
+                                              .lights = {},
+                                              .meshes = {std::move(draw)},
+                                              .environment = {},
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
+    view.environment =
+        panda::rendering::EnvironmentLighting {.diffuseIrradiance = diffuse, .specularRadiance = specular};
+    view.requestedSampleCount = panda::rendering::SampleCount::One;
     return view;
 }
 
-auto adjacentFacePixelsDiffer(const panda::Rgba8Image& first, const panda::Rgba8Image& second) -> bool
+auto adjacentFacePixelsDiffer(const panda::image::Rgba8Image& first, const panda::image::Rgba8Image& second) -> bool
 {
     constexpr auto positions = std::array {
         glm::uvec2 {106U, 26U},
@@ -352,11 +359,11 @@ auto adjacentFacePixelsDiffer(const panda::Rgba8Image& first, const panda::Rgba8
 }
 
 auto generatedEnvironmentSampleCountsDifferOnAdjacentFace(const panda::Engine& engine,
-                                                          const panda::OffscreenRenderer& renderer,
-                                                          const panda::OffscreenTarget& target,
-                                                          const panda::RenderCamera& camera,
-                                                          const panda::Texture& diffuse,
-                                                          const panda::Mesh& sphere) -> panda::Result<bool>
+                                                          const panda::rendering::OffscreenRenderer& renderer,
+                                                          const panda::rendering::OffscreenTarget& target,
+                                                          const panda::rendering::RenderCamera& camera,
+                                                          const panda::resources::Texture& diffuse,
+                                                          const panda::resources::Mesh& sphere) -> panda::Result<bool>
 {
     auto singleSampleSpecular = panda::test::createGeneratedSpecularEnvironmentFixture(engine, 1);
     if (!singleSampleSpecular)
@@ -419,7 +426,7 @@ protected:
 
 namespace
 {
-auto resourceProgram(const panda::Engine& engine) -> panda::Result<panda::GraphicsProgram>
+auto resourceProgram(const panda::Engine& engine) -> panda::Result<panda::rendering::GraphicsProgram>
 {
     const auto vertex =
         panda::expect(test::application_shader::findShader("fixtures/shaders/application_resources.vert"),
@@ -430,12 +437,12 @@ auto resourceProgram(const panda::Engine& engine) -> panda::Result<panda::Graphi
     return engine.getResourceManager().createGraphicsProgram({
         .vertex = {.words = vertex.words,   .label = vertex.key  },
         .fragment = {.words = fragment.words, .label = fragment.key},
-        .vertexInput = panda::ShaderVertexInput::StandardMesh,
-        .shadow = panda::ShaderShadowMode::None
+        .vertexInput = panda::rendering::ShaderVertexInput::StandardMesh,
+        .shadow = panda::rendering::ShaderShadowMode::None
     });
 }
 
-auto applicationTextureDescription(std::string_view fragmentKey) -> panda::GraphicsProgramDesc
+auto applicationTextureDescription(std::string_view fragmentKey) -> panda::rendering::GraphicsProgramDesc
 {
     const auto vertex = panda::expect(test::application_shader::findShader("fixtures/shaders/application_texture.vert"),
                                       "Find application texture vertex shader");
@@ -444,24 +451,24 @@ auto applicationTextureDescription(std::string_view fragmentKey) -> panda::Graph
     return {
         .vertex = {.words = vertex.words,   .label = vertex.key  },
         .fragment = {.words = fragment.words, .label = fragment.key},
-        .vertexInput = panda::ShaderVertexInput::StandardMesh,
-        .shadow = panda::ShaderShadowMode::None
+        .vertexInput = panda::rendering::ShaderVertexInput::StandardMesh,
+        .shadow = panda::rendering::ShaderShadowMode::None
     };
 }
 
-auto applicationTextureProgram(const panda::Engine& engine) -> panda::Result<panda::GraphicsProgram>
+auto applicationTextureProgram(const panda::Engine& engine) -> panda::Result<panda::rendering::GraphicsProgram>
 {
     return engine.getResourceManager().createGraphicsProgram(
         applicationTextureDescription("fixtures/shaders/application_texture.frag"));
 }
 
 auto createApplicationTexture(const panda::Engine& engine, std::array<std::uint8_t, 4> pixel)
-    -> panda::Result<panda::Texture>
+    -> panda::Result<panda::resources::Texture>
 {
     auto texture = engine.getResourceManager().createTexture({
         .extent = {1, 1},
-        .format = panda::PixelFormat::Rgba8Unorm,
-        .usage = panda::TextureUsage::Sampled | panda::TextureUsage::TransferDestination
+        .format = panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = panda::resources::TextureUsage::Sampled | panda::resources::TextureUsage::TransferDestination
     });
     if (!texture)
     {
@@ -479,13 +486,13 @@ auto createApplicationTexture(const panda::Engine& engine, std::array<std::uint8
     return std::move(*texture);
 }
 
-auto applicationTextureResources(const panda::Texture& texture) -> panda::ShaderResources
+auto applicationTextureResources(const panda::resources::Texture& texture) -> panda::rendering::ShaderResources
 {
-    return panda::ShaderResources {
-        std::vector {panda::ShaderResourceBinding {.name = "applicationImage", .resource = texture}}};
+    return panda::rendering::ShaderResources {
+        std::vector {panda::rendering::ShaderResourceBinding {.name = "applicationImage", .resource = texture}}};
 }
 
-auto explicitShadowResourceProgram(const panda::Engine& engine) -> panda::Result<panda::GraphicsProgram>
+auto explicitShadowResourceProgram(const panda::Engine& engine) -> panda::Result<panda::rendering::GraphicsProgram>
 {
     const auto vertex =
         panda::expect(test::application_shader::findShader("fixtures/shaders/application_resources.vert"),
@@ -498,44 +505,46 @@ auto explicitShadowResourceProgram(const panda::Engine& engine) -> panda::Result
     return engine.getResourceManager().createGraphicsProgram({
         .vertex = {.words = vertex.words,                                  .label = vertex.key  },
         .fragment = {.words = fragment.words,                                .label = fragment.key},
-        .vertexInput = panda::ShaderVertexInput::StandardMesh,
-        .shadow = panda::ShaderShadowStages {.vertex = {.words = shadow.words, .label = shadow.key},
+        .vertexInput = panda::rendering::ShaderVertexInput::StandardMesh,
+        .shadow = panda::rendering::ShaderShadowStages {.vertex = {.words = shadow.words, .label = shadow.key},
                    .fragment = std::nullopt                                                     }
     });
 }
 
-auto storageValue(const panda::Engine& engine, float value) -> panda::Buffer
+auto storageValue(const panda::Engine& engine, float value) -> panda::resources::Buffer
 {
     const auto payload = std::array {value, 0.0F, 0.0F, 0.0F};
-    const auto buffer =
-        panda::expect(engine.getResourceManager().createBuffer(
-                          {.sizeBytes = sizeof(payload),
-                           .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
-                      "Create test storage buffer");
+    const auto buffer = panda::expect(
+        engine.getResourceManager().createBuffer(
+            {.sizeBytes = sizeof(payload),
+             .usage = panda::resources::BufferUsage::Storage | panda::resources::BufferUsage::TransferDestination}),
+        "Create test storage buffer");
     auto upload = engine.getSubmissionManager().createUploadBatch();
     panda::expect(upload.write(buffer, 0, std::as_bytes(std::span {payload})), "Upload test storage value");
     std::ignore = panda::expect(upload.submit(), "Submit storage upload");
     return buffer;
 }
 
-auto resourceBindings(const panda::Engine& engine) -> panda::ShaderResources
+auto resourceBindings(const panda::Engine& engine) -> panda::rendering::ShaderResources
 {
     const auto values = std::array {0.9F, 0.0F, 0.0F, 0.0F};
     const auto bytes = std::as_bytes(std::span {values});
-    return panda::ShaderResources {
-        std::vector {panda::ShaderResourceBinding {.name = "secondValues",
-                                                   .resource = panda::BufferRange {.buffer = storageValue(engine, 0.2F),
-                                                                                   .sizeBytes = sizeof(values)}},
-                     panda::ShaderResourceBinding {
+    return panda::rendering::ShaderResources {
+        std::vector {panda::rendering::ShaderResourceBinding {
+                         .name = "secondValues",
+                         .resource = panda::resources::BufferRange {.buffer = storageValue(engine, 0.2F),
+                                                                    .sizeBytes = sizeof(values)}},
+                     panda::rendering::ShaderResourceBinding {
                          .name = "params",
-                         .resource = panda::ShaderUniformBlock {.bytes = {bytes.begin(), bytes.end()}}},
-                     panda::ShaderResourceBinding {.name = "firstValues",
-                                                   .resource = panda::BufferRange {.buffer = storageValue(engine, 0.5F),
-                                                                                   .sizeBytes = sizeof(values)}}}
+                         .resource = panda::rendering::ShaderUniformBlock {.bytes = {bytes.begin(), bytes.end()}}},
+                     panda::rendering::ShaderResourceBinding {
+                         .name = "firstValues",
+                         .resource = panda::resources::BufferRange {.buffer = storageValue(engine, 0.5F),
+                                                                    .sizeBytes = sizeof(values)}}}
     };
 }
 
-auto proceduralProgram(const panda::Engine& engine) -> panda::Result<panda::GraphicsProgram>
+auto proceduralProgram(const panda::Engine& engine) -> panda::Result<panda::rendering::GraphicsProgram>
 {
     const auto vertex =
         panda::expect(test::application_shader::findShader("fixtures/shaders/procedural_resources.vert"),
@@ -549,20 +558,21 @@ auto proceduralProgram(const panda::Engine& engine) -> panda::Result<panda::Grap
     return engine.getResourceManager().createGraphicsProgram({
         .vertex = {.words = vertex.words,                                  .label = vertex.key  },
         .fragment = {.words = fragment.words,                                .label = fragment.key},
-        .vertexInput = panda::ShaderVertexInput::Procedural,
-        .shadow = panda::ShaderShadowStages {.vertex = {.words = shadow.words, .label = shadow.key},
+        .vertexInput = panda::rendering::ShaderVertexInput::Procedural,
+        .shadow = panda::rendering::ShaderShadowStages {.vertex = {.words = shadow.words, .label = shadow.key},
                    .fragment = std::nullopt                                                     }
     });
 }
 
-auto proceduralColorResources(const panda::Engine& engine) -> panda::Result<panda::ShaderResources>
+auto proceduralColorResources(const panda::Engine& engine) -> panda::Result<panda::rendering::ShaderResources>
 {
     const auto colors = std::array {
         glm::vec4 {0.8F,  0.02F, 0.01F, 1.0F},
         glm::vec4 {0.01F, 0.02F, 0.8F,  1.0F}
     };
     auto buffer = engine.getResourceManager().createBuffer(
-        {.sizeBytes = sizeof(colors), .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination});
+        {.sizeBytes = sizeof(colors),
+         .usage = panda::resources::BufferUsage::Storage | panda::resources::BufferUsage::TransferDestination});
     if (!buffer)
     {
         return std::unexpected {buffer.error()};
@@ -576,15 +586,15 @@ auto proceduralColorResources(const panda::Engine& engine) -> panda::Result<pand
     {
         return std::unexpected {submitted.error()};
     }
-    return panda::ShaderResources {std::vector {panda::ShaderResourceBinding {
+    return panda::rendering::ShaderResources {std::vector {panda::rendering::ShaderResourceBinding {
         .name = "instanceColors",
-        .resource = panda::BufferRange {.buffer = std::move(*buffer), .sizeBytes = sizeof(colors)}}}};
+        .resource = panda::resources::BufferRange {.buffer = std::move(*buffer), .sizeBytes = sizeof(colors)}}}};
 }
 
 auto renderApplicationTexture(const panda::Engine& engine,
-                              const panda::OffscreenTarget& target,
-                              panda::RenderView& view,
-                              panda::Texture& texture) -> panda::Result<std::array<std::uint8_t, 4>>
+                              const panda::rendering::OffscreenTarget& target,
+                              panda::rendering::RenderView& view,
+                              panda::resources::Texture& texture) -> panda::Result<std::array<std::uint8_t, 4>>
 {
     view.meshes.front().material.shaderResources = applicationTextureResources(texture);
     const auto& renderer = engine.getOffscreenRenderer();
@@ -596,7 +606,7 @@ auto renderApplicationTexture(const panda::Engine& engine,
         return std::unexpected {frame.error()};
     }
     view.meshes.front().material.shaderResources = {};
-    texture = panda::Texture {};
+    texture = panda::resources::Texture {};
     return panda::test::rendering::readRenderedImage(engine.getSubmissionManager(),
                                                      renderer,
                                                      target,
@@ -633,37 +643,50 @@ TEST_F(OffscreenRenderBackendSystem, RendersImGuiWithoutAWindow)
         ASSERT_FALSE(nested);
         EXPECT_EQ(nested.error().code, panda::ErrorCode::ResourcesInUse);
         auto frame = std::move(*abandoned);
-        ASSERT_NE(frame.getImGuiContext(), nullptr);
-        ImGui::SetCurrentContext(frame.getImGuiContext());
+        ImGui::SetCurrentContext(&frame.getImGuiContext());
         ImGui::Begin("discarded headless UI");
         ImGui::End();
     }
 
     auto started = renderer.beginFrame(*target);
     ASSERT_TRUE(started) << started.error().message;
-    ASSERT_NE(started->getImGuiContext(), nullptr);
+    ASSERT_TRUE(engine.getFeatures().imguiEnabled);
     auto frame = std::move(*started);
-    EXPECT_EQ(started->getImGuiContext(), nullptr);
-    ImGui::SetCurrentContext(frame.getImGuiContext());
+    EXPECT_DEATH(static_cast<void>(started->getImGuiContext()), "RenderFrame has no ImGui context");
+    ImGui::SetCurrentContext(&frame.getImGuiContext());
     ImGui::Begin("headless UI");
     ImGui::TextUnformatted("Rendered without platform input");
     ImGui::End();
     ImGui::GetForegroundDrawList()->AddLine({2.0F, 2.0F}, {48.0F, 32.0F}, IM_COL32(255, 64, 32, 255), 2.0F);
 
-    const auto rendered = frame.render(panda::RenderView {});
+    const auto rendered = frame.render(panda::rendering::RenderView {});
     ASSERT_TRUE(rendered) << rendered.error().message;
     ASSERT_TRUE(rendered->presentation);
-    EXPECT_EQ(*rendered->presentation, panda::PresentationStatus::NotApplicable);
+    EXPECT_EQ(*rendered->presentation, panda::rendering::PresentationStatus::NotApplicable);
     ASSERT_NE(ImGui::GetDrawData(), nullptr);
     EXPECT_GT(ImGui::GetDrawData()->CmdListsCount, 0);
-    const auto repeated = frame.render(panda::RenderView {});
+    const auto repeated = frame.render(panda::rendering::RenderView {});
     ASSERT_FALSE(repeated);
     EXPECT_EQ(repeated.error().code, panda::ErrorCode::InvalidArgument);
 
     auto emptyUi = renderer.beginFrame(*target);
     ASSERT_TRUE(emptyUi) << emptyUi.error().message;
-    const auto emptyRendered = emptyUi->render(panda::RenderView {});
+    const auto emptyRendered = emptyUi->render(panda::rendering::RenderView {});
     ASSERT_TRUE(emptyRendered) << emptyRendered.error().message;
+}
+
+TEST_F(OffscreenRenderBackendSystem, RequiresTheImGuiFeatureBeforeAccessingAFrameContext)
+{
+    auto& engine = activeEngine();
+    EXPECT_FALSE(engine.getFeatures().imguiEnabled);
+    const auto target = engine.getResourceManager().createOffscreenTarget({
+        .extent = {16, 16}
+    });
+    ASSERT_TRUE(target) << target.error().message;
+    const auto frame = engine.getOffscreenRenderer().beginFrame(*target);
+    ASSERT_TRUE(frame) << frame.error().message;
+
+    EXPECT_DEATH(static_cast<void>(frame->getImGuiContext()), "RenderFrame has no ImGui context");
 }
 
 TEST_F(OffscreenRenderBackendSystem, BindsNamedUniformAndStorageBuffersAcrossSets)
@@ -677,18 +700,18 @@ TEST_F(OffscreenRenderBackendSystem, BindsNamedUniformAndStorageBuffersAcrossSet
         .extent = {24, 24}
     });
     ASSERT_TRUE(target) << target.error().message;
-    auto draw = panda::MeshDraw {.mesh = *mesh, .shaderResources = {}};
+    auto draw = panda::rendering::MeshDraw {.mesh = *mesh, .shaderResources = {}};
     draw.material.shaderProgram = *program;
-    draw.material.renderFace = panda::RenderFace::Both;
+    draw.material.renderFace = panda::rendering::RenderFace::Both;
     draw.material.shaderResources = resourceBindings(engine);
-    auto view = panda::RenderView {.camera = {},
-                                   .lights = {},
-                                   .meshes = {std::move(draw)},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
+    auto view = panda::rendering::RenderView {.camera = {},
+                                              .lights = {},
+                                              .meshes = {std::move(draw)},
+                                              .environment = {},
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
     const auto& renderer = engine.getOffscreenRenderer();
-    view.meshes.front().shaderResources = panda::ShaderResources {};
+    view.meshes.front().shaderResources = panda::rendering::ShaderResources {};
     const auto missing = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
     });
@@ -722,19 +745,19 @@ TEST_F(OffscreenRenderBackendSystem, BindsAndRetainsNamedSampledTextures)
         .extent = {24, 24}
     });
     ASSERT_TRUE(target) << target.error().message;
-    auto draw = panda::MeshDraw {.mesh = *mesh, .shaderResources = {}};
+    auto draw = panda::rendering::MeshDraw {.mesh = *mesh, .shaderResources = {}};
     draw.material.shaderProgram = *program;
-    draw.material.renderFace = panda::RenderFace::Both;
-    auto view = panda::RenderView {.camera = {},
-                                   .lights = {},
-                                   .meshes = {std::move(draw)},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
+    draw.material.renderFace = panda::rendering::RenderFace::Both;
+    auto view = panda::rendering::RenderView {.camera = {},
+                                              .lights = {},
+                                              .meshes = {std::move(draw)},
+                                              .environment = {},
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
     auto missingUpload = engine.getResourceManager().createTexture({
         .extent = {1, 1},
-        .format = panda::PixelFormat::Rgba8Unorm,
-        .usage = panda::TextureUsage::Sampled | panda::TextureUsage::TransferDestination
+        .format = panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = panda::resources::TextureUsage::Sampled | panda::resources::TextureUsage::TransferDestination
     });
     ASSERT_TRUE(missingUpload) << missingUpload.error().message;
     view.meshes.front().material.shaderResources = applicationTextureResources(*missingUpload);
@@ -763,26 +786,26 @@ TEST_F(OffscreenRenderBackendSystem, ReloadsGraphicsProgramCopiesAndKeepsLastRev
     ASSERT_TRUE(program) << program.error().message;
     auto programCopy = *program;
     EXPECT_EQ(programCopy, *program);
-    const auto programHash = std::hash<panda::GraphicsProgram> {}(programCopy);
-    EXPECT_EQ(programHash, std::hash<panda::GraphicsProgram> {}(*program));
+    const auto programHash = std::hash<panda::rendering::GraphicsProgram> {}(programCopy);
+    EXPECT_EQ(programHash, std::hash<panda::rendering::GraphicsProgram> {}(*program));
     const auto mesh = createBlendQuad(engine);
     ASSERT_TRUE(mesh) << mesh.error().message;
     const auto target = engine.getResourceManager().createOffscreenTarget({
         .extent = {24, 24}
     });
     ASSERT_TRUE(target) << target.error().message;
-    auto draw = panda::MeshDraw {.mesh = *mesh, .shaderResources = {}};
+    auto draw = panda::rendering::MeshDraw {.mesh = *mesh, .shaderResources = {}};
     draw.material.shaderProgram = programCopy;
-    draw.material.renderFace = panda::RenderFace::Both;
-    auto view = panda::RenderView {.camera = {},
-                                   .lights = {},
-                                   .meshes = {std::move(draw)},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
+    draw.material.renderFace = panda::rendering::RenderFace::Both;
+    auto view = panda::rendering::RenderView {.camera = {},
+                                              .lights = {},
+                                              .meshes = {std::move(draw)},
+                                              .environment = {},
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
     auto movedProgram = std::move(programCopy);
     EXPECT_EQ(movedProgram, *program);
-    EXPECT_EQ(std::hash<panda::GraphicsProgram> {}(movedProgram), programHash);
+    EXPECT_EQ(std::hash<panda::rendering::GraphicsProgram> {}(movedProgram), programHash);
     // The public owner deliberately supports querying its moved-from state.
     // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move,hicpp-invalid-access-moved)
     EXPECT_FALSE(programCopy.isValid());
@@ -792,7 +815,7 @@ TEST_F(OffscreenRenderBackendSystem, ReloadsGraphicsProgramCopiesAndKeepsLastRev
         applicationTextureDescription("fixtures/shaders/application_texture_reloaded.frag"));
     ASSERT_TRUE(reload) << reload.error().message;
     EXPECT_EQ(movedProgram, *program);
-    EXPECT_EQ(std::hash<panda::GraphicsProgram> {}(movedProgram), programHash);
+    EXPECT_EQ(std::hash<panda::rendering::GraphicsProgram> {}(movedProgram), programHash);
 
     auto redTexture = createApplicationTexture(engine, {255, 8, 4, 255});
     ASSERT_TRUE(redTexture) << redTexture.error().message;
@@ -811,11 +834,11 @@ TEST_F(OffscreenRenderBackendSystem, ReloadsGraphicsProgramCopiesAndKeepsLastRev
     const auto retained = renderApplicationTexture(engine, *target, view, *retainedTexture);
     ASSERT_TRUE(retained) << retained.error().message;
     EXPECT_GT(retained->at(2), retained->at(0));
-    movedProgram = panda::GraphicsProgram {};
+    movedProgram = panda::rendering::GraphicsProgram {};
     EXPECT_FALSE(movedProgram.isValid());
-    EXPECT_EQ(movedProgram, panda::GraphicsProgram {});
-    EXPECT_EQ(std::hash<panda::GraphicsProgram> {}(movedProgram),
-              std::hash<panda::GraphicsProgram> {}(panda::GraphicsProgram {}));
+    EXPECT_EQ(movedProgram, panda::rendering::GraphicsProgram {});
+    EXPECT_EQ(std::hash<panda::rendering::GraphicsProgram> {}(movedProgram),
+              std::hash<panda::rendering::GraphicsProgram> {}(panda::rendering::GraphicsProgram {}));
 }
 
 TEST_F(OffscreenRenderBackendSystem, RejectsForeignProgramAndMissingShadowVariant)
@@ -832,12 +855,13 @@ TEST_F(OffscreenRenderBackendSystem, RejectsForeignProgramAndMissingShadowVarian
     });
     ASSERT_TRUE(target) << target.error().message;
 
-    auto view = panda::RenderView {.camera = {},
-                                   .lights = {},
-                                   .meshes = {panda::MeshDraw {.mesh = *mesh, .shaderResources = {}}},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
+    auto view =
+        panda::rendering::RenderView {.camera = {},
+                                      .lights = {},
+                                      .meshes = {panda::rendering::MeshDraw {.mesh = *mesh, .shaderResources = {}}},
+                                      .environment = {},
+                                      .skybox = {},
+                                      .proceduralDraws = {}};
     view.meshes.front().material.shaderProgram = *foreignProgram;
     const auto foreignResult = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
@@ -848,7 +872,8 @@ TEST_F(OffscreenRenderBackendSystem, RejectsForeignProgramAndMissingShadowVarian
     const auto localProgram = applicationTextureProgram(engine);
     ASSERT_TRUE(localProgram) << localProgram.error().message;
     view.meshes.front().material.shaderProgram = *localProgram;
-    view.lights.emplace_back(panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}});
+    view.lights.emplace_back(
+        panda::rendering::DirectionalLight {.settings = {.shadow = panda::rendering::ShadowSettings {}}});
     const auto missingShadow = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
     });
@@ -870,18 +895,18 @@ TEST_F(OffscreenRenderBackendSystem, UsesExplicitShadowVariantWithCameraApplicat
     const auto camera = makeSkyboxCamera({0.0F, 0.0F, 3.0F}, {});
     ASSERT_TRUE(camera) << camera.error().message;
 
-    auto draw = panda::MeshDraw {.mesh = *mesh, .shaderResources = {}};
+    auto draw = panda::rendering::MeshDraw {.mesh = *mesh, .shaderResources = {}};
     draw.material.shaderProgram = *program;
-    draw.material.renderFace = panda::RenderFace::Both;
+    draw.material.renderFace = panda::rendering::RenderFace::Both;
     draw.material.shaderResources = resourceBindings(engine);
-    auto view =
-        panda::RenderView {.camera = *camera,
-                           .lights = {panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}}},
-                           .meshes = {std::move(draw)},
-                           .environment = {},
-                           .skybox = {},
-                           .proceduralDraws = {}};
-    view.requestedSampleCount = panda::SampleCount::One;
+    auto view = panda::rendering::RenderView {
+        .camera = *camera,
+        .lights = {panda::rendering::DirectionalLight {.settings = {.shadow = panda::rendering::ShadowSettings {}}}},
+        .meshes = {std::move(draw)},
+        .environment = {},
+        .skybox = {},
+        .proceduralDraws = {}};
+    view.requestedSampleCount = panda::rendering::SampleCount::One;
 
     const auto frame = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
@@ -912,9 +937,9 @@ TEST_F(OffscreenRenderBackendSystem, DrawsProceduralInstancesFromNamedStorageBuf
     const auto camera = makeSkyboxCamera({0.0F, 0.0F, 3.0F}, {});
     ASSERT_TRUE(camera) << camera.error().message;
 
-    auto view = panda::RenderView {
+    auto view = panda::rendering::RenderView {
         .camera = *camera,
-        .lights = {panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}}},
+        .lights = {panda::rendering::DirectionalLight {.settings = {.shadow = panda::rendering::ShadowSettings {}}}},
         .meshes = {},
         .environment = {},
         .skybox = {},
@@ -958,36 +983,36 @@ TEST_F(OffscreenRenderBackendSystem, RejectsInvalidSampleCountsAndMeshVertexLayo
     });
     ASSERT_TRUE(target) << target.error().message;
 
-    auto view = panda::RenderView {};
+    auto view = panda::rendering::RenderView {};
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Test invalid render input.
-    view.requestedSampleCount = static_cast<panda::SampleCount>(3);
+    view.requestedSampleCount = static_cast<panda::rendering::SampleCount>(3);
     const auto invalidSampleCount = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
     });
     ASSERT_FALSE(invalidSampleCount);
     EXPECT_EQ(invalidSampleCount.error().code, panda::ErrorCode::InvalidArgument);
 
-    view.requestedSampleCount = panda::SampleCount::One;
+    view.requestedSampleCount = panda::rendering::SampleCount::One;
     const auto uploadOnlyMesh = engine.getResourceManager().createMesh(
         {.vertexCount = 3, .vertexStrideBytes = 12, .indices = std::nullopt, .attributes = {}});
     ASSERT_TRUE(uploadOnlyMesh) << uploadOnlyMesh.error().message;
-    view.meshes.push_back(panda::MeshDraw {.mesh = *uploadOnlyMesh,
-                                           .material = panda::Material {},
-                                           .instances = {panda::DrawInstance {}},
-                                           .shaderResources = std::nullopt});
+    view.meshes.push_back(panda::rendering::MeshDraw {.mesh = *uploadOnlyMesh,
+                                                      .material = panda::rendering::Material {},
+                                                      .instances = {panda::rendering::DrawInstance {}},
+                                                      .shaderResources = std::nullopt});
     const auto missingPosition = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
     });
     ASSERT_FALSE(missingPosition);
     EXPECT_EQ(missingPosition.error().code, panda::ErrorCode::InvalidArgument);
 
-    const auto positionOnlyMesh =
-        engine.getResourceManager().createMesh({.vertexCount = 3,
-                                                .vertexStrideBytes = 12,
-                                                .indices = std::nullopt,
-                                                .attributes = {{.semantic = panda::VertexAttributeSemantic::Position,
-                                                                .format = panda::VertexAttributeFormat::Float3,
-                                                                .offsetBytes = 0}}});
+    const auto positionOnlyMesh = engine.getResourceManager().createMesh(
+        {.vertexCount = 3,
+         .vertexStrideBytes = 12,
+         .indices = std::nullopt,
+         .attributes = {{.semantic = panda::geometry::VertexAttributeSemantic::Position,
+                         .format = panda::geometry::VertexAttributeFormat::Float3,
+                         .offsetBytes = 0}}});
     ASSERT_TRUE(positionOnlyMesh) << positionOnlyMesh.error().message;
     view.meshes.front().mesh = *positionOnlyMesh;
     const auto missingNormal = engine.getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
@@ -1000,7 +1025,7 @@ TEST_F(OffscreenRenderBackendSystem, RejectsInvalidSampleCountsAndMeshVertexLayo
 TEST_F(OffscreenRenderBackendSystem, BatchedMeshInstancesMatchSeparateDrawsAndShadows)
 {
     auto& engine = activeEngine();
-    auto geometry = panda::Geometry {
+    auto geometry = panda::geometry::Geometry {
         .vertices = {{.position = {-0.8F, -0.8F, 0.0F}, .normal = {0.0F, 0.0F, 1.0F}},
                      {.position = {0.8F, -0.8F, 0.0F}, .normal = {0.0F, 0.0F, 1.0F}},
                      {.position = {0.8F, 0.8F, 0.0F}, .normal = {0.0F, 0.0F, 1.0F}},
@@ -1024,27 +1049,28 @@ TEST_F(OffscreenRenderBackendSystem, BatchedMeshInstancesMatchSeparateDrawsAndSh
     const auto camera = makeSkyboxCamera({0.0F, 0.0F, 3.0F}, {0.0F, 0.0F, -0.2F});
     ASSERT_TRUE(camera) << camera.error().message;
 
-    auto receiver = panda::MeshDraw {.mesh = *mesh, .shaderResources = {}};
+    auto receiver = panda::rendering::MeshDraw {.mesh = *mesh, .shaderResources = {}};
     receiver.instances.front().modelMatrix = glm::translate(glm::mat4 {1.0F}, glm::vec3 {0.0F, 0.0F, -0.45F}) *
                                              glm::scale(glm::mat4 {1.0F}, glm::vec3 {1.8F, 1.8F, 1.0F});
     receiver.material.baseColor = {0.75F, 0.75F, 0.75F, 1.0F};
 
-    auto batch = panda::MeshDraw {.mesh = *mesh, .shaderResources = {}};
-    batch.material.model = panda::MaterialModel::Unlit;
-    batch.material.renderFace = panda::RenderFace::Both;
+    auto batch = panda::rendering::MeshDraw {.mesh = *mesh, .shaderResources = {}};
+    batch.material.model = panda::rendering::MaterialModel::Unlit;
+    batch.material.renderFace = panda::rendering::RenderFace::Both;
     batch.instances = {
-        panda::DrawInstance {.modelMatrix = glm::translate(glm::mat4 {1.0F}, glm::vec3 {-0.42F, 0.0F, 0.0F}) *
-                                            glm::scale(glm::mat4 {1.0F}, glm::vec3 {0.28F, 0.28F, 1.0F}),
-                             .tint = {1.0F, 0.0F, 0.0F, 1.0F}},
-        panda::DrawInstance {.modelMatrix = glm::translate(glm::mat4 {1.0F}, glm::vec3 {0.42F, 0.0F, 0.0F}) *
-                                            glm::scale(glm::mat4 {1.0F}, glm::vec3 {0.28F, 0.28F, 1.0F}),
-                             .tint = {0.0F, 1.0F, 0.0F, 1.0F}}
+        panda::rendering::DrawInstance {
+                                        .modelMatrix = glm::translate(glm::mat4 {1.0F}, glm::vec3 {-0.42F, 0.0F, 0.0F}) *
+                           glm::scale(glm::mat4 {1.0F},                             glm::vec3 {0.28F, 0.28F, 1.0F}),
+                                        .tint = {1.0F, 0.0F, 0.0F, 1.0F}},
+        panda::rendering::DrawInstance {.modelMatrix = glm::translate(glm::mat4 {1.0F}, glm::vec3 {0.42F, 0.0F, 0.0F}) *
+                                                       glm::scale(glm::mat4 {1.0F}, glm::vec3 {0.28F, 0.28F, 1.0F}),
+                                        .tint = {0.0F, 1.0F, 0.0F, 1.0F}}
     };
-    const auto light = panda::DirectionalLight {
+    const auto light = panda::rendering::DirectionalLight {
         .direction = {0.45F, 0.0F, -0.89F},
-        .settings = {.shadow = panda::ShadowSettings {.resolution = 256U}}
+        .settings = {.shadow = panda::rendering::ShadowSettings {.resolution = 256U}}
     };
-    auto batchView = panda::RenderView {
+    auto batchView = panda::rendering::RenderView {
         .camera = *camera,
         .lights = {light},
         .meshes = {receiver, batch},
@@ -1085,7 +1111,7 @@ TEST_F(OffscreenRenderBackendSystem, BatchedMeshInstancesMatchSeparateDrawsAndSh
     EXPECT_GT(redPixels, 0U);
     EXPECT_GT(greenPixels, 0U);
 
-    std::get<panda::DirectionalLight>(batchView.lights.front()).settings.shadow.reset();
+    std::get<panda::rendering::DirectionalLight>(batchView.lights.front()).settings.shadow.reset();
     const auto unshadowedPixels =
         renderOffscreenPixels(activeEngine().getSubmissionManager(), renderer, batchView, *target);
     ASSERT_TRUE(unshadowedPixels) << unshadowedPixels.error().message;
@@ -1123,7 +1149,7 @@ TEST_F(OffscreenRenderBackendSystem, ReadsBlendedPixelsIndependentOfInputDrawOrd
     });
     ASSERT_TRUE(firstFrame) << firstFrame.error().message;
     ASSERT_TRUE(firstFrame->presentation);
-    EXPECT_EQ(*firstFrame->presentation, panda::PresentationStatus::NotApplicable);
+    EXPECT_EQ(*firstFrame->presentation, panda::rendering::PresentationStatus::NotApplicable);
     EXPECT_TRUE(firstFrame->submission->completion.isValid());
     const auto firstReadback = panda::test::rendering::readRenderedImage(activeEngine().getSubmissionManager(),
                                                                          activeEngine().getOffscreenRenderer(),
@@ -1198,7 +1224,7 @@ TEST_F(OffscreenRenderBackendSystem, ReadsBlendedPixelsIndependentOfInputDrawOrd
 
 TEST_F(OffscreenRenderBackendSystem, AppliesRepeatMirroredRepeatAndClampToOutOfRangeUvs)
 {
-    ASSERT_TRUE(activeEngine().setTextureFilteringPreset(panda::TextureFilteringPreset::Nearest));
+    ASSERT_TRUE(activeEngine().setTextureFilteringPreset(panda::rendering::TextureFilteringPreset::Nearest));
     const auto target = activeEngine().getResourceManager().createOffscreenTarget({
         .extent = {32, 32}
     });
@@ -1218,14 +1244,14 @@ TEST_F(OffscreenRenderBackendSystem, AppliesRepeatMirroredRepeatAndClampToOutOfR
                                      std::byte {0xff},
                                      std::byte {0xff}};
 
-    for (const auto mode : std::array {panda::TextureAddressMode::Repeat,
-                                       panda::TextureAddressMode::MirroredRepeat,
-                                       panda::TextureAddressMode::ClampToEdge})
+    for (const auto mode : std::array {panda::resources::TextureAddressMode::Repeat,
+                                       panda::resources::TextureAddressMode::MirroredRepeat,
+                                       panda::resources::TextureAddressMode::ClampToEdge})
     {
         const auto texture = activeEngine().getResourceManager().createTexture({
             .extent = {2, 1},
-            .format = panda::PixelFormat::Rgba8Srgb,
-            .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
+            .format = panda::resources::PixelFormat::Rgba8Srgb,
+            .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
             .addressMode = mode
         });
         if (!texture && texture.error().code == panda::ErrorCode::Unsupported)
@@ -1253,15 +1279,15 @@ TEST_F(OffscreenRenderBackendSystem, AppliesRepeatMirroredRepeatAndClampToOutOfR
         const auto right = pixelAt(*readback, 24, 16);
         switch (mode)
         {
-        case panda::TextureAddressMode::Repeat:
+        case panda::resources::TextureAddressMode::Repeat:
             EXPECT_GT(left.at(0), left.at(2));
             EXPECT_GT(right.at(0), right.at(2));
             break;
-        case panda::TextureAddressMode::MirroredRepeat:
+        case panda::resources::TextureAddressMode::MirroredRepeat:
             EXPECT_GT(left.at(2), left.at(0));
             EXPECT_GT(right.at(0), right.at(2));
             break;
-        case panda::TextureAddressMode::ClampToEdge:
+        case panda::resources::TextureAddressMode::ClampToEdge:
             EXPECT_GT(left.at(2), left.at(0));
             EXPECT_GT(right.at(2), right.at(0));
             break;
@@ -1293,9 +1319,9 @@ TEST_F(OffscreenRenderBackendSystem, SelectsSuppliedMipsAndSamplesGeneratedSrgbM
 
     auto generated = activeEngine().getResourceManager().createTexture({
         .extent = {2, 2},
-        .format = panda::PixelFormat::Rgba8Srgb,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::Generate
+        .format = panda::resources::PixelFormat::Rgba8Srgb,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::Generate
     });
     if (!generated && generated.error().code == panda::ErrorCode::Unsupported)
     {
@@ -1327,7 +1353,7 @@ TEST_F(OffscreenRenderBackendSystem, SelectsSuppliedMipsAndSamplesGeneratedSrgbM
     generatedView->meshes.push_back(generatedView->meshes.front());
     const auto filteredPresets = renderEveryFilteringPreset(activeEngine(), *generatedView, *generatedTarget);
     ASSERT_TRUE(filteredPresets) << filteredPresets.error().message;
-    ASSERT_TRUE(activeEngine().setTextureFilteringPreset(panda::TextureFilteringPreset::Anisotropic8x));
+    ASSERT_TRUE(activeEngine().setTextureFilteringPreset(panda::rendering::TextureFilteringPreset::Anisotropic8x));
     const auto generatedFrame =
         activeEngine().getOffscreenRenderer().beginFrame(*generatedTarget).and_then([&](auto&& frameScope) {
             return frameScope.render(*generatedView);
@@ -1336,13 +1362,13 @@ TEST_F(OffscreenRenderBackendSystem, SelectsSuppliedMipsAndSamplesGeneratedSrgbM
     EXPECT_LE(generatedFrame->submission->effectiveAnisotropyLimit, 8.0F);
     EXPECT_GE(generatedFrame->submission->effectiveAnisotropyLimit, 1.0F);
 
-    ASSERT_TRUE(activeEngine().setTextureFilteringPreset(panda::TextureFilteringPreset::Nearest));
+    ASSERT_TRUE(activeEngine().setTextureFilteringPreset(panda::rendering::TextureFilteringPreset::Nearest));
     auto supplied = activeEngine().getResourceManager().createTexture({
         .extent = {4, 4},
-        .format = panda::PixelFormat::Rgba8Srgb,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::Supplied,
-        .addressMode = panda::TextureAddressMode::MirroredRepeat
+        .format = panda::resources::PixelFormat::Rgba8Srgb,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::Supplied,
+        .addressMode = panda::resources::TextureAddressMode::MirroredRepeat
     });
     if (!supplied && supplied.error().code == panda::ErrorCode::Unsupported)
     {
@@ -1424,7 +1450,7 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
         GTEST_SKIP() << skybox.error().message;
     }
     ASSERT_TRUE(skybox) << skybox.error().message;
-    const auto geometry = panda::createSphereGeometry({.longitudeSegments = 32, .latitudeRings = 16});
+    const auto geometry = panda::geometry::createSphereGeometry({.longitudeSegments = 32, .latitudeRings = 16});
     ASSERT_TRUE(geometry) << geometry.error().message;
     const auto sphere = activeEngine().getResourceManager().createMeshForGeometry(*geometry);
     ASSERT_TRUE(sphere) << sphere.error().message;
@@ -1435,33 +1461,34 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     const auto uploadStatus =
         activeEngine().getSubmissionManager().waitCompletion(*uploaded, std::chrono::seconds {10});
     ASSERT_TRUE(uploadStatus) << uploadStatus.error().message;
-    ASSERT_EQ(*uploadStatus, panda::WaitStatus::Completed);
+    ASSERT_EQ(*uploadStatus, panda::submission::WaitStatus::Completed);
 
-    const auto camera = panda::createRenderCamera({
+    const auto camera = panda::rendering::createRenderCamera({
         .position = {0.0F, 0.0F, 3.0F},
         .target = {},
         .up = {0.0F, 1.0F, 0.0F},
         .aspectRatio = 3.0F,
-        .lens =
-            panda::PerspectiveLens {.verticalFieldOfViewRadians = 0.7853982F, .nearPlane = 0.1F, .farPlane = 20.0F}
+        .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = 0.7853982F,
+                     .nearPlane = 0.1F,
+                     .farPlane = 20.0F}
     });
     ASSERT_TRUE(camera) << camera.error().message;
-    auto view = panda::RenderView {.camera = *camera,
-                                   .lights = {},
-                                   .meshes = {},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
+    auto view = panda::rendering::RenderView {.camera = *camera,
+                                              .lights = {},
+                                              .meshes = {},
+                                              .environment = {},
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
     view.environment = *environment;
-    view.requestedSampleCount = panda::SampleCount::One;
+    view.requestedSampleCount = panda::rendering::SampleCount::One;
     const auto& renderer = activeEngine().getOffscreenRenderer();
-    const auto renderMaterial = [&](const panda::EnvironmentLighting& lighting,
+    const auto renderMaterial = [&](const panda::rendering::EnvironmentLighting& lighting,
                                     float metallic,
-                                    float roughness) -> panda::Result<panda::Rgba8Image> {
+                                    float roughness) -> panda::Result<panda::image::Rgba8Image> {
         view.environment = lighting;
-        auto draw = panda::MeshDraw {.mesh = *sphere, .shaderResources = {}};
-        draw.material.model = panda::MaterialModel::Lit;
-        draw.material.renderFace = panda::RenderFace::Both;
+        auto draw = panda::rendering::MeshDraw {.mesh = *sphere, .shaderResources = {}};
+        draw.material.model = panda::rendering::MaterialModel::Lit;
+        draw.material.renderFace = panda::rendering::RenderFace::Both;
         draw.material.metallic = metallic;
         draw.material.roughness = roughness;
         view.meshes = {std::move(draw)};
@@ -1502,14 +1529,14 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     ASSERT_TRUE(sampleCountsDiffer) << sampleCountsDiffer.error().message;
     EXPECT_TRUE(*sampleCountsDiffer);
 
-    auto incomplete = panda::RenderView {.camera = *camera,
-                                         .lights = {},
-                                         .meshes = view.meshes,
-                                         .environment = {},
-                                         .skybox = {},
-                                         .proceduralDraws = {}};
-    incomplete.environment = panda::EnvironmentLighting {.diffuseIrradiance = environment->diffuseIrradiance,
-                                                         .specularRadiance = environment->diffuseIrradiance};
+    auto incomplete = panda::rendering::RenderView {.camera = *camera,
+                                                    .lights = {},
+                                                    .meshes = view.meshes,
+                                                    .environment = {},
+                                                    .skybox = {},
+                                                    .proceduralDraws = {}};
+    incomplete.environment = panda::rendering::EnvironmentLighting {.diffuseIrradiance = environment->diffuseIrradiance,
+                                                                    .specularRadiance = environment->diffuseIrradiance};
     const auto incompatible = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(incomplete);
     });
@@ -1518,18 +1545,18 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
 
     auto unuploaded = activeEngine().getResourceManager().createTexture({
         .extent = {8, 8},
-        .format = panda::PixelFormat::Rgba16Float,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::Supplied,
-        .type = panda::TextureType::CubeMap
+        .format = panda::resources::PixelFormat::Rgba16Float,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::Supplied,
+        .type = panda::resources::TextureType::CubeMap
     });
     ASSERT_TRUE(unuploaded) << unuploaded.error().message;
-    auto unuploadedSkyboxView = panda::RenderView {.camera = *camera,
-                                                   .lights = {},
-                                                   .meshes = {},
-                                                   .environment = {},
-                                                   .skybox = {},
-                                                   .proceduralDraws = {}};
+    auto unuploadedSkyboxView = panda::rendering::RenderView {.camera = *camera,
+                                                              .lights = {},
+                                                              .meshes = {},
+                                                              .environment = {},
+                                                              .skybox = {},
+                                                              .proceduralDraws = {}};
     unuploadedSkyboxView.skybox = *unuploaded;
     const auto unuploadedSkyboxFrame = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(unuploadedSkyboxView);
@@ -1560,12 +1587,12 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     const auto combinedPixels = renderMaterial(*environment, 0.0F, 0.5F);
     ASSERT_TRUE(combinedPixels) << combinedPixels.error().message;
     EXPECT_EQ(centerPixel(*combinedPixels), dielectric);
-    auto backgroundView = panda::RenderView {.camera = *camera,
-                                             .lights = {},
-                                             .meshes = {},
-                                             .environment = {},
-                                             .skybox = {},
-                                             .proceduralDraws = {}};
+    auto backgroundView = panda::rendering::RenderView {.camera = *camera,
+                                                        .lights = {},
+                                                        .meshes = {},
+                                                        .environment = {},
+                                                        .skybox = {},
+                                                        .proceduralDraws = {}};
     backgroundView.skybox = *skybox;
     const auto backgroundPixels =
         renderOffscreenPixels(activeEngine().getSubmissionManager(), renderer, backgroundView, *target);
@@ -1578,15 +1605,15 @@ TEST_F(OffscreenRenderBackendSystem, AppliesDiffuseAndRoughnessFilteredEnvironme
     ASSERT_TRUE(retainedFrame) << retainedFrame.error().message;
     view.environment.reset();
     view.skybox.reset();
-    environment->diffuseIrradiance = panda::Texture {};
-    environment->specularRadiance = panda::Texture {};
-    *skybox = panda::Texture {};
+    environment->diffuseIrradiance = panda::resources::Texture {};
+    environment->specularRadiance = panda::resources::Texture {};
+    *skybox = panda::resources::Texture {};
     EXPECT_FALSE(weakSkybox.expired());
     const auto retainedStatus =
         activeEngine().getSubmissionManager().waitCompletion(retainedFrame->submission->completion,
                                                              std::chrono::seconds {10});
     ASSERT_TRUE(retainedStatus) << retainedStatus.error().message;
-    EXPECT_EQ(*retainedStatus, panda::WaitStatus::Completed);
+    EXPECT_EQ(*retainedStatus, panda::submission::WaitStatus::Completed);
 }
 
 TEST_F(OffscreenRenderBackendSystem, ScalesEnvironmentLightingAndOccludesNearbySurfaces)
@@ -1621,16 +1648,16 @@ TEST_F(OffscreenRenderBackendSystem, ScalesEnvironmentLightingAndOccludesNearbyS
     const auto camera = makeSkyboxCamera({0.0F, 0.0F, 3.0F}, {});
     ASSERT_TRUE(camera) << camera.error().message;
 
-    auto surface = panda::MeshDraw {.mesh = *quad, .shaderResources = {}};
-    surface.material.renderFace = panda::RenderFace::Both;
+    auto surface = panda::rendering::MeshDraw {.mesh = *quad, .shaderResources = {}};
+    surface.material.renderFace = panda::rendering::RenderFace::Both;
     surface.material.roughness = 1.0F;
-    auto view = panda::RenderView {.camera = *camera,
-                                   .lights = {},
-                                   .meshes = {surface},
-                                   .environment = *environment,
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
-    view.requestedSampleCount = panda::SampleCount::One;
+    auto view = panda::rendering::RenderView {.camera = *camera,
+                                              .lights = {},
+                                              .meshes = {surface},
+                                              .environment = *environment,
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
+    view.requestedSampleCount = panda::rendering::SampleCount::One;
     const auto& renderer = engine.getOffscreenRenderer();
     const auto fullIntensity = renderOffscreenPixels(activeEngine().getSubmissionManager(), renderer, view, *target);
     ASSERT_TRUE(fullIntensity) << fullIntensity.error().message;
@@ -1642,7 +1669,8 @@ TEST_F(OffscreenRenderBackendSystem, ScalesEnvironmentLightingAndOccludesNearbyS
     EXPECT_LE(centerPixel(*disabledEnvironment).at(1), 5U);
 
     view.lights = {
-        panda::DirectionalLight {.direction = {0.0F, 0.0F, -1.0F}, .settings = {.intensity = 2.0F, .shadow = {}}}
+        panda::rendering::DirectionalLight {.direction = {0.0F, 0.0F, -1.0F},
+                                            .settings = {.intensity = 2.0F, .shadow = {}}}
     };
     const auto directOnly = renderOffscreenPixels(activeEngine().getSubmissionManager(), renderer, view, *target);
     ASSERT_TRUE(directOnly) << directOnly.error().message;
@@ -1684,9 +1712,9 @@ TEST_F(OffscreenRenderBackendSystem, ScalesEnvironmentLightingAndOccludesNearbyS
 
     auto occlusionTexture = engine.getResourceManager().createTexture({
         .extent = {1, 1},
-        .format = panda::PixelFormat::Rgba8Unorm,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled,
-        .mipPolicy = panda::TextureMipPolicy::SingleLevel
+        .format = panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled,
+        .mipPolicy = panda::resources::TextureMipPolicy::SingleLevel
     });
     ASSERT_TRUE(occlusionTexture) << occlusionTexture.error().message;
     constexpr auto occlusionPixel = std::array<std::uint8_t, 4> {128U, 255U, 255U, 255U};
@@ -1697,7 +1725,7 @@ TEST_F(OffscreenRenderBackendSystem, ScalesEnvironmentLightingAndOccludesNearbyS
     const auto textureStatus =
         engine.getSubmissionManager().waitCompletion(*textureCompletion, std::chrono::seconds {10});
     ASSERT_TRUE(textureStatus) << textureStatus.error().message;
-    ASSERT_EQ(*textureStatus, panda::WaitStatus::Completed);
+    ASSERT_EQ(*textureStatus, panda::submission::WaitStatus::Completed);
 
     auto mappedSurface = surface;
     mappedSurface.material.occlusionTexture = *occlusionTexture;
@@ -1732,19 +1760,19 @@ TEST_F(OffscreenRenderBackendSystem, RendersSkyboxAndSolidBackgroundForEmptyView
     ASSERT_TRUE(skybox) << skybox.error().message;
     const auto camera = makeSkyboxCamera({0.0F, 0.0F, 3.0F}, {});
     ASSERT_TRUE(camera) << camera.error().message;
-    auto view = panda::RenderView {.camera = *camera,
-                                   .lights = {},
-                                   .meshes = {},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
+    auto view = panda::rendering::RenderView {.camera = *camera,
+                                              .lights = {},
+                                              .meshes = {},
+                                              .environment = {},
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
     view.skybox = *skybox;
     const auto& renderer = activeEngine().getOffscreenRenderer();
     const auto frame = renderer.beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
     });
     ASSERT_TRUE(frame) << frame.error().message;
-    EXPECT_EQ(frame->submission->effectiveSampleCount, panda::SampleCount::One);
+    EXPECT_EQ(frame->submission->effectiveSampleCount, panda::rendering::SampleCount::One);
     const auto pixels = panda::test::rendering::readRenderedImage(activeEngine().getSubmissionManager(),
                                                                   renderer,
                                                                   *target,
@@ -1781,12 +1809,12 @@ TEST_F(OffscreenRenderBackendSystem, SkyboxUsesCameraRotationButIgnoresTranslati
     ASSERT_TRUE(skybox) << skybox.error().message;
     const auto camera = makeSkyboxCamera({0.0F, 0.0F, 3.0F}, {});
     ASSERT_TRUE(camera) << camera.error().message;
-    auto view = panda::RenderView {.camera = *camera,
-                                   .lights = {},
-                                   .meshes = {},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
+    auto view = panda::rendering::RenderView {.camera = *camera,
+                                              .lights = {},
+                                              .meshes = {},
+                                              .environment = {},
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
     view.skybox = *skybox;
     const auto& renderer = activeEngine().getOffscreenRenderer();
     const auto original = renderOffscreenPixels(activeEngine().getSubmissionManager(), renderer, view, *target);
@@ -1820,15 +1848,15 @@ TEST_F(OffscreenRenderBackendSystem, RejectsIncompatibleSkyboxTexture)
     ASSERT_TRUE(target) << target.error().message;
     const auto incompatible = activeEngine().getResourceManager().createTexture({
         .extent = {1, 1},
-        .format = panda::PixelFormat::Rgba8Unorm,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled
+        .format = panda::resources::PixelFormat::Rgba8Unorm,
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled
     });
     if (!incompatible && incompatible.error().code == panda::ErrorCode::Unsupported)
     {
         GTEST_SKIP() << incompatible.error().message;
     }
     ASSERT_TRUE(incompatible) << incompatible.error().message;
-    auto view = panda::RenderView {};
+    auto view = panda::rendering::RenderView {};
     view.skybox = *incompatible;
     const auto rejected = activeEngine().getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
         return frameScope.render(view);
@@ -1845,7 +1873,7 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
     ASSERT_FALSE(zeroExtent);
     EXPECT_EQ(zeroExtent.error().code, panda::ErrorCode::InvalidArgument);
 
-    auto emptyTarget = panda::OffscreenTarget {};
+    auto emptyTarget = panda::rendering::OffscreenTarget {};
     EXPECT_FALSE(emptyTarget.isValid());
     EXPECT_EQ(emptyTarget.getExtent(), glm::uvec2 {});
     EXPECT_FALSE(emptyTarget.isValid());
@@ -1868,7 +1896,7 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
     ASSERT_TRUE(foreignTarget) << foreignTarget.error().message;
     const auto foreignRender =
         activeEngine().getOffscreenRenderer().beginFrame(*foreignTarget).and_then([&](auto&& frameScope) {
-            return frameScope.render(panda::RenderView {});
+            return frameScope.render(panda::rendering::RenderView {});
         });
     ASSERT_FALSE(foreignRender);
     EXPECT_EQ(foreignRender.error().code, panda::ErrorCode::InvalidArgument);
@@ -1879,7 +1907,7 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
     ASSERT_FALSE(foreignReadback);
     EXPECT_EQ(foreignReadback.error().code, panda::ErrorCode::InvalidArgument);
     const auto foreignFrame = other->getOffscreenRenderer().beginFrame(*foreignTarget).and_then([&](auto&& frameScope) {
-        return frameScope.render(panda::RenderView {});
+        return frameScope.render(panda::rendering::RenderView {});
     });
     ASSERT_TRUE(foreignFrame) << foreignFrame.error().message;
 
@@ -1896,7 +1924,7 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
                                                                               {});
     ASSERT_FALSE(unrenderedReadback);
     EXPECT_EQ(unrenderedReadback.error().code, panda::ErrorCode::InvalidArgument);
-    auto invalidView = panda::RenderView {};
+    auto invalidView = panda::rendering::RenderView {};
     invalidView.camera.viewProjection = glm::mat4 {0.0F};
     const auto invalidFrame =
         activeEngine().getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
@@ -1907,17 +1935,18 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
 
     const auto weak = std::weak_ptr {panda::detail::OffscreenTargetResource::getResource(*target)};
     auto copiedTarget = *target;
-    auto assignedTarget = panda::OffscreenTarget {};
+    auto assignedTarget = panda::rendering::OffscreenTarget {};
     assignedTarget = copiedTarget;
     EXPECT_EQ(copiedTarget, *target);
-    EXPECT_EQ(std::hash<panda::OffscreenTarget> {}(copiedTarget), std::hash<panda::OffscreenTarget> {}(*target));
+    EXPECT_EQ(std::hash<panda::rendering::OffscreenTarget> {}(copiedTarget),
+              std::hash<panda::rendering::OffscreenTarget> {}(*target));
     auto movedTarget = std::move(copiedTarget);
     EXPECT_EQ(movedTarget, assignedTarget);
     // The public owner deliberately supports querying its moved-from state.
     // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move,hicpp-invalid-access-moved)
     EXPECT_FALSE(copiedTarget.isValid());
     const auto frame = activeEngine().getOffscreenRenderer().beginFrame(*target).and_then([&](auto&& frameScope) {
-        return frameScope.render(panda::RenderView {});
+        return frameScope.render(panda::rendering::RenderView {});
     });
     ASSERT_TRUE(frame) << frame.error().message;
     const auto foreignCompletionReadback =
@@ -1927,21 +1956,21 @@ TEST_F(OffscreenRenderBackendSystem, ValidatesTargetExtentOwnershipAndLifetime)
                                                   foreignFrame->submission->completion);
     ASSERT_FALSE(foreignCompletionReadback);
     EXPECT_EQ(foreignCompletionReadback.error().code, panda::ErrorCode::InvalidArgument);
-    *target = panda::OffscreenTarget {};
-    EXPECT_EQ(*target, panda::OffscreenTarget {});
+    *target = panda::rendering::OffscreenTarget {};
+    EXPECT_EQ(*target, panda::rendering::OffscreenTarget {});
     EXPECT_FALSE(weak.expired());
-    movedTarget = panda::OffscreenTarget {};
+    movedTarget = panda::rendering::OffscreenTarget {};
     EXPECT_FALSE(movedTarget.isValid());
-    EXPECT_EQ(movedTarget, panda::OffscreenTarget {});
-    EXPECT_EQ(std::hash<panda::OffscreenTarget> {}(movedTarget),
-              std::hash<panda::OffscreenTarget> {}(panda::OffscreenTarget {}));
-    assignedTarget = panda::OffscreenTarget {};
-    EXPECT_EQ(assignedTarget, panda::OffscreenTarget {});
+    EXPECT_EQ(movedTarget, panda::rendering::OffscreenTarget {});
+    EXPECT_EQ(std::hash<panda::rendering::OffscreenTarget> {}(movedTarget),
+              std::hash<panda::rendering::OffscreenTarget> {}(panda::rendering::OffscreenTarget {}));
+    assignedTarget = panda::rendering::OffscreenTarget {};
+    EXPECT_EQ(assignedTarget, panda::rendering::OffscreenTarget {});
     EXPECT_FALSE(weak.expired());
     const auto waited =
         activeEngine().getSubmissionManager().waitCompletion(frame->submission->completion, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
-    EXPECT_EQ(*waited, panda::WaitStatus::Completed);
+    EXPECT_EQ(*waited, panda::submission::WaitStatus::Completed);
     context.reset();
     EXPECT_TRUE(weak.expired());
 }
@@ -1953,7 +1982,7 @@ TEST_F(OffscreenRenderBackendSystem, ReadbackRequestRetainsItsCopyUntilReceivedO
     }),
                                 "Create readback target");
     const auto frame = activeEngine().getOffscreenRenderer().beginFrame(target).and_then([&](auto&& scope) {
-        return scope.render(panda::RenderView {});
+        return scope.render(panda::rendering::RenderView {});
     });
     ASSERT_TRUE(frame) << frame.error().message;
 
@@ -1967,7 +1996,7 @@ TEST_F(OffscreenRenderBackendSystem, ReadbackRequestRetainsItsCopyUntilReceivedO
 
     const auto waited = activeEngine().getSubmissionManager().waitCompletion(completion, std::chrono::seconds {10});
     ASSERT_TRUE(waited) << waited.error().message;
-    ASSERT_EQ(*waited, panda::WaitStatus::Completed);
+    ASSERT_EQ(*waited, panda::submission::WaitStatus::Completed);
     const auto image = request->tryRead();
     ASSERT_TRUE(image) << image.error().message;
     ASSERT_TRUE(*image);
@@ -1978,7 +2007,7 @@ TEST_F(OffscreenRenderBackendSystem, ReadbackRequestRetainsItsCopyUntilReceivedO
     EXPECT_EQ(consumed.error().code, panda::ErrorCode::InvalidArgument);
     EXPECT_TRUE(request->getCompletionPoint().isValid());
 
-    auto abandonedCompletion = panda::CompletionPoint {};
+    auto abandonedCompletion = panda::submission::CompletionPoint {};
     {
         auto abandoned = activeEngine().getOffscreenRenderer().beginReadback(target, frame->submission->completion);
         ASSERT_TRUE(abandoned) << abandoned.error().message;
@@ -1991,7 +2020,7 @@ TEST_F(OffscreenRenderBackendSystem, ReadbackRequestRetainsItsCopyUntilReceivedO
         const auto abandonedWait =
             activeEngine().getSubmissionManager().waitCompletion(abandonedCompletion, std::chrono::seconds {10});
         ASSERT_TRUE(abandonedWait) << abandonedWait.error().message;
-        ASSERT_EQ(*abandonedWait, panda::WaitStatus::Completed);
+        ASSERT_EQ(*abandonedWait, panda::submission::WaitStatus::Completed);
         retry = activeEngine().getOffscreenRenderer().beginReadback(target, frame->submission->completion);
     }
     ASSERT_TRUE(retry) << retry.error().message;
@@ -2000,7 +2029,7 @@ TEST_F(OffscreenRenderBackendSystem, ReadbackRequestRetainsItsCopyUntilReceivedO
     const auto retryWaited =
         activeEngine().getSubmissionManager().waitCompletion(retryCompletion, std::chrono::seconds {10});
     ASSERT_TRUE(retryWaited) << retryWaited.error().message;
-    ASSERT_EQ(*retryWaited, panda::WaitStatus::Completed);
+    ASSERT_EQ(*retryWaited, panda::submission::WaitStatus::Completed);
     const auto retriedImage = movedRequest.tryRead();
     ASSERT_TRUE(retriedImage) << retriedImage.error().message;
     ASSERT_TRUE(*retriedImage);

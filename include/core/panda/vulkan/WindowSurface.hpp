@@ -6,13 +6,13 @@
 /// Window-system boundary used by the Vulkan context.
 
 #include <glm/vec2.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <string>
 #include <vector>
 
 struct ImGuiContext;
 
-namespace panda
+namespace panda::vulkan
 {
 
 /// @brief Window-system operations borrowed by a windowed Engine.

@@ -11,7 +11,7 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/math/Transform.hpp>
 
 namespace
@@ -35,7 +35,7 @@ void expectRotationNear(const glm::quat& actual, const glm::quat& expected)
 
 TEST(SceneTransformMath, ValidateTransformNormalizesLargeFiniteRotation)
 {
-    const panda::Transform transform {
+    const panda::math::Transform transform {
         .position = {1.0F, -2.0F, 3.0F},
         .rotation = glm::quat {1.0e20F, 0.0F, 0.0F, 0.0F},
         .scale = {2.0F, 3.0F, 4.0F}
@@ -47,7 +47,7 @@ TEST(SceneTransformMath, ValidateTransformNormalizesLargeFiniteRotation)
     EXPECT_EQ(validated->first.position, transform.position);
     EXPECT_EQ(validated->first.scale, transform.scale);
     expectRotationNear(validated->first.rotation, glm::quat {1.0F, 0.0F, 0.0F, 0.0F});
-    const auto expected = panda::createModelMatrix({
+    const auto expected = panda::math::createModelMatrix({
         .position = transform.position,
         .rotation = glm::quat {1.0F, 0.0F, 0.0F, 0.0F},
         .scale = transform.scale
@@ -69,13 +69,13 @@ TEST(SceneTransformMath, ValidateTransformRejectsZeroRotation)
 
 TEST(SceneTransformMath, DecomposeTransformPreservesReflectionAndReconstructsMatrix)
 {
-    const panda::Transform transform {
+    const panda::math::Transform transform {
         .position = {4.0F,  -2.0F, 7.0F},
         .rotation = glm::angleAxis(glm::quarter_pi<float>(), glm::vec3 {0.0F,  1.0F,  0.0F}
           ),
         .scale = {-2.0F, 3.0F,  4.0F}
     };
-    const auto matrix = panda::createModelMatrix(transform);
+    const auto matrix = panda::math::createModelMatrix(transform);
     ASSERT_TRUE(matrix);
 
     const auto decomposed = panda::scene::detail::decomposeTransform(*matrix);
@@ -172,7 +172,7 @@ TEST(SceneTransformMath, CheckedInverseRejectsResultOutsideFloatRange)
 TEST(SceneTransformMath, ExtractPoseRotationAcceptsPositiveUniformScale)
 {
     const auto expected = glm::angleAxis(glm::half_pi<float>(), glm::vec3 {0.0F, 1.0F, 0.0F});
-    const auto matrix = panda::createModelMatrix({
+    const auto matrix = panda::math::createModelMatrix({
         .position = {1.0F, 2.0F, 3.0F},
         .rotation = expected,
         .scale = {2.0F, 2.0F, 2.0F}
@@ -188,7 +188,7 @@ TEST(SceneTransformMath, ExtractPoseRotationAcceptsPositiveUniformScale)
 TEST(SceneTransformMath, ExtractPoseRotationRejectsNonUniformScale)
 {
     const auto rotation = glm::angleAxis(glm::quarter_pi<float>(), glm::vec3 {1.0F, 0.0F, 0.0F});
-    const auto nonUniform = panda::createModelMatrix({
+    const auto nonUniform = panda::math::createModelMatrix({
         .rotation = rotation,
         .scale = {2.0F, 3.0F, 2.0F}
     });
@@ -204,7 +204,7 @@ TEST(SceneTransformMath, ExtractPoseRotationRejectsNonUniformScale)
 TEST(SceneTransformMath, ExtractPoseRotationRejectsNegativeUniformScale)
 {
     const auto rotation = glm::angleAxis(glm::quarter_pi<float>(), glm::vec3 {1.0F, 0.0F, 0.0F});
-    const auto reflected = panda::createModelMatrix({
+    const auto reflected = panda::math::createModelMatrix({
         .rotation = rotation,
         .scale = {-2.0F, -2.0F, -2.0F}
     });

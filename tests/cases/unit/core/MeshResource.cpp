@@ -13,7 +13,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Mesh.hpp>
 
 #include "ScopedMock.hpp"
@@ -35,11 +35,13 @@ using testing::Ref;
 using testing::Return;
 using testing::Truly;
 
-auto description(bool indexed = true) -> panda::MeshDesc
+auto description(bool indexed = true) -> panda::resources::MeshDesc
 {
     return {.vertexCount = 3,
             .vertexStrideBytes = 12,
-            .indices = indexed ? std::optional {panda::MeshIndexDesc {.count = 3, .type = panda::MeshIndexType::UInt16}}
+            .indices = indexed ? std::optional {panda::resources::MeshIndexDesc {
+                                     .count = 3,
+                                     .type = panda::resources::MeshIndexType::UInt16}}
                                : std::nullopt,
             .attributes = {}};
 }
@@ -75,9 +77,9 @@ protected:
         pool = MemoryPool::create(physical, device);
     }
 
-    void expectLayout(const panda::MeshDesc& mesh, std::uint64_t vertexSize, std::uint64_t indexSize)
+    void expectLayout(const panda::resources::MeshDesc& mesh, std::uint64_t vertexSize, std::uint64_t indexSize)
     {
-        EXPECT_CALL(layoutMock, create(Truly([&mesh](const panda::MeshDesc& received) noexcept {
+        EXPECT_CALL(layoutMock, create(Truly([&mesh](const panda::resources::MeshDesc& received) noexcept {
                         return received.vertexCount == mesh.vertexCount &&
                                received.vertexStrideBytes == mesh.vertexStrideBytes &&
                                received.indices.has_value() == mesh.indices.has_value();

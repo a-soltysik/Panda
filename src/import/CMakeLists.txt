@@ -2,7 +2,7 @@ panda_add_component(panda_import
     ALIAS Panda::Import
     INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/import"
     SOURCES
-        Importer.cpp
+        Import.cpp
         Environment.cpp
         AssetIo.cpp
         MeshGeometry.cpp
@@ -10,7 +10,7 @@ panda_add_component(panda_import
         MaterialTextures.cpp
         TextureDecoder.cpp
         SceneInstantiation.cpp
-    PUBLIC_HEADERS panda/import/Importer.hpp
+    PUBLIC_HEADERS panda/import/Import.hpp
     PRIVATE_HEADERS AssetIo.hpp AssimpScene.hpp TextureDecoder.hpp
     LIBRARIES PUBLIC Panda::Scene PRIVATE assimp)
 

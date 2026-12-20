@@ -1,6 +1,6 @@
 #pragma once
 
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
 // clang-format off
 #include "VulkanHpp.hpp" // IWYU pragma: keep

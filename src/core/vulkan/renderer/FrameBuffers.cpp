@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -121,8 +121,9 @@ auto shadowViewStride(std::uint64_t alignment) -> std::uint64_t
     return matrixSize + ((effectiveAlignment - (matrixSize % effectiveAlignment)) % effectiveAlignment);
 }
 
-auto makeDrawInstanceData(const DrawInstance& instance, const Material& material, std::uint32_t materialIndex)
-    -> DrawInstanceData
+auto makeDrawInstanceData(const panda::rendering::DrawInstance& instance,
+                          const panda::rendering::Material& material,
+                          std::uint32_t materialIndex) -> DrawInstanceData
 {
     const auto normalMatrix = glm::transpose(glm::inverse(glm::mat3 {instance.modelMatrix}));
     return {
@@ -135,7 +136,7 @@ auto makeDrawInstanceData(const DrawInstance& instance, const Material& material
     };
 }
 
-auto makeFrameUniform(const RenderView& view, std::uint32_t lightCount) -> FrameUniform
+auto makeFrameUniform(const panda::rendering::RenderView& view, std::uint32_t lightCount) -> FrameUniform
 {
     return FrameUniform {
         .viewProjection = view.camera.viewProjection,
@@ -148,7 +149,7 @@ auto makeFrameUniform(const RenderView& view, std::uint32_t lightCount) -> Frame
     };
 }
 
-auto makeDirectionalLightRecord(const DirectionalLight& light,
+auto makeDirectionalLightRecord(const panda::rendering::DirectionalLight& light,
                                 std::uint32_t shadowViewIndex,
                                 std::uint32_t shadowViewCount) -> LightRecord
 {
@@ -163,8 +164,9 @@ auto makeDirectionalLightRecord(const DirectionalLight& light,
     };
 }
 
-auto makePointLightRecord(const PointLight& light, std::uint32_t shadowViewIndex, std::uint32_t shadowViewCount)
-    -> LightRecord
+auto makePointLightRecord(const panda::rendering::PointLight& light,
+                          std::uint32_t shadowViewIndex,
+                          std::uint32_t shadowViewCount) -> LightRecord
 {
     return LightRecord {
         .positionRange = glm::vec4 {light.position, light.settings.rangeMeters},
@@ -177,8 +179,9 @@ auto makePointLightRecord(const PointLight& light, std::uint32_t shadowViewIndex
     };
 }
 
-auto makeSpotLightRecord(const SpotLight& light, std::uint32_t shadowViewIndex, std::uint32_t shadowViewCount)
-    -> LightRecord
+auto makeSpotLightRecord(const panda::rendering::SpotLight& light,
+                         std::uint32_t shadowViewIndex,
+                         std::uint32_t shadowViewCount) -> LightRecord
 {
     return LightRecord {
         .positionRange = glm::vec4 {light.position,                  light.settings.rangeMeters                    },
@@ -192,28 +195,29 @@ auto makeSpotLightRecord(const SpotLight& light, std::uint32_t shadowViewIndex, 
     };
 }
 
-auto makeLightRecord(const Light& light, std::uint32_t shadowViewIndex, std::uint32_t shadowViewCount) -> LightRecord
+auto makeLightRecord(const panda::rendering::Light& light, std::uint32_t shadowViewIndex, std::uint32_t shadowViewCount)
+    -> LightRecord
 {
     return std::visit(
-        ::panda::detail::Overloaded {[=](const DirectionalLight& value) {
+        ::panda::detail::Overloaded {[=](const panda::rendering::DirectionalLight& value) {
                                          return makeDirectionalLightRecord(value, shadowViewIndex, shadowViewCount);
                                      },
-                                     [=](const PointLight& value) {
+                                     [=](const panda::rendering::PointLight& value) {
                                          return makePointLightRecord(value, shadowViewIndex, shadowViewCount);
                                      },
-                                     [=](const SpotLight& value) {
+                                     [=](const panda::rendering::SpotLight& value) {
                                          return makeSpotLightRecord(value, shadowViewIndex, shadowViewCount);
                                      }},
         light);
 }
 
-auto makeMaterialRecord(const MeshDraw& draw) -> MaterialRecord
+auto makeMaterialRecord(const panda::rendering::MeshDraw& draw) -> MaterialRecord
 {
     const auto& material = draw.material;
     return MaterialRecord {
         .metallic = std::clamp(material.metallic, 0.0F, 1.0F),
         .roughness = std::clamp(material.roughness, 0.0F, 1.0F),
-        .isLit = material.model == MaterialModel::Lit ? 1U : 0U,
+        .isLit = material.model == panda::rendering::MaterialModel::Lit ? 1U : 0U,
         .renderFace = static_cast<std::uint32_t>(material.renderFace),
         .alphaCutoff = material.alphaCutoff,
         .hasBaseColorTexture = material.baseColorTexture.isValid() ? 1U : 0U,
@@ -355,8 +359,9 @@ auto FrameBuffers::createUploadBuffer(vk::DeviceSize size, vk::BufferUsageFlagBi
                                                    .memory = ::panda::detail::BufferMemoryIntent::Upload});
 }
 
-auto FrameBuffers::writeFrameUniform(FrameResources& frame, const RenderView& view, std::uint32_t lightCount)
-    -> std::expected<void, Error>
+auto FrameBuffers::writeFrameUniform(FrameResources& frame,
+                                     const panda::rendering::RenderView& view,
+                                     std::uint32_t lightCount) -> std::expected<void, Error>
 {
     const auto uniform = makeFrameUniform(view, lightCount);
     return frame.uniformBuffer->writeMapped(0, std::as_bytes(std::span {&uniform, std::size_t {1}}));
@@ -440,7 +445,8 @@ auto FrameBuffers::ensureMaterialBuffer(FrameResources& frame, std::size_t drawC
                                 vk::BufferUsageFlagBits::eStorageBuffer);
 }
 
-auto FrameBuffers::writeMaterialRecords(FrameResources& frame, const RenderView& view) -> std::expected<void, Error>
+auto FrameBuffers::writeMaterialRecords(FrameResources& frame, const panda::rendering::RenderView& view)
+    -> std::expected<void, Error>
 {
     _materialRecords.clear();
     _materialRecords.reserve(view.meshes.size());
@@ -452,7 +458,8 @@ auto FrameBuffers::writeMaterialRecords(FrameResources& frame, const RenderView&
     return frame.materialBuffer->writeMapped(0, std::as_bytes(std::span {_materialRecords}));
 }
 
-auto FrameBuffers::writeDrawInstanceRecords(FrameResources& frame, const RenderView& view) -> std::expected<void, Error>
+auto FrameBuffers::writeDrawInstanceRecords(FrameResources& frame, const panda::rendering::RenderView& view)
+    -> std::expected<void, Error>
 {
     _meshInstanceRecords.clear();
     frame.meshInstanceOffsets.clear();
@@ -494,8 +501,9 @@ auto FrameBuffers::writeDrawInstanceBuffer(FrameResources& frame) -> std::expect
     return frame.meshInstanceBuffer->writeMapped(0, std::as_bytes(std::span {_meshInstanceRecords}));
 }
 
-auto FrameBuffers::writeLightRecords(FrameResources& frame, const RenderView& view, const ShadowAtlasPlan& plan)
-    -> std::expected<void, Error>
+auto FrameBuffers::writeLightRecords(FrameResources& frame,
+                                     const panda::rendering::RenderView& view,
+                                     const ShadowAtlasPlan& plan) -> std::expected<void, Error>
 {
     if (view.lights.empty())
     {
@@ -534,7 +542,7 @@ auto FrameBuffers::writeShadowRecords(FrameResources& frame,
     return frame.shadowViewBuffer->writeMapped(0, matrices);
 }
 
-auto FrameBuffers::update(std::size_t index, const RenderView& view, const ShadowAtlasPlan& plan)
+auto FrameBuffers::update(std::size_t index, const panda::rendering::RenderView& view, const ShadowAtlasPlan& plan)
     -> std::expected<void, Error>
 {
     auto& frame = _frames.at(index);

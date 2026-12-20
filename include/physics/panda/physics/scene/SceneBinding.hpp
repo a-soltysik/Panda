@@ -4,22 +4,22 @@
 /// Optional adapter between CPU physics bodies and root Scene entities.
 
 #include <optional>
-#include <panda/base/Error.hpp>
-#include <panda/physics/PhysicsWorld.hpp>
+#include <panda/Error.hpp>
+#include <panda/physics/World.hpp>
 #include <panda/scene/Scene.hpp>
 #include <utility>
 #include <vector>
 
-namespace panda::physics
+namespace panda::physics::scene
 {
-/// @brief Synchronizes an explicitly requested PhysicsWorld step to Scene entities.
-/// The Scene and PhysicsWorld must outlive this binding and must not move while it exists.
-/// Calls use the PhysicsWorld's creating thread.
+/// @brief Synchronizes an explicitly requested World step to Scene entities.
+/// The Scene and World must outlive this binding and must not move while it exists.
+/// Calls use the World's creating thread.
 class SceneBinding final
 {
 public:
-    /// @brief Creates a binding or returns InvalidArgument on the wrong PhysicsWorld thread.
-    [[nodiscard]] static auto create(PhysicsWorld& world, panda::scene::Scene& scene) -> Result<SceneBinding>;
+    /// @brief Creates a binding or returns InvalidArgument on the wrong World thread.
+    [[nodiscard]] static auto create(World& world, panda::scene::Scene& scene) -> Result<SceneBinding>;
 
     SceneBinding(const SceneBinding&) = delete;
     auto operator=(const SceneBinding&) -> SceneBinding& = delete;
@@ -57,7 +57,7 @@ private:
         Pose lastPublishedPose;
     };
 
-    SceneBinding(PhysicsWorld& world, panda::scene::Scene& scene);
+    SceneBinding(World& world, panda::scene::Scene& scene);
     [[nodiscard]] auto checkWorld() const -> Result<void>;
     [[nodiscard]] auto getEntryPose(const Entry& entry, const BodyState& state) const -> Result<std::optional<Pose>>;
     [[nodiscard]] auto hasBinding(const Body& body, const panda::scene::Entity& entity) const -> bool;
@@ -67,7 +67,7 @@ private:
     [[nodiscard]] auto preparePoses() -> Result<void>;
     [[nodiscard]] auto publishPoses() -> Result<void>;
 
-    PhysicsWorld* _world {};
+    World* _world {};
     panda::scene::Scene* _scene {};
     std::vector<Entry> _entries;
 };

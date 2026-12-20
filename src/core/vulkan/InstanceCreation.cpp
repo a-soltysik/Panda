@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vk_platform.h>
 #include <vulkan/vulkan.hpp>
@@ -13,7 +13,7 @@
 #include <expected>
 #include <optional>
 #include <panda/EngineOptions.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/vulkan/Error.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
 #include <ranges>
@@ -115,7 +115,7 @@ auto verifyPrerequisites(const vk::raii::Context& loader, const EngineOptions& o
     const auto version = loader.enumerateInstanceVersion();
     if (version.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(version.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(version.result)};
     }
     if (version.value < vk::ApiVersion13)
     {
@@ -130,7 +130,7 @@ auto createInstance(const vk::raii::Context& loader, const vk::InstanceCreateInf
     const auto result = vk::createInstance(&info, nullptr, &instance, *loader.getDispatcher());
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     // Unlike leaf objects, Instance construction uses the handle immediately
     // to load Vulkan functions, so check the result before creating the RAII wrapper.
@@ -172,7 +172,7 @@ auto makeDebugMessenger(const vk::raii::Instance& instance, bool enableValidatio
     return detail::checkedCreation(instance.createDebugUtilsMessengerEXT(validationMessengerCreateInfo()));
 }
 
-auto makeWindowSurface(const WindowSurface* surface, const vk::raii::Instance& instance)
+auto makeWindowSurface(const panda::vulkan::WindowSurface* surface, const vk::raii::Instance& instance)
     -> Result<std::optional<vk::raii::SurfaceKHR>>
 {
     if (surface == nullptr)
@@ -204,8 +204,9 @@ auto makeWindowSurface(const WindowSurface* surface, const vk::raii::Instance& i
     return vk::raii::SurfaceKHR {instance, *created};
 }
 
-auto makeInstanceResources(const vk::raii::Context& loader, const WindowSurface* surface, const EngineOptions& options)
-    -> Result<InstanceResources>
+auto makeInstanceResources(const vk::raii::Context& loader,
+                           const panda::vulkan::WindowSurface* surface,
+                           const EngineOptions& options) -> Result<InstanceResources>
 {
     auto extensions = instanceExtensions(surface, options.enableValidation);
     if (!extensions)
@@ -234,8 +235,9 @@ auto makeInstanceResources(const vk::raii::Context& loader, const WindowSurface*
 }
 }
 
-auto createResources(const vk::raii::Context& loader, const WindowSurface* surface, const EngineOptions& options)
-    -> Result<InstanceResources>
+auto createResources(const vk::raii::Context& loader,
+                     const panda::vulkan::WindowSurface* surface,
+                     const EngineOptions& options) -> Result<InstanceResources>
 {
     if (const auto checked = verifyPrerequisites(loader, options); !checked)
     {

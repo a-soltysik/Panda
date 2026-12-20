@@ -4,16 +4,16 @@
 #include <fstream>
 #include <ios>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/scene/Scene.hpp>
-#include <panda/scene/SceneFile.hpp>
+#include <panda/scene/io/SceneFile.hpp>
 #include <string>
 #include <string_view>
 #include <system_error>
 
 #include "SceneFileAssets.hpp"
 
-namespace panda::scene
+namespace panda::scene::io
 {
 namespace
 {
@@ -91,7 +91,7 @@ auto readSceneFile(const std::filesystem::path& path) -> Result<std::string>
 
 auto saveScene(const Scene& scene, const std::filesystem::path& path) -> Result<void>
 {
-    return detail::encodeSceneFile(scene, path).and_then([&](const auto& json) {
+    return panda::scene::detail::encodeSceneFile(scene, path).and_then([&](const auto& json) {
         return replaceDocumentFile(path, json);
     });
 }
@@ -103,7 +103,7 @@ auto loadScene(const Engine& engine, const std::filesystem::path& path) -> Resul
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Scene load requires a live Engine")};
     }
     return readSceneFile(path).and_then([&](const auto& json) {
-        return detail::decodeSceneFile(engine, path, json);
+        return panda::scene::detail::decodeSceneFile(engine, path, json);
     });
 }
 }

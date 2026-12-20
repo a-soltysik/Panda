@@ -5,13 +5,13 @@
 #include <expected>
 #include <glm/vec2.hpp>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/image/Rgba8Image.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Mesh.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
 #include <panda/submission/CompletionPoint.hpp>
@@ -25,80 +25,84 @@ inline constexpr glm::uvec2 renderExtent {160, 120};
 
 struct SceneMeshes
 {
-    panda::Mesh cube;
-    panda::Mesh ground;
-    panda::Mesh triangle;
-    panda::Texture baseColorMap;
-    panda::Texture metallicRoughnessMap;
-    panda::Texture normalMap;
+    panda::resources::Mesh cube;
+    panda::resources::Mesh ground;
+    panda::resources::Mesh triangle;
+    panda::resources::Texture baseColorMap;
+    panda::resources::Texture metallicRoughnessMap;
+    panda::resources::Texture normalMap;
 };
 
-void verifyCompletion(const panda::Engine& context, panda::CompletionPoint point);
+void verifyCompletion(const panda::Engine& context, panda::submission::CompletionPoint point);
 
-auto readRenderedImage(const panda::SubmissionManager& submissions,
-                       const panda::OffscreenRenderer& renderer,
-                       const panda::OffscreenTarget& target,
-                       panda::CompletionPoint completion) -> panda::Result<panda::Rgba8Image>;
+auto readRenderedImage(const panda::submission::SubmissionManager& submissions,
+                       const panda::rendering::OffscreenRenderer& renderer,
+                       const panda::rendering::OffscreenTarget& target,
+                       panda::submission::CompletionPoint completion) -> panda::Result<panda::image::Rgba8Image>;
 
-auto createTestTarget(const panda::Engine& context) -> panda::Result<panda::OffscreenTarget>;
+auto createTestTarget(const panda::Engine& context) -> panda::Result<panda::rendering::OffscreenTarget>;
 
-void expectInvalidLight(const panda::Engine& context, const panda::OffscreenTarget& target, const panda::Light& light);
+void expectInvalidLight(const panda::Engine& context,
+                        const panda::rendering::OffscreenTarget& target,
+                        const panda::rendering::Light& light);
 
-void expectInvalidPointLightData(const panda::Engine& context, const panda::OffscreenTarget& target);
+void expectInvalidPointLightData(const panda::Engine& context, const panda::rendering::OffscreenTarget& target);
 
-void expectInvalidSpotLightData(const panda::Engine& context, const panda::OffscreenTarget& target);
+void expectInvalidSpotLightData(const panda::Engine& context, const panda::rendering::OffscreenTarget& target);
 
-auto createCompactTriangle(const panda::Engine& context) -> panda::Result<panda::Mesh>;
+auto createCompactTriangle(const panda::Engine& context) -> panda::Result<panda::resources::Mesh>;
 
-auto createSceneTexture(const panda::Engine& context, ::panda::PixelFormat format) -> panda::Result<panda::Texture>;
+auto createSceneTexture(const panda::Engine& context, panda::resources::PixelFormat format)
+    -> panda::Result<panda::resources::Texture>;
 
 void expectInvalidEmissiveMap(const panda::Engine& context,
-                              const panda::OffscreenTarget& target,
-                              const panda::RenderCamera& camera,
-                              const panda::Mesh& mesh,
-                              const panda::Texture& texture);
+                              const panda::rendering::OffscreenTarget& target,
+                              const panda::rendering::RenderCamera& camera,
+                              const panda::resources::Mesh& mesh,
+                              const panda::resources::Texture& texture);
 
 void expectInvalidNormalMap(const panda::Engine& context,
-                            const panda::OffscreenTarget& target,
-                            const panda::RenderCamera& camera,
-                            const panda::Mesh& mesh,
-                            const panda::Texture& texture,
-                            panda::MaterialModel model = panda::MaterialModel::Lit);
+                            const panda::rendering::OffscreenTarget& target,
+                            const panda::rendering::RenderCamera& camera,
+                            const panda::resources::Mesh& mesh,
+                            const panda::resources::Texture& texture,
+                            panda::rendering::MaterialModel model = panda::rendering::MaterialModel::Lit);
 
 void expectInvalidOcclusionMap(const panda::Engine& context,
-                               const panda::OffscreenTarget& target,
-                               const panda::RenderCamera& camera,
-                               const panda::Mesh& mesh,
-                               const panda::Texture& texture,
-                               panda::MaterialModel model = panda::MaterialModel::Lit);
+                               const panda::rendering::OffscreenTarget& target,
+                               const panda::rendering::RenderCamera& camera,
+                               const panda::resources::Mesh& mesh,
+                               const panda::resources::Texture& texture,
+                               panda::rendering::MaterialModel model = panda::rendering::MaterialModel::Lit);
 
-auto finishSceneMeshUpload(const panda::Engine& context, panda::UploadBatch& batch) -> panda::Result<void>;
+auto finishSceneMeshUpload(const panda::Engine& context, panda::submission::UploadBatch& batch) -> panda::Result<void>;
 
-auto writeSceneNormalMap(panda::UploadBatch& batch, const panda::Texture& normalMap) -> panda::Result<void>;
+auto writeSceneNormalMap(panda::submission::UploadBatch& batch, const panda::resources::Texture& normalMap)
+    -> panda::Result<void>;
 
-auto writeSceneTextureMaps(panda::UploadBatch& batch, const SceneMeshes& meshes) -> panda::Result<void>;
+auto writeSceneTextureMaps(panda::submission::UploadBatch& batch, const SceneMeshes& meshes) -> panda::Result<void>;
 
 auto uploadSceneMeshes(const panda::Engine& context,
                        const SceneMeshes& meshes,
-                       const panda::Geometry& cubeGeometry,
-                       const panda::Geometry& groundGeometry) -> panda::Result<void>;
+                       const panda::geometry::Geometry& cubeGeometry,
+                       const panda::geometry::Geometry& groundGeometry) -> panda::Result<void>;
 
 auto createUploadedCubeGroundAndCompactTriangle(const panda::Engine& context) -> panda::Result<SceneMeshes>;
 
 auto normalMapFallbackVertices(bool hasUv) -> std::span<const float>;
 
-auto createNormalMapFallbackMesh(const panda::Engine& context, bool hasUv) -> panda::Result<panda::Mesh>;
+auto createNormalMapFallbackMesh(const panda::Engine& context, bool hasUv) -> panda::Result<panda::resources::Mesh>;
 
-auto makeTestCamera(glm::uvec2 extent) -> panda::Result<panda::RenderCamera>;
+auto makeTestCamera(glm::uvec2 extent) -> panda::Result<panda::rendering::RenderCamera>;
 
-auto makeBlendDraws(const SceneMeshes& meshes) -> std::vector<panda::MeshDraw>;
+auto makeBlendDraws(const SceneMeshes& meshes) -> std::vector<panda::rendering::MeshDraw>;
 
-auto makeFaceDraws(const SceneMeshes& meshes) -> std::vector<panda::MeshDraw>;
+auto makeFaceDraws(const SceneMeshes& meshes) -> std::vector<panda::rendering::MeshDraw>;
 
-auto makeTexturedMaskDraw(const SceneMeshes& meshes) -> panda::MeshDraw;
+auto makeTexturedMaskDraw(const SceneMeshes& meshes) -> panda::rendering::MeshDraw;
 
-auto makeUnlitMaskDraw(const SceneMeshes& meshes) -> panda::MeshDraw;
+auto makeUnlitMaskDraw(const SceneMeshes& meshes) -> panda::rendering::MeshDraw;
 
-auto makeCubeAndGroundView(glm::uvec2 extent, const SceneMeshes& meshes) -> panda::Result<panda::RenderView>;
+auto makeCubeAndGroundView(glm::uvec2 extent, const SceneMeshes& meshes) -> panda::Result<panda::rendering::RenderView>;
 
 }

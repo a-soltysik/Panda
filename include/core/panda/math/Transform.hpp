@@ -10,9 +10,9 @@
 #include <glm/ext/matrix_float4x4.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/vector_float3.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
-namespace panda
+namespace panda::math
 {
 /// @brief Translation, rotation and scale for one object.
 struct Transform

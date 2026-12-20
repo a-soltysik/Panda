@@ -7,38 +7,38 @@
 
 #include <cstdint>
 #include <expected>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
 
 namespace panda::detail
 {
-auto mapPixelFormat(PixelFormat format) -> Result<vk::Format>
+auto mapPixelFormat(panda::resources::PixelFormat format) -> Result<vk::Format>
 {
     switch (format)
     {
-    case PixelFormat::Rgba8Unorm:
+    case panda::resources::PixelFormat::Rgba8Unorm:
         return vk::Format::eR8G8B8A8Unorm;
-    case PixelFormat::Rgba8Srgb:
+    case panda::resources::PixelFormat::Rgba8Srgb:
         return vk::Format::eR8G8B8A8Srgb;
-    case PixelFormat::Bgra8Unorm:
+    case panda::resources::PixelFormat::Bgra8Unorm:
         return vk::Format::eB8G8R8A8Unorm;
-    case PixelFormat::Bgra8Srgb:
+    case panda::resources::PixelFormat::Bgra8Srgb:
         return vk::Format::eB8G8R8A8Srgb;
-    case PixelFormat::Rgba16Float:
+    case panda::resources::PixelFormat::Rgba16Float:
         return vk::Format::eR16G16B16A16Sfloat;
-    case PixelFormat::Undefined:
+    case panda::resources::PixelFormat::Undefined:
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Texture format is undefined")};
     }
     return std::unexpected {makeError(ErrorCode::Unsupported, "Texture format is not in Panda's format catalog")};
 }
 
-auto mapBufferUsage(BufferUsage usage) -> Result<vk::BufferUsageFlags>
+auto mapBufferUsage(panda::resources::BufferUsage usage) -> Result<vk::BufferUsageFlags>
 {
-    constexpr auto transferSource = static_cast<std::uint32_t>(BufferUsage::TransferSource);
-    constexpr auto transferDestination = static_cast<std::uint32_t>(BufferUsage::TransferDestination);
-    constexpr auto storage = static_cast<std::uint32_t>(BufferUsage::Storage);
+    constexpr auto transferSource = static_cast<std::uint32_t>(panda::resources::BufferUsage::TransferSource);
+    constexpr auto transferDestination = static_cast<std::uint32_t>(panda::resources::BufferUsage::TransferDestination);
+    constexpr auto storage = static_cast<std::uint32_t>(panda::resources::BufferUsage::Storage);
     constexpr auto known = transferSource | transferDestination | storage;
     const auto value = static_cast<std::uint32_t>(usage);
     if ((value & ~known) != 0)
@@ -61,10 +61,11 @@ auto mapBufferUsage(BufferUsage usage) -> Result<vk::BufferUsageFlags>
     return mapped;
 }
 
-auto mapTextureUsage(TextureUsage usage) -> Result<vk::ImageUsageFlags>
+auto mapTextureUsage(panda::resources::TextureUsage usage) -> Result<vk::ImageUsageFlags>
 {
-    constexpr auto transferDestination = static_cast<std::uint32_t>(TextureUsage::TransferDestination);
-    constexpr auto sampled = static_cast<std::uint32_t>(TextureUsage::Sampled);
+    constexpr auto transferDestination =
+        static_cast<std::uint32_t>(panda::resources::TextureUsage::TransferDestination);
+    constexpr auto sampled = static_cast<std::uint32_t>(panda::resources::TextureUsage::Sampled);
     constexpr auto known = transferDestination | sampled;
     const auto value = static_cast<std::uint32_t>(usage);
     if ((value & ~known) != 0U)

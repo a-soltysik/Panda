@@ -15,7 +15,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/resources/PixelFormat.hpp>
 #include <panda/resources/Texture.hpp>
@@ -53,43 +53,44 @@ struct ExpectedArrayView
     VkResult result {success};
 };
 
-auto description(panda::PixelFormat format = panda::PixelFormat::Rgba8Unorm) -> panda::TextureDesc
+auto description(panda::resources::PixelFormat format = panda::resources::PixelFormat::Rgba8Unorm)
+    -> panda::resources::TextureDesc
 {
     return {
         .extent = {32, 16},
         .format = format,
-        .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled
+        .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled
     };
 }
 
-auto unsupportedPixelFormat() -> panda::PixelFormat
+auto unsupportedPixelFormat() -> panda::resources::PixelFormat
 {
-    return std::bit_cast<panda::PixelFormat>(std::uint8_t {0xff});
+    return std::bit_cast<panda::resources::PixelFormat>(std::uint8_t {0xff});
 }
 
-auto unsupportedTextureUsage() -> panda::TextureUsage
+auto unsupportedTextureUsage() -> panda::resources::TextureUsage
 {
-    return std::bit_cast<panda::TextureUsage>(std::uint8_t {0x80});
+    return std::bit_cast<panda::resources::TextureUsage>(std::uint8_t {0x80});
 }
 
-auto unsupportedMipPolicy() -> panda::TextureMipPolicy
+auto unsupportedMipPolicy() -> panda::resources::TextureMipPolicy
 {
-    return std::bit_cast<panda::TextureMipPolicy>(std::uint8_t {0xff});
+    return std::bit_cast<panda::resources::TextureMipPolicy>(std::uint8_t {0xff});
 }
 
-auto unsupportedAddressMode() -> panda::TextureAddressMode
+auto unsupportedAddressMode() -> panda::resources::TextureAddressMode
 {
-    return std::bit_cast<panda::TextureAddressMode>(std::uint8_t {0xff});
+    return std::bit_cast<panda::resources::TextureAddressMode>(std::uint8_t {0xff});
 }
 
-auto unsupportedFilterMode() -> panda::TextureFilterMode
+auto unsupportedFilterMode() -> panda::resources::TextureFilterMode
 {
-    return std::bit_cast<panda::TextureFilterMode>(std::uint8_t {0xff});
+    return std::bit_cast<panda::resources::TextureFilterMode>(std::uint8_t {0xff});
 }
 
-auto unsupportedMipmapFilterMode() -> panda::TextureMipmapFilterMode
+auto unsupportedMipmapFilterMode() -> panda::resources::TextureMipmapFilterMode
 {
-    return std::bit_cast<panda::TextureMipmapFilterMode>(std::uint8_t {0xff});
+    return std::bit_cast<panda::resources::TextureMipmapFilterMode>(std::uint8_t {0xff});
 }
 
 auto validImageCreateInfo(const VkImageCreateInfo* info, const VkImage* output) -> bool
@@ -206,7 +207,7 @@ protected:
     }
 
     void expectImage(VkImage image,
-                     const panda::TextureDesc& desc,
+                     const panda::resources::TextureDesc& desc,
                      VkResult result = success,
                      vk::SampleCountFlagBits samples = vk::SampleCountFlagBits::e1)
     {
@@ -330,7 +331,7 @@ protected:
     }
 
     void expectBoundImage(VkImage image,
-                          const panda::TextureDesc& desc = description(),
+                          const panda::resources::TextureDesc& desc = description(),
                           vk::SampleCountFlagBits samples = vk::SampleCountFlagBits::e1)
     {
         const auto nativeDescription = panda::detail::TextureResourceCreateInfo {
@@ -350,32 +351,34 @@ protected:
 TEST(ResourceMappings, MapsOnlyPublicTextureFormatsAndUsages)
 {
     constexpr auto formats = std::array {
-        std::pair {panda::PixelFormat::Rgba8Unorm,  vk::Format::eR8G8B8A8Unorm     },
-        std::pair {panda::PixelFormat::Rgba8Srgb,   vk::Format::eR8G8B8A8Srgb      },
-        std::pair {panda::PixelFormat::Bgra8Unorm,  vk::Format::eB8G8R8A8Unorm     },
-        std::pair {panda::PixelFormat::Bgra8Srgb,   vk::Format::eB8G8R8A8Srgb      },
-        std::pair {panda::PixelFormat::Rgba16Float, vk::Format::eR16G16B16A16Sfloat}
+        std::pair {panda::resources::PixelFormat::Rgba8Unorm,  vk::Format::eR8G8B8A8Unorm     },
+        std::pair {panda::resources::PixelFormat::Rgba8Srgb,   vk::Format::eR8G8B8A8Srgb      },
+        std::pair {panda::resources::PixelFormat::Bgra8Unorm,  vk::Format::eB8G8R8A8Unorm     },
+        std::pair {panda::resources::PixelFormat::Bgra8Srgb,   vk::Format::eB8G8R8A8Srgb      },
+        std::pair {panda::resources::PixelFormat::Rgba16Float, vk::Format::eR16G16B16A16Sfloat}
     };
     for (const auto& [format, native] : formats)
     {
         EXPECT_EQ(*panda::detail::mapPixelFormat(format), native);
     }
-    EXPECT_EQ(panda::detail::mapPixelFormat(panda::PixelFormat::Undefined).error().code,
+    EXPECT_EQ(panda::detail::mapPixelFormat(panda::resources::PixelFormat::Undefined).error().code,
               panda::ErrorCode::InvalidArgument);
     EXPECT_EQ(panda::detail::mapPixelFormat(unsupportedPixelFormat()).error().code, panda::ErrorCode::Unsupported);
 
-    EXPECT_EQ(*panda::detail::mapTextureUsage(panda::TextureUsage::TransferDestination),
+    EXPECT_EQ(*panda::detail::mapTextureUsage(panda::resources::TextureUsage::TransferDestination),
               vk::ImageUsageFlagBits::eTransferDst);
-    EXPECT_EQ(*panda::detail::mapTextureUsage(panda::TextureUsage::Sampled), vk::ImageUsageFlagBits::eSampled);
-    EXPECT_EQ(*panda::detail::mapTextureUsage(panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled),
+    EXPECT_EQ(*panda::detail::mapTextureUsage(panda::resources::TextureUsage::Sampled),
+              vk::ImageUsageFlagBits::eSampled);
+    EXPECT_EQ(*panda::detail::mapTextureUsage(panda::resources::TextureUsage::TransferDestination |
+                                              panda::resources::TextureUsage::Sampled),
               vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled);
-    EXPECT_EQ(*panda::detail::mapTextureUsage(panda::TextureUsage::None), vk::ImageUsageFlags {});
+    EXPECT_EQ(*panda::detail::mapTextureUsage(panda::resources::TextureUsage::None), vk::ImageUsageFlags {});
     EXPECT_EQ(panda::detail::mapTextureUsage(unsupportedTextureUsage()).error().code, panda::ErrorCode::Unsupported);
 }
 
 TEST(Texture, EmptyHandleReportsZeroMipLevels)
 {
-    const auto texture = panda::Texture {};
+    const auto texture = panda::resources::Texture {};
     EXPECT_EQ(texture.getId(), 0U);
     EXPECT_EQ(texture.getMipLevels(), 0U);
 }
@@ -386,16 +389,17 @@ TEST_F(TextureResourceTest, RejectsInvalidDescriptionsBeforeCreatingNativeObject
                 vkGetPhysicalDeviceImageFormatProperties(_, _, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, _, 0, _))
         .Times(0);
     EXPECT_CALL(vulkan, vkCreateImage(_, _, _, _)).Times(0);
-    const auto empty = TextureResource::create(
-        device,
-        *pool,
-        {.extent = {}, .format = panda::PixelFormat::Rgba8Unorm, .usage = panda::TextureUsage::Sampled});
+    const auto empty = TextureResource::create(device,
+                                               *pool,
+                                               {.extent = {},
+                                                .format = panda::resources::PixelFormat::Rgba8Unorm,
+                                                .usage = panda::resources::TextureUsage::Sampled});
     const auto undefined = TextureResource::create(device,
                                                    *pool,
                                                    {
                                                        .extent = {1, 1},
-                                                       .format = panda::PixelFormat::Undefined,
-                                                       .usage = panda::TextureUsage::Sampled
+                                                       .format = panda::resources::PixelFormat::Undefined,
+                                                       .usage = panda::resources::TextureUsage::Sampled
     });
 
     ASSERT_FALSE(empty);
@@ -403,12 +407,13 @@ TEST_F(TextureResourceTest, RejectsInvalidDescriptionsBeforeCreatingNativeObject
     EXPECT_EQ(empty.error().code, panda::ErrorCode::InvalidArgument);
     EXPECT_EQ(undefined.error().code, panda::ErrorCode::InvalidArgument);
 
-    const auto transferOnly = TextureResource::create(device,
-                                                      *pool,
-                                                      {
-                                                          .extent = {1, 1},
-                                                          .format = panda::PixelFormat::Rgba8Unorm,
-                                                          .usage = panda::TextureUsage::TransferDestination
+    const auto transferOnly =
+        TextureResource::create(device,
+                                *pool,
+                                {
+                                    .extent = {1, 1},
+                                    .format = panda::resources::PixelFormat::Rgba8Unorm,
+                                    .usage = panda::resources::TextureUsage::TransferDestination
     });
     ASSERT_FALSE(transferOnly);
     EXPECT_EQ(transferOnly.error().code, panda::ErrorCode::InvalidArgument);
@@ -420,19 +425,19 @@ TEST_F(TextureResourceTest, RejectsUnknownPublicCatalogValuesBeforeCreatingNativ
                 vkGetPhysicalDeviceImageFormatProperties(_, _, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, _, 0, _))
         .Times(0);
     EXPECT_CALL(vulkan, vkCreateImage(_, _, _, _)).Times(0);
-    const auto unknownFormat =
-        TextureResource::create(device,
-                                *pool,
-                                {
-                                    .extent = {1, 1},
-                                    .format = unsupportedPixelFormat(),
-                                    .usage = panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled
+    const auto unknownFormat = TextureResource::create(
+        device,
+        *pool,
+        {
+            .extent = {1, 1},
+            .format = unsupportedPixelFormat(),
+            .usage = panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled
     });
     const auto unknownUsage = TextureResource::create(device,
                                                       *pool,
                                                       {
                                                           .extent = {1, 1},
-                                                          .format = panda::PixelFormat::Rgba8Unorm,
+                                                          .format = panda::resources::PixelFormat::Rgba8Unorm,
                                                           .usage = unsupportedTextureUsage()
     });
 
@@ -456,31 +461,31 @@ TEST_F(TextureResourceTest, RejectsInvalidMipPolicyAndAddressModeBeforeCreatingN
     const auto policy = TextureResource::create(device, *pool, invalidPolicy);
     const auto addressMode = TextureResource::create(device, *pool, invalidAddressMode);
     const auto invalidSamplers = std::array {
-        panda::TextureSamplerDesc {.minFilter = unsupportedFilterMode(),
-                                   .magFilter = std::nullopt,
-                                   .mipmapFilter = std::nullopt,
-                                   .addressModeU = std::nullopt,
-                                   .addressModeV = std::nullopt            },
-        panda::TextureSamplerDesc {.minFilter = std::nullopt,
-                                   .magFilter = unsupportedFilterMode(),
-                                   .mipmapFilter = std::nullopt,
-                                   .addressModeU = std::nullopt,
-                                   .addressModeV = std::nullopt            },
-        panda::TextureSamplerDesc {.minFilter = std::nullopt,
-                                   .magFilter = std::nullopt,
-                                   .mipmapFilter = unsupportedMipmapFilterMode(),
-                                   .addressModeU = std::nullopt,
-                                   .addressModeV = std::nullopt            },
-        panda::TextureSamplerDesc {.minFilter = std::nullopt,
-                                   .magFilter = std::nullopt,
-                                   .mipmapFilter = std::nullopt,
-                                   .addressModeU = unsupportedAddressMode(),
-                                   .addressModeV = std::nullopt            },
-        panda::TextureSamplerDesc {.minFilter = std::nullopt,
-                                   .magFilter = std::nullopt,
-                                   .mipmapFilter = std::nullopt,
-                                   .addressModeU = panda::TextureAddressMode::ClampToEdge,
-                                   .addressModeV = unsupportedAddressMode()}
+        panda::resources::TextureSamplerDesc {.minFilter = unsupportedFilterMode(),
+                                              .magFilter = std::nullopt,
+                                              .mipmapFilter = std::nullopt,
+                                              .addressModeU = std::nullopt,
+                                              .addressModeV = std::nullopt            },
+        panda::resources::TextureSamplerDesc {.minFilter = std::nullopt,
+                                              .magFilter = unsupportedFilterMode(),
+                                              .mipmapFilter = std::nullopt,
+                                              .addressModeU = std::nullopt,
+                                              .addressModeV = std::nullopt            },
+        panda::resources::TextureSamplerDesc {.minFilter = std::nullopt,
+                                              .magFilter = std::nullopt,
+                                              .mipmapFilter = unsupportedMipmapFilterMode(),
+                                              .addressModeU = std::nullopt,
+                                              .addressModeV = std::nullopt            },
+        panda::resources::TextureSamplerDesc {.minFilter = std::nullopt,
+                                              .magFilter = std::nullopt,
+                                              .mipmapFilter = std::nullopt,
+                                              .addressModeU = unsupportedAddressMode(),
+                                              .addressModeV = std::nullopt            },
+        panda::resources::TextureSamplerDesc {.minFilter = std::nullopt,
+                                              .magFilter = std::nullopt,
+                                              .mipmapFilter = std::nullopt,
+                                              .addressModeU = panda::resources::TextureAddressMode::ClampToEdge,
+                                              .addressModeV = unsupportedAddressMode()}
     };
 
     ASSERT_FALSE(policy);
@@ -549,9 +554,9 @@ TEST_F(TextureResourceTest, RejectsExtentBeyondDeviceLimitBeforeCreatingImage)
 
 TEST_F(TextureResourceTest, RejectsCubemapWhenDeviceCannotSupportSixArrayLayers)
 {
-    auto desc = description(panda::PixelFormat::Rgba16Float);
+    auto desc = description(panda::resources::PixelFormat::Rgba16Float);
     desc.extent = {16, 16};
-    desc.type = panda::TextureType::CubeMap;
+    desc.type = panda::resources::TextureType::CubeMap;
     EXPECT_CALL(vulkan,
                 vkGetPhysicalDeviceImageFormatProperties(_,
                                                          _,
@@ -695,30 +700,33 @@ TEST_F(TextureResourceTest, OwnsItsViewImageAndAllocationAndTracksBatchReservati
 
     {
         auto desc = description();
-        desc.sampler = panda::TextureSamplerDesc {.minFilter = panda::TextureFilterMode::Nearest,
-                                                  .magFilter = panda::TextureFilterMode::Linear,
-                                                  .mipmapFilter = panda::TextureMipmapFilterMode::Nearest,
-                                                  .addressModeU = panda::TextureAddressMode::ClampToEdge,
-                                                  .addressModeV = panda::TextureAddressMode::MirroredRepeat};
+        desc.sampler =
+            panda::resources::TextureSamplerDesc {.minFilter = panda::resources::TextureFilterMode::Nearest,
+                                                  .magFilter = panda::resources::TextureFilterMode::Linear,
+                                                  .mipmapFilter = panda::resources::TextureMipmapFilterMode::Nearest,
+                                                  .addressModeU = panda::resources::TextureAddressMode::ClampToEdge,
+                                                  .addressModeV = panda::resources::TextureAddressMode::MirroredRepeat};
         auto created = TextureResource::create(device, *pool, desc);
         ASSERT_TRUE(created);
         EXPECT_EQ((*created)->getExtent(), (vk::Extent2D {.width = 32, .height = 16}));
         EXPECT_EQ((*created)->getFormat(), vk::Format::eR8G8B8A8Unorm);
         EXPECT_EQ((*created)->getUsage(), vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled);
-        EXPECT_EQ((*created)->getPublicFormat(), panda::PixelFormat::Rgba8Unorm);
+        EXPECT_EQ((*created)->getPublicFormat(), panda::resources::PixelFormat::Rgba8Unorm);
         EXPECT_EQ((*created)->getPublicUsage(),
-                  panda::TextureUsage::TransferDestination | panda::TextureUsage::Sampled);
+                  panda::resources::TextureUsage::TransferDestination | panda::resources::TextureUsage::Sampled);
         EXPECT_EQ((*created)->getMipLevels(), 1U);
-        EXPECT_EQ((*created)->getMipPolicy(), panda::TextureMipPolicy::SingleLevel);
+        EXPECT_EQ((*created)->getMipPolicy(), panda::resources::TextureMipPolicy::SingleLevel);
         EXPECT_EQ((*created)->getSpecularEnvironmentSamplesPerTexel(),
                   panda::detail::defaultSpecularEnvironmentSamplesPerTexel);
-        EXPECT_EQ((*created)->getAddressMode(), panda::TextureAddressMode::Repeat);
+        EXPECT_EQ((*created)->getAddressMode(), panda::resources::TextureAddressMode::Repeat);
         ASSERT_TRUE((*created)->getSamplerDescription());
-        EXPECT_EQ((*created)->getSamplerDescription()->minFilter, panda::TextureFilterMode::Nearest);
-        EXPECT_EQ((*created)->getSamplerDescription()->magFilter, panda::TextureFilterMode::Linear);
-        EXPECT_EQ((*created)->getSamplerDescription()->mipmapFilter, panda::TextureMipmapFilterMode::Nearest);
-        EXPECT_EQ((*created)->getSamplerDescription()->addressModeU, panda::TextureAddressMode::ClampToEdge);
-        EXPECT_EQ((*created)->getSamplerDescription()->addressModeV, panda::TextureAddressMode::MirroredRepeat);
+        EXPECT_EQ((*created)->getSamplerDescription()->minFilter, panda::resources::TextureFilterMode::Nearest);
+        EXPECT_EQ((*created)->getSamplerDescription()->magFilter, panda::resources::TextureFilterMode::Linear);
+        EXPECT_EQ((*created)->getSamplerDescription()->mipmapFilter,
+                  panda::resources::TextureMipmapFilterMode::Nearest);
+        EXPECT_EQ((*created)->getSamplerDescription()->addressModeU, panda::resources::TextureAddressMode::ClampToEdge);
+        EXPECT_EQ((*created)->getSamplerDescription()->addressModeV,
+                  panda::resources::TextureAddressMode::MirroredRepeat);
         EXPECT_EQ((*created)->getNative(), vk::Image {image});
 
         const auto firstBatch = panda::core::vulkan::upload::UploadBatchId {1};

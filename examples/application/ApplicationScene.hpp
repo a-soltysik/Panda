@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <optional>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/scene/Scene.hpp>
 
 #include "ApplicationOptions.hpp"

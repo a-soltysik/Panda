@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace panda
+namespace panda::rendering
 {
 /// @brief Common texture filtering choices applied to all built-in material maps in an Engine.
 enum class TextureFilteringPreset : std::uint8_t

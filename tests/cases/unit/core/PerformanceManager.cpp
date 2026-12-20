@@ -13,7 +13,7 @@
 #include <cstring>
 #include <limits>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/PerformanceManager.hpp>
 #include <tuple>
 
@@ -54,7 +54,7 @@ protected:
         EXPECT_CALL(submissionQueue, construct(_, 0)).Times(testing::AnyNumber());
         EXPECT_CALL(submissionQueue, getPoint(_))
             .Times(testing::AnyNumber())
-            .WillRepeatedly(testing::Return(panda::CompletionPoint {}));
+            .WillRepeatedly(testing::Return(panda::submission::CompletionPoint {}));
         EXPECT_CALL(submissionQueue, poll(_))
             .Times(testing::AnyNumber())
             .WillRepeatedly(testing::Return(panda::Result<bool> {true}));
@@ -224,7 +224,7 @@ TEST_F(PerformanceManagerTest, ConvertsReadyTicksToNanosecondsAndLatestDoesNotCo
     const auto latest = manager.getLatestSample();
     ASSERT_TRUE(latest);
     ASSERT_TRUE(latest->has_value());
-    const auto latestSample = latest->value_or(panda::FramePerformanceSample {});
+    const auto latestSample = latest->value_or(panda::rendering::FramePerformanceSample {});
     EXPECT_EQ(latestSample.frameIndex, 0U);
     EXPECT_EQ(latestSample.cpuFrameDuration, std::chrono::nanoseconds {15});
     EXPECT_EQ(latestSample.gpuExecutionDuration, std::chrono::nanoseconds {25});
@@ -235,13 +235,13 @@ TEST_F(PerformanceManagerTest, ConvertsReadyTicksToNanosecondsAndLatestDoesNotCo
     const auto repeated = manager.getLatestSample();
     ASSERT_TRUE(repeated);
     ASSERT_TRUE(repeated->has_value());
-    const auto repeatedSample = repeated->value_or(panda::FramePerformanceSample {});
+    const auto repeatedSample = repeated->value_or(panda::rendering::FramePerformanceSample {});
     EXPECT_EQ(repeatedSample.frameIndex, 0U);
 
     const auto next = manager.takeNextSample();
     ASSERT_TRUE(next);
     ASSERT_TRUE(next->has_value());
-    const auto nextSample = next->value_or(panda::FramePerformanceSample {});
+    const auto nextSample = next->value_or(panda::rendering::FramePerformanceSample {});
     EXPECT_EQ(nextSample.cpuFrameDuration, std::chrono::nanoseconds {15});
     EXPECT_EQ(nextSample.gpuExecutionDuration, std::chrono::nanoseconds {25});
     const auto empty = manager.takeNextSample();
@@ -390,7 +390,7 @@ TEST_F(PerformanceManagerTest, ReusedQuerySlotWaitsForItsNewSubmissionBeforeRead
     const auto oldSample = manager.takeNextSample();
     ASSERT_TRUE(oldSample);
     ASSERT_TRUE(oldSample->has_value());
-    EXPECT_EQ(oldSample->value_or(panda::FramePerformanceSample {}).frameIndex, 0U);
+    EXPECT_EQ(oldSample->value_or(panda::rendering::FramePerformanceSample {}).frameIndex, 0U);
 
     EXPECT_CALL(vulkan, vkCmdResetQueryPool(static_cast<VkCommandBuffer>(command), pool0, 0, 3));
     EXPECT_CALL(vulkan,
@@ -435,7 +435,7 @@ TEST_F(PerformanceManagerTest, KeepsPartiallyAvailableQueriesPendingUntilBothMar
     const auto ready = manager.getLatestSample();
     ASSERT_TRUE(ready);
     ASSERT_TRUE(ready->has_value());
-    const auto readySample = ready->value_or(panda::FramePerformanceSample {});
+    const auto readySample = ready->value_or(panda::rendering::FramePerformanceSample {});
     EXPECT_EQ(readySample.gpuExecutionDuration, std::chrono::nanoseconds {25});
 }
 
@@ -464,7 +464,7 @@ TEST_F(PerformanceManagerTest, AppliesQueueValidBitsWhenTheTimestampCounterWraps
     const auto sample = manager.takeNextSample();
     ASSERT_TRUE(sample);
     ASSERT_TRUE(sample->has_value());
-    const auto sampleValue = sample->value_or(panda::FramePerformanceSample {});
+    const auto sampleValue = sample->value_or(panda::rendering::FramePerformanceSample {});
     EXPECT_EQ(sampleValue.gpuExecutionDuration, std::chrono::nanoseconds {30});
 }
 
@@ -481,7 +481,7 @@ TEST_F(PerformanceManagerTest, DrainsSamplesInFrameOrderAfterOutOfOrderAvailabil
     const auto newest = manager.getLatestSample();
     ASSERT_TRUE(newest);
     ASSERT_TRUE(newest->has_value());
-    const auto newestSample = newest->value_or(panda::FramePerformanceSample {});
+    const auto newestSample = newest->value_or(panda::rendering::FramePerformanceSample {});
     EXPECT_EQ(newestSample.frameIndex, 1U);
 
     expectResults(pool0, {100, 1, 110, 1});

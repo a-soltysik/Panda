@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -235,7 +235,7 @@ auto ToneMappingPass::createSetLayout() -> Result<void>
         *_device.getDispatcher());
     if (layout.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(layout.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(layout.result)};
     }
     _descriptorSetLayout =
         vk::raii::DescriptorSetLayout {_device, static_cast<vk::DescriptorSetLayout::CType>(layout.value)};

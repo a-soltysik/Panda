@@ -30,7 +30,7 @@ struct RunReport
     std::chrono::nanoseconds teardownDuration {};
     std::uint64_t warmupSubmittedFrames {0};
     std::uint64_t measurementSubmittedFrames {0};
-    std::vector<panda::FramePerformanceSample> frameSamples;
+    std::vector<panda::rendering::FramePerformanceSample> frameSamples;
 };
 
 struct DriverReport
@@ -58,8 +58,9 @@ struct Report
     std::uint32_t requestedShadowedLightCount {0};
     std::optional<std::uint32_t> requestedParticleCount;
     panda::EngineOptions::PresentationMode requestedPresentationMode {panda::EngineOptions::PresentationMode::Fifo};
-    panda::SampleCount requestedSampleCount {panda::SampleCount::Four};
-    panda::TextureFilteringPreset requestedTextureFilteringPreset {panda::TextureFilteringPreset::Anisotropic8x};
+    panda::rendering::SampleCount requestedSampleCount {panda::rendering::SampleCount::Four};
+    panda::rendering::TextureFilteringPreset requestedTextureFilteringPreset {
+        panda::rendering::TextureFilteringPreset::Anisotropic8x};
     std::chrono::seconds requestedWarmup {0};
     std::chrono::seconds requestedMeasurement {0};
     std::uint64_t requestedRuns {0};

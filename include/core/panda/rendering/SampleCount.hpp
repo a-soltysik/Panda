@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace panda
+namespace panda::rendering
 {
 /// @brief Requested or effective color and depth sample count.
 enum class SampleCount : std::uint8_t

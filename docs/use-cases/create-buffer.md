@@ -179,7 +179,7 @@ byte-for-byte restoration of pool caches, nor recover a lost device.
 ```cpp
 const auto buffer = panda::expect(engine.getResourceManager().createBuffer({
     .size = 4096,
-    .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination}),
+    .usage = panda::resources::BufferUsage::Storage | panda::resources::BufferUsage::TransferDestination}),
     "Create storage buffer");
 ```
 

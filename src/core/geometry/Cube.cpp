@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <glm/ext/vector_float2.hpp>
 #include <glm/ext/vector_float3.hpp>
-#include <glm/ext/vector_float4.hpp>
 #include <panda/geometry/Cube.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <vector>
@@ -34,24 +33,24 @@ constexpr auto coordinates = std::array {
 constexpr auto faceIndices = std::array {
     std::uint16_t {0}, std::uint16_t {1}, std::uint16_t {2}, std::uint16_t {0}, std::uint16_t {2}, std::uint16_t {3}};
 
-auto createVertex(const Face& face, const glm::vec2& textureCoordinates) -> panda::MeshVertex
+auto createVertex(const Face& face, const glm::vec2& textureCoordinates) -> panda::geometry::MeshVertex
 {
-    auto vertex = panda::MeshVertex {};
-    vertex.normal = face.normal;
-    vertex.uv = textureCoordinates;
-    vertex.tangent = glm::vec4 {face.tangent, 1.0F};
-    vertex.position = (0.5F * face.normal) + ((textureCoordinates.x - 0.5F) * face.tangent) +
-                      ((textureCoordinates.y - 0.5F) * face.bitangent);
-    return vertex;
+    return {
+        .position = (0.5F * face.normal) + ((textureCoordinates.x - 0.5F) * face.tangent) +
+                    ((textureCoordinates.y - 0.5F) * face.bitangent),
+        .normal = face.normal,
+        .uv = textureCoordinates,
+        .tangent = {face.tangent, 1.0F}
+    };
 }
 }
 
-namespace panda
+namespace panda::geometry
 {
 auto createCubeGeometry() -> Geometry
 {
     auto result = Geometry {};
-    result.vertices.resize(faces.size() * coordinates.size());
+    result.vertices.reserve(faces.size() * coordinates.size());
     auto& indices = std::get<std::vector<std::uint16_t>>(result.indices);
     indices.resize(faces.size() * faceIndices.size());
     for (auto faceIndex = std::size_t {0}; faceIndex < faces.size(); ++faceIndex)
@@ -59,7 +58,7 @@ auto createCubeGeometry() -> Geometry
         const auto& face = faces[faceIndex];
         for (auto corner = std::size_t {0}; corner < coordinates.size(); ++corner)
         {
-            result.vertices[(faceIndex * 4) + corner] = createVertex(face, coordinates[corner]);
+            result.vertices.push_back(createVertex(face, coordinates[corner]));
         }
         for (auto index = std::size_t {0}; index < faceIndices.size(); ++index)
         {

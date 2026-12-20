@@ -11,7 +11,7 @@
 #include <expected>
 #include <map>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <vector>
 
 #include "renderer/DescriptorSets.hpp"

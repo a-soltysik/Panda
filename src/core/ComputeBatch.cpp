@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeBatch.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <span>
@@ -13,7 +13,7 @@
 
 #include "ComputeBatchImpl.hpp"
 
-namespace panda
+namespace panda::compute
 {
 ComputeBatch::ComputeBatch(std::unique_ptr<detail::ComputeBatchImpl> implementation)
     : _implementation {std::move(implementation)}
@@ -34,7 +34,7 @@ auto ComputeBatch::dispatch(std::uint32_t x, std::uint32_t y, std::uint32_t z) -
     return _implementation->dispatch(x, y, z);
 }
 
-auto ComputeBatch::submit() -> Result<CompletionPoint>
+auto ComputeBatch::submit() -> Result<panda::submission::CompletionPoint>
 {
     auto submitted = _implementation->submit();
     if (submitted)

@@ -7,14 +7,14 @@
 #include <limits>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeProgram.hpp>
 #include <panda/geometry/Geometry.hpp>
 #include <panda/geometry/VertexLayout.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/resources/Mesh.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 #include <panda/resources/ResourceManager.hpp>
 #include <panda/resources/Texture.hpp>
 #include <ranges>
@@ -31,7 +31,7 @@
 #include "vulkan/resources/memory/MemoryPool.hpp"
 #include "vulkan/upload/UploadManager.hpp"
 
-namespace panda
+namespace panda::resources
 {
 namespace
 {
@@ -72,11 +72,12 @@ auto ResourceManager::createTexture(const TextureDesc& description) const -> Res
         });
 }
 
-auto ResourceManager::createOffscreenTarget(const OffscreenTargetDesc& description) const -> Result<OffscreenTarget>
+auto ResourceManager::createOffscreenTarget(const panda::rendering::OffscreenTargetDesc& description) const
+    -> Result<panda::rendering::OffscreenTarget>
 {
     return createResource<detail::OffscreenTargetResource>(_device, _pool, _uploads, description)
         .transform([](std::shared_ptr<detail::OffscreenTargetResource> resource) {
-            return OffscreenTarget {std::move(resource)};
+            return panda::rendering::OffscreenTarget {std::move(resource)};
         });
 }
 
@@ -88,7 +89,7 @@ auto ResourceManager::createMesh(const MeshDesc& description) const -> Result<Me
         });
 }
 
-auto ResourceManager::createMeshForGeometry(const Geometry& geometry) const -> Result<Mesh>
+auto ResourceManager::createMeshForGeometry(const panda::geometry::Geometry& geometry) const -> Result<Mesh>
 {
     if (geometry.indices.valueless_by_exception() ||
         geometry.vertices.size() > std::numeric_limits<std::uint32_t>::max())
@@ -111,44 +112,49 @@ auto ResourceManager::createMeshForGeometry(const Geometry& geometry) const -> R
         indexDescription = MeshIndexDesc {.count = static_cast<std::uint32_t>(indexCount), .type = indexType};
     }
     return createMesh({.vertexCount = static_cast<std::uint32_t>(geometry.vertices.size()),
-                       .vertexStrideBytes = standardMeshVertexStrideBytes,
+                       .vertexStrideBytes = geometry::standardMeshVertexStrideBytes,
                        .indices = indexDescription,
-                       .attributes = std::ranges::to<std::vector<VertexAttribute>>(standardMeshVertexAttributes)});
+                       .attributes = std::ranges::to<std::vector<geometry::VertexAttribute>>(
+                           geometry::standardMeshVertexAttributes)});
 }
 
-auto ResourceManager::createGraphicsProgram(const GraphicsProgramDesc& description) const -> Result<GraphicsProgram>
+auto ResourceManager::createGraphicsProgram(const panda::rendering::GraphicsProgramDesc& description) const
+    -> Result<panda::rendering::GraphicsProgram>
 {
-    return GraphicsProgram::create(_device, description);
+    return panda::rendering::GraphicsProgram::create(_device, description);
 }
 
-auto ResourceManager::createComputeProgram(const ComputeProgramDesc& description) const -> Result<ComputeProgram>
+auto ResourceManager::createComputeProgram(const panda::compute::ComputeProgramDesc& description) const
+    -> Result<panda::compute::ComputeProgram>
 {
-    return ComputeProgram::create(_device,
-                                  _pool.getPhysicalDevice().getProperties().limits.maxPushConstantsSize,
-                                  description);
+    return panda::compute::ComputeProgram::create(_device,
+                                                  _pool.getPhysicalDevice().getProperties().limits.maxPushConstantsSize,
+                                                  description);
 }
 
-auto ResourceManager::reloadGraphicsProgram(const GraphicsProgram& program,
-                                            const GraphicsProgramDesc& description) const -> Result<void>
+auto ResourceManager::reloadGraphicsProgram(const panda::rendering::GraphicsProgram& program,
+                                            const panda::rendering::GraphicsProgramDesc& description) const
+    -> Result<void>
 {
     const auto current = program.snapshot();
     if (!current || current->device != &_device)
     {
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Shader program belongs to another Engine")};
     }
-    return GraphicsProgram::create(_device, description).and_then([&](const auto& replacement) -> Result<void> {
-        const auto next = replacement.snapshot();
-        if (current->vertexInput != next->vertexInput ||
-            !core::vulkan::renderer::sameShaderProgramInterface(current->camera,
-                                                                current->shadow,
-                                                                next->camera,
-                                                                next->shadow))
-        {
-            return std::unexpected {
-                makeError(ErrorCode::InvalidArgument, "Shader program reload changes its reflected interface")};
-        }
-        program._identity->current = next;
-        return {};
-    });
+    return panda::rendering::GraphicsProgram::create(_device, description)
+        .and_then([&](const auto& replacement) -> Result<void> {
+            const auto next = replacement.snapshot();
+            if (current->vertexInput != next->vertexInput ||
+                !rendering::detail::sameShaderProgramInterface(current->camera,
+                                                               current->shadow,
+                                                               next->camera,
+                                                               next->shadow))
+            {
+                return std::unexpected {
+                    makeError(ErrorCode::InvalidArgument, "Shader program reload changes its reflected interface")};
+            }
+            program._identity->current = next;
+            return {};
+        });
 }
 }

@@ -6,13 +6,13 @@
 #include <optional>
 #include <string>
 
-namespace panda
+namespace panda::diagnostics
 {
 /// @brief Hardware information about the machine running Panda.
 struct HostInfo
 {
     /// Human-readable CPU model, or empty when the operating system does not provide it.
-    std::optional<std::string> cpuModel;
+    std::optional<std::string> cpuModel {};
 };
 
 /// @brief Reads host hardware information supported by the current platform.

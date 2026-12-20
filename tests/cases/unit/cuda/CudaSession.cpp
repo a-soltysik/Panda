@@ -4,7 +4,7 @@
 
 #include <cstring>
 #include <panda/DeviceUuid.hpp>
-#include <panda/cuda/CudaSession.hpp>
+#include <panda/cuda/Session.hpp>
 #include <span>
 
 #include "FakeHandle.hpp"
@@ -16,7 +16,7 @@ namespace
 using panda::test::fakeHandle;
 }
 
-TEST(CudaSession, CreatesAndClosesFromTemporaryUuidWithoutEngine)
+TEST(Session, CreatesAndClosesFromTemporaryUuidWithoutEngine)
 {
     auto cudaRuntime = panda::test::ScopedMock<panda::test::CudaRuntimeMock> {};
     static constexpr auto uuid = panda::DeviceUuid {1, 2, 3};
@@ -33,7 +33,7 @@ TEST(CudaSession, CreatesAndClosesFromTemporaryUuidWithoutEngine)
         .WillOnce(testing::DoAll(testing::SetArgPointee<0>(stream), testing::Return(cudaSuccess)));
     EXPECT_CALL(cudaRuntime, cudaStreamDestroy(stream)).WillOnce(testing::Return(cudaSuccess));
 
-    auto session = panda::cuda::CudaSession::create(panda::DeviceUuid {1, 2, 3});
+    auto session = panda::cuda::Session::create(panda::DeviceUuid {1, 2, 3});
     ASSERT_TRUE(session) << session.error().message;
     EXPECT_TRUE(session->close());
 }

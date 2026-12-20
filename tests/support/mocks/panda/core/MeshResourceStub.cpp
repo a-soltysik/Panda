@@ -4,7 +4,7 @@
 
 #include <expected>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Mesh.hpp>
 #include <utility>
 
@@ -17,13 +17,14 @@
 
 namespace panda::detail
 {
-auto MeshResource::getResource(const Mesh& mesh) -> const std::shared_ptr<MeshResource>&
+auto MeshResource::getResource(const panda::resources::Mesh& mesh) -> const std::shared_ptr<MeshResource>&
 {
     return mesh._resource;
 }
 
-auto MeshResource::create(const vk::raii::Device& device, mesh_resources::MemoryPool& pool, const MeshDesc& description)
-    -> Result<std::shared_ptr<MeshResource>>
+auto MeshResource::create(const vk::raii::Device& device,
+                          mesh_resources::MemoryPool& pool,
+                          const panda::resources::MeshDesc& description) -> Result<std::shared_ptr<MeshResource>>
 {
     auto& mock = test::ScopedMock<test::MeshResourceMock>::getActiveMock();
     auto plan = mock.create(device, pool, description);

@@ -13,7 +13,7 @@
 #include <limits>
 #include <map>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <ranges>
 #include <span>
 #include <string>

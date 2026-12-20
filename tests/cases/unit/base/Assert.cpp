@@ -6,7 +6,7 @@
 #include <memory>
 #include <optional>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <source_location>
 #include <string>
 #include <string_view>

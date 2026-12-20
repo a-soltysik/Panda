@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Texture.hpp>
 #include <vector>
 
@@ -34,13 +34,15 @@ namespace texture_upload = ::panda::core::vulkan::upload;
 class TextureResource final
 {
 public:
-    [[nodiscard]] static auto getResource(const Texture& texture) -> const std::shared_ptr<TextureResource>&;
+    [[nodiscard]] static auto getResource(const panda::resources::Texture& texture)
+        -> const std::shared_ptr<TextureResource>&;
     [[nodiscard]] static auto create(const vk::raii::Device& device,
                                      texture_resources::MemoryPool& pool,
-                                     const TextureDesc& description) -> Result<std::shared_ptr<TextureResource>>;
+                                     const panda::resources::TextureDesc& description)
+        -> Result<std::shared_ptr<TextureResource>>;
     [[nodiscard]] static auto create(const vk::raii::Device& device,
                                      texture_resources::MemoryPool& pool,
-                                     const TextureDesc& description,
+                                     const panda::resources::TextureDesc& description,
                                      vk::SampleCountFlagBits samples) -> Result<std::shared_ptr<TextureResource>>;
     [[nodiscard]] static auto createNative(const vk::raii::Device& device,
                                            texture_resources::MemoryPool& pool,
@@ -50,15 +52,16 @@ public:
     [[nodiscard]] auto getExtent() const -> vk::Extent2D;
     [[nodiscard]] auto getFormat() const -> vk::Format;
     [[nodiscard]] auto getUsage() const -> vk::ImageUsageFlags;
-    [[nodiscard]] auto getPublicFormat() const -> PixelFormat;
-    [[nodiscard]] auto getPublicType() const -> TextureType;
-    [[nodiscard]] auto getPublicUsage() const -> TextureUsage;
+    [[nodiscard]] auto getPublicFormat() const -> panda::resources::PixelFormat;
+    [[nodiscard]] auto getPublicType() const -> panda::resources::TextureType;
+    [[nodiscard]] auto getPublicUsage() const -> panda::resources::TextureUsage;
 
     [[nodiscard]] auto getMipLevels() const noexcept -> std::uint32_t;
-    [[nodiscard]] auto getMipPolicy() const noexcept -> TextureMipPolicy;
+    [[nodiscard]] auto getMipPolicy() const noexcept -> panda::resources::TextureMipPolicy;
     [[nodiscard]] auto getSpecularEnvironmentSamplesPerTexel() const noexcept -> std::uint32_t;
-    [[nodiscard]] auto getAddressMode() const noexcept -> TextureAddressMode;
-    [[nodiscard]] auto getSamplerDescription() const noexcept -> const std::optional<TextureSamplerDesc>&;
+    [[nodiscard]] auto getAddressMode() const noexcept -> panda::resources::TextureAddressMode;
+    [[nodiscard]] auto getSamplerDescription() const noexcept
+        -> const std::optional<panda::resources::TextureSamplerDesc>&;
 
     [[nodiscard]] auto getNative() const -> vk::Image;
     [[nodiscard]] auto getNativeView() const -> vk::ImageView;
@@ -100,13 +103,13 @@ private:
     vk::ImageUsageFlags _usage;
     vk::SampleCountFlagBits _samples;
     std::uint32_t _mipLevels {1};
-    PixelFormat _publicFormat {PixelFormat::Undefined};
-    TextureType _publicType {TextureType::Texture2D};
-    TextureUsage _publicUsage {TextureUsage::None};
-    TextureMipPolicy _mipPolicy {TextureMipPolicy::SingleLevel};
+    panda::resources::PixelFormat _publicFormat {panda::resources::PixelFormat::Undefined};
+    panda::resources::TextureType _publicType {panda::resources::TextureType::Texture2D};
+    panda::resources::TextureUsage _publicUsage {panda::resources::TextureUsage::None};
+    panda::resources::TextureMipPolicy _mipPolicy {panda::resources::TextureMipPolicy::SingleLevel};
     std::uint32_t _specularEnvironmentSamplesPerTexel {defaultSpecularEnvironmentSamplesPerTexel};
-    TextureAddressMode _addressMode {TextureAddressMode::Repeat};
-    std::optional<TextureSamplerDesc> _samplerDescription;
+    panda::resources::TextureAddressMode _addressMode {panda::resources::TextureAddressMode::Repeat};
+    std::optional<panda::resources::TextureSamplerDesc> _samplerDescription;
     std::optional<SceneAssetOrigin> _origin;
     std::optional<texture_upload::UploadBatchId> _uploadBatchId;
     bool _uploaded {false};

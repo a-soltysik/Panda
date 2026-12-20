@@ -3,7 +3,7 @@
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
 namespace panda::test
 {

@@ -13,7 +13,7 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/matrix.hpp>
 #include <numbers>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/math/Projection.hpp>
 #include <panda/rendering/RenderView.hpp>
 
@@ -21,6 +21,11 @@
 
 namespace panda::core::vulkan::renderer
 {
+using panda::rendering::DirectionalLight;
+using panda::rendering::PointLight;
+using panda::rendering::RenderCamera;
+using panda::rendering::SpotLight;
+
 namespace
 {
 using panda::detail::isFinite;
@@ -61,7 +66,7 @@ auto buildPerspectiveShadowView(const PerspectiveShadowViewDescription& descript
     }
     const auto nearPlane = std::min(localShadowNearPlaneLimit, description.range * localShadowNearRangeRatio);
     const auto projection =
-        createPerspectiveProjection(description.fieldOfViewRadians, 1.0F, nearPlane, description.range);
+        panda::math::createPerspectiveProjection(description.fieldOfViewRadians, 1.0F, nearPlane, description.range);
     if (!projection)
     {
         return std::unexpected {projection.error()};
@@ -75,7 +80,8 @@ auto buildPerspectiveShadowView(const PerspectiveShadowViewDescription& descript
     return viewProjection;
 }
 
-auto buildPointShadowView(const PointLight& light, glm::vec3 direction, glm::vec3 up) -> std::expected<glm::mat4, Error>
+auto buildPointShadowView(const panda::rendering::PointLight& light, glm::vec3 direction, glm::vec3 up)
+    -> std::expected<glm::mat4, Error>
 {
     return buildPerspectiveShadowView({.position = light.position,
                                        .direction = direction,
@@ -84,7 +90,7 @@ auto buildPointShadowView(const PointLight& light, glm::vec3 direction, glm::vec
                                        .range = light.settings.rangeMeters});
 }
 
-auto cameraForward(const RenderCamera& camera) -> std::expected<glm::vec3, Error>
+auto cameraForward(const panda::rendering::RenderCamera& camera) -> std::expected<glm::vec3, Error>
 {
     const auto inverseViewProjection = glm::inverse(camera.viewProjection);
     const auto nearCenter = inverseViewProjection * glm::vec4 {0.0F, 0.0F, 0.0F, 1.0F};
@@ -123,7 +129,7 @@ auto buildDirectionalShadowMatrix(glm::vec3 cameraPosition,
     static constexpr auto shadowDepth = 40.0F;
     const auto center = cameraPosition + forward * (coverageMeters * shadowCenterRatio);
     const auto eye = center - direction * shadowDepth;
-    const auto projection = createOrthographicProjection(coverageMeters, 1.0F, 0.1F, 80.0F);
+    const auto projection = panda::math::createOrthographicProjection(coverageMeters, 1.0F, 0.1F, 80.0F);
     if (!projection)
     {
         return std::unexpected {projection.error()};
@@ -137,8 +143,8 @@ auto buildDirectionalShadowMatrix(glm::vec3 cameraPosition,
 }
 }
 
-auto createDirectionalShadowView(const RenderCamera& camera, const DirectionalLight& light)
-    -> std::expected<glm::mat4, Error>
+auto createDirectionalShadowView(const panda::rendering::RenderCamera& camera,
+                                 const panda::rendering::DirectionalLight& light) -> std::expected<glm::mat4, Error>
 {
     const auto direction = normalizedDirection(light.direction);
     if (!direction)
@@ -154,7 +160,7 @@ auto createDirectionalShadowView(const RenderCamera& camera, const DirectionalLi
     return buildDirectionalShadowMatrix(camera.position, *forward, *direction, light.settings.shadowCoverageMeters);
 }
 
-auto createSpotShadowView(const SpotLight& light) -> std::expected<glm::mat4, Error>
+auto createSpotShadowView(const panda::rendering::SpotLight& light) -> std::expected<glm::mat4, Error>
 {
     const auto direction = normalizedDirection(light.direction);
     if (!direction)
@@ -174,7 +180,7 @@ auto createSpotShadowView(const SpotLight& light) -> std::expected<glm::mat4, Er
                                        .range = light.settings.rangeMeters});
 }
 
-auto createPointShadowViews(const PointLight& light)
+auto createPointShadowViews(const panda::rendering::PointLight& light)
     -> std::expected<std::array<glm::mat4, pointShadowFaceCount>, Error>
 {
     static constexpr auto directions = std::array {

@@ -11,7 +11,7 @@
 #include <expected>
 #include <iterator>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeResources.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <panda/vulkan/Error.hpp>
@@ -37,7 +37,7 @@ namespace vulkan_detail = ::panda::core::vulkan::detail;
 
 ComputeCommand::ComputeCommand(const vk::raii::Device& device,
                                std::shared_ptr<const ComputeProgramState> program,
-                               ComputeResources resources,
+                               panda::compute::ComputeResources resources,
                                std::vector<std::shared_ptr<BufferResource>> buffers)
     : _device {device},
       _program {std::move(program)},
@@ -91,7 +91,7 @@ auto ComputeCommand::createCommandBuffer(std::uint32_t queueFamily) -> Result<vo
     auto commands = _device.allocateCommandBuffers(allocation);
     if (commands.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(commands.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(commands.result)};
     }
     _command = std::move(commands.value.front());
     return {};
@@ -129,7 +129,8 @@ auto ComputeCommand::recordBindings() -> Result<void>
     for (std::size_t index = 0; index < _program->descriptors.size(); ++index)
     {
         const auto& descriptor = _program->descriptors.at(index);
-        const auto binding = std::ranges::find(_resources.getBindings(), descriptor.name, &ComputeBufferBinding::name);
+        const auto binding =
+            std::ranges::find(_resources.getBindings(), descriptor.name, &panda::compute::ComputeBufferBinding::name);
         buffers.push_back({.buffer = _buffers.at(index)->getNative(),
                            .offset = binding->range.offsetBytes,
                            .range = binding->range.sizeBytes});
@@ -149,7 +150,7 @@ auto ComputeCommand::begin() -> Result<void>
         _command.begin(vk::CommandBufferBeginInfo {.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
     if (begun != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(begun)};
+        return std::unexpected {panda::vulkan::makeVulkanError(begun)};
     }
     _command.bindPipeline(vk::PipelineBindPoint::eCompute, *_program->pipeline);
     if (!_descriptorSets.empty())
@@ -188,7 +189,8 @@ auto ComputeCommand::setPushConstants(std::span<const std::byte> bytes) -> Resul
 auto ComputeCommand::end() -> Result<void>
 {
     const auto ended = _command.end();
-    return ended == vk::Result::eSuccess ? Result<void> {} : Result<void> {std::unexpected {makeVulkanError(ended)}};
+    return ended == vk::Result::eSuccess ? Result<void> {}
+                                         : Result<void> {std::unexpected {panda::vulkan::makeVulkanError(ended)}};
 }
 
 auto ComputeCommand::recordMemoryBarrier(vk::PipelineStageFlags2 sourceStage,

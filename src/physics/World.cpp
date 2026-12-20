@@ -12,10 +12,10 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <panda/Error.hpp>
 #include <panda/Overloaded.hpp>
-#include <panda/base/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/physics/PhysicsWorld.hpp>
+#include <panda/physics/World.hpp>
 #include <span>
 #include <string>
 #include <thread>
@@ -204,7 +204,7 @@ auto addBody(detail::PhysicsWorldState& state, const BodyDesc& description, Pose
 {
     if (state.bodyCount >= state.maximumBodyCount)
     {
-        return std::unexpected(makeError(ErrorCode::ResourceExhausted, "PhysicsWorld body limit has been reached"));
+        return std::unexpected(makeError(ErrorCode::ResourceExhausted, "World body limit has been reached"));
     }
     const auto slotIndex = state.freeSlots.empty() ? state.slots.size() : state.freeSlots.back();
     if (state.freeSlots.empty())
@@ -273,11 +273,11 @@ private:
 auto moveWorldState(std::shared_ptr<detail::PhysicsWorldState>& state, bool updating)
     -> std::shared_ptr<detail::PhysicsWorldState>
 {
-    expect(!updating, "Cannot move a PhysicsWorld during an update");
+    expect(!updating, "Cannot move a World during an update");
     return std::move(state);
 }
 
-auto invokeStepCallback(const PhysicsWorld::StepCallback& callback) -> Result<void>
+auto invokeStepCallback(const World::StepCallback& callback) -> Result<void>
 {
     try
     {
@@ -495,17 +495,17 @@ auto Body::operator==(const Body& other) const noexcept -> bool
     return sameWorld && _slot == other._slot && _generation == other._generation;
 }
 
-auto PhysicsWorld::checkThread() const -> Result<void>
+auto World::checkThread() const -> Result<void>
 {
-    expect(_state != nullptr, "Cannot use a moved-from PhysicsWorld");
+    expect(_state != nullptr, "Cannot use a moved-from World");
     if (std::this_thread::get_id() != _state->ownerThread)
     {
-        return std::unexpected(invalid("PhysicsWorld calls must use the creating thread"));
+        return std::unexpected(invalid("World calls must use the creating thread"));
     }
     return {};
 }
 
-auto PhysicsWorld::resolve(const Body& body) -> Result<detail::BodyData*>
+auto World::resolve(const Body& body) -> Result<detail::BodyData*>
 {
     const auto slot = resolveSlot(body);
     if (!slot)
@@ -515,7 +515,7 @@ auto PhysicsWorld::resolve(const Body& body) -> Result<detail::BodyData*>
     return bodyData(_state->slots.at(*slot).data);
 }
 
-auto PhysicsWorld::resolve(const Body& body) const -> Result<const detail::BodyData*>
+auto World::resolve(const Body& body) const -> Result<const detail::BodyData*>
 {
     const auto slot = resolveSlot(body);
     if (!slot)
@@ -526,7 +526,7 @@ auto PhysicsWorld::resolve(const Body& body) const -> Result<const detail::BodyD
     return bodyData(data);
 }
 
-auto PhysicsWorld::resolveSlot(const Body& body) const -> Result<std::size_t>
+auto World::resolveSlot(const Body& body) const -> Result<std::size_t>
 {
     if (auto checked = checkThread(); !checked)
     {
@@ -534,7 +534,7 @@ auto PhysicsWorld::resolveSlot(const Body& body) const -> Result<std::size_t>
     }
     if (body._world.lock() != _state->identity || body._slot >= _state->slots.size())
     {
-        return std::unexpected(invalid("Body does not belong to this live PhysicsWorld"));
+        return std::unexpected(invalid("Body does not belong to this live World"));
     }
     const auto& slot = _state->slots.at(body._slot);
     const auto* data = bodyData(slot.data);
@@ -545,7 +545,7 @@ auto PhysicsWorld::resolveSlot(const Body& body) const -> Result<std::size_t>
     return body._slot;
 }
 
-auto PhysicsWorld::makeBody(std::size_t slotIndex) const -> Body
+auto World::makeBody(std::size_t slotIndex) const -> Body
 {
     auto body = Body {};
     body._world = _state->identity;
@@ -554,38 +554,38 @@ auto PhysicsWorld::makeBody(std::size_t slotIndex) const -> Body
     return body;
 }
 
-PhysicsWorld::PhysicsWorld()
+World::World()
     : _state {std::make_shared<detail::PhysicsWorldState>()}
 {
 }
 
-PhysicsWorld::PhysicsWorld(PhysicsWorld&& other) noexcept
+World::World(World&& other) noexcept
     : _state {moveWorldState(other._state, other._updating)}
 {
 }
 
-auto PhysicsWorld::operator=(PhysicsWorld&& other) noexcept -> PhysicsWorld&
+auto World::operator=(World&& other) noexcept -> World&
 {
     if (this != &other)
     {
-        expect(!_updating, "Cannot replace a PhysicsWorld during an update");
-        expect(!other._updating, "Cannot move a PhysicsWorld during an update");
+        expect(!_updating, "Cannot replace a World during an update");
+        expect(!other._updating, "Cannot move a World during an update");
         _state = std::move(other._state);
     }
     return *this;
 }
 
-PhysicsWorld::~PhysicsWorld()
+World::~World()
 {
-    expect(!_updating, "Cannot destroy a PhysicsWorld during an update");
+    expect(!_updating, "Cannot destroy a World during an update");
 }
 
-auto PhysicsWorld::isValid() const noexcept -> bool
+auto World::isValid() const noexcept -> bool
 {
     return _state != nullptr;
 }
 
-auto PhysicsWorld::createBody(const BodyDesc& description) -> Result<Body>
+auto World::createBody(const BodyDesc& description) -> Result<Body>
 {
     if (auto check = checkThread(); !check)
     {
@@ -604,7 +604,7 @@ auto PhysicsWorld::createBody(const BodyDesc& description) -> Result<Body>
     return makeBody(*slot);
 }
 
-auto PhysicsWorld::destroyBody(const Body& body) -> Result<void>
+auto World::destroyBody(const Body& body) -> Result<void>
 {
     auto resolved = resolve(body);
     if (!resolved)
@@ -623,7 +623,7 @@ auto PhysicsWorld::destroyBody(const Body& body) -> Result<void>
     return {};
 }
 
-auto PhysicsWorld::getBodyState(const Body& body) const -> Result<BodyState>
+auto World::getBodyState(const Body& body) const -> Result<BodyState>
 {
     const auto resolved = resolve(body);
     if (!resolved)
@@ -638,7 +638,7 @@ auto PhysicsWorld::getBodyState(const Body& body) const -> Result<BodyState>
                       .angularVelocity = data.angularVelocity};
 }
 
-auto PhysicsWorld::setLinearVelocity(const Body& body, glm::vec3 velocity) -> Result<void>
+auto World::setLinearVelocity(const Body& body, glm::vec3 velocity) -> Result<void>
 {
     auto resolved = resolve(body);
     if (!resolved)
@@ -654,7 +654,7 @@ auto PhysicsWorld::setLinearVelocity(const Body& body, glm::vec3 velocity) -> Re
     return {};
 }
 
-auto PhysicsWorld::applyForce(const Body& body, glm::vec3 force) -> Result<void>
+auto World::applyForce(const Body& body, glm::vec3 force) -> Result<void>
 {
     auto resolved = resolve(body);
     if (!resolved)
@@ -675,7 +675,7 @@ auto PhysicsWorld::applyForce(const Body& body, glm::vec3 force) -> Result<void>
     return {};
 }
 
-auto PhysicsWorld::applyImpulse(const Body& body, glm::vec3 impulse) -> Result<void>
+auto World::applyImpulse(const Body& body, glm::vec3 impulse) -> Result<void>
 {
     auto resolved = resolve(body);
     if (!resolved)
@@ -696,7 +696,7 @@ auto PhysicsWorld::applyImpulse(const Body& body, glm::vec3 impulse) -> Result<v
     return {};
 }
 
-auto PhysicsWorld::teleport(const Body& body, Pose pose, TeleportVelocity velocity) -> Result<void>
+auto World::teleport(const Body& body, Pose pose, TeleportVelocity velocity) -> Result<void>
 {
     auto resolved = resolve(body);
     if (!resolved)
@@ -724,7 +724,7 @@ auto PhysicsWorld::teleport(const Body& body, Pose pose, TeleportVelocity veloci
     return {};
 }
 
-auto PhysicsWorld::setKinematicTarget(const Body& body, Pose pose) -> Result<void>
+auto World::setKinematicTarget(const Body& body, Pose pose) -> Result<void>
 {
     auto resolved = resolve(body);
     if (!resolved)
@@ -741,7 +741,7 @@ auto PhysicsWorld::setKinematicTarget(const Body& body, Pose pose) -> Result<voi
     return {};
 }
 
-auto PhysicsWorld::setStaticPose(const Body& body, Pose pose) -> Result<void>
+auto World::setStaticPose(const Body& body, Pose pose) -> Result<void>
 {
     auto resolved = resolve(body);
     if (!resolved)
@@ -762,7 +762,7 @@ auto PhysicsWorld::setStaticPose(const Body& body, Pose pose) -> Result<void>
     return {};
 }
 
-auto PhysicsWorld::setShape(const Body& body, ColliderShape shape) -> Result<void>
+auto World::setShape(const Body& body, ColliderShape shape) -> Result<void>
 {
     auto resolved = resolve(body);
     if (!resolved)
@@ -779,7 +779,7 @@ auto PhysicsWorld::setShape(const Body& body, ColliderShape shape) -> Result<voi
     return {};
 }
 
-auto PhysicsWorld::setCollisionFilter(const Body& body, CollisionFilter filter) -> Result<void>
+auto World::setCollisionFilter(const Body& body, CollisionFilter filter) -> Result<void>
 {
     auto resolved = resolve(body);
     if (!resolved)
@@ -791,7 +791,7 @@ auto PhysicsWorld::setCollisionFilter(const Body& body, CollisionFilter filter) 
     return {};
 }
 
-auto PhysicsWorld::setGravity(glm::vec3 gravity) -> Result<void>
+auto World::setGravity(glm::vec3 gravity) -> Result<void>
 {
     if (auto check = checkThread(); !check)
     {
@@ -806,7 +806,7 @@ auto PhysicsWorld::setGravity(glm::vec3 gravity) -> Result<void>
     return {};
 }
 
-auto PhysicsWorld::setFixedTimeStep(std::chrono::duration<float> timeStep) -> Result<void>
+auto World::setFixedTimeStep(std::chrono::duration<float> timeStep) -> Result<void>
 {
     if (auto check = checkIdle(); !check)
     {
@@ -822,7 +822,7 @@ auto PhysicsWorld::setFixedTimeStep(std::chrono::duration<float> timeStep) -> Re
     return {};
 }
 
-auto PhysicsWorld::setMaximumBodyCount(std::size_t count) -> Result<void>
+auto World::setMaximumBodyCount(std::size_t count) -> Result<void>
 {
     if (auto check = checkThread(); !check)
     {
@@ -837,7 +837,7 @@ auto PhysicsWorld::setMaximumBodyCount(std::size_t count) -> Result<void>
     return {};
 }
 
-auto PhysicsWorld::getFixedTimeStep() const -> Result<std::chrono::duration<float>>
+auto World::getFixedTimeStep() const -> Result<std::chrono::duration<float>>
 {
     if (auto check = checkThread(); !check)
     {
@@ -846,7 +846,7 @@ auto PhysicsWorld::getFixedTimeStep() const -> Result<std::chrono::duration<floa
     return std::chrono::duration<float> {_state->fixedTimeStep};
 }
 
-auto PhysicsWorld::checkIdle() const -> Result<void>
+auto World::checkIdle() const -> Result<void>
 {
     if (auto checked = checkThread(); !checked)
     {
@@ -859,7 +859,7 @@ auto PhysicsWorld::checkIdle() const -> Result<void>
     return {};
 }
 
-auto PhysicsWorld::setMaximumStepsPerUpdate(std::size_t count) -> Result<void>
+auto World::setMaximumStepsPerUpdate(std::size_t count) -> Result<void>
 {
     if (auto checked = checkIdle(); !checked)
     {
@@ -873,7 +873,7 @@ auto PhysicsWorld::setMaximumStepsPerUpdate(std::size_t count) -> Result<void>
     return {};
 }
 
-auto PhysicsWorld::resetPendingTime() -> Result<void>
+auto World::resetPendingTime() -> Result<void>
 {
     if (auto checked = checkIdle(); !checked)
     {
@@ -883,7 +883,7 @@ auto PhysicsWorld::resetPendingTime() -> Result<void>
     return {};
 }
 
-auto PhysicsWorld::update(std::chrono::duration<double> elapsed, const StepCallback& stepCallback) -> Result<void>
+auto World::update(std::chrono::duration<double> elapsed, const StepCallback& stepCallback) -> Result<void>
 {
     if (auto checked = checkIdle(); !checked)
     {
@@ -910,7 +910,7 @@ auto PhysicsWorld::update(std::chrono::duration<double> elapsed, const StepCallb
     return {};
 }
 
-auto PhysicsWorld::runScheduledStep(const StepCallback& stepCallback, double interval) -> Result<void>
+auto World::runScheduledStep(const StepCallback& stepCallback, double interval) -> Result<void>
 {
     _callbackCommitted = false;
     auto result = stepCallback ? invokeStepCallback(stepCallback) : step();
@@ -929,7 +929,7 @@ auto PhysicsWorld::runScheduledStep(const StepCallback& stepCallback, double int
     return {};
 }
 
-auto PhysicsWorld::step() -> Result<void>
+auto World::step() -> Result<void>
 {
     if (auto checked = checkThread(); !checked)
     {
@@ -937,7 +937,7 @@ auto PhysicsWorld::step() -> Result<void>
     }
     if (_updating && _callbackCommitted)
     {
-        return std::unexpected(invalid("A PhysicsWorld update permits one committed step per tick"));
+        return std::unexpected(invalid("A World update permits one committed step per tick"));
     }
     auto result = advanceStep();
     if (result && _updating)
@@ -947,7 +947,7 @@ auto PhysicsWorld::step() -> Result<void>
     return result;
 }
 
-auto PhysicsWorld::advanceStep() -> Result<void>
+auto World::advanceStep() -> Result<void>
 {
     if (auto valid = validateStep(*_state); !valid)
     {
@@ -967,7 +967,7 @@ auto PhysicsWorld::advanceStep() -> Result<void>
     return {};
 }
 
-auto PhysicsWorld::getContacts() const -> Result<std::span<const Contact>>
+auto World::getContacts() const -> Result<std::span<const Contact>>
 {
     if (auto check = checkThread(); !check)
     {

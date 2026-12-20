@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
 #include <vector>
@@ -29,7 +29,7 @@ struct FrameBindingsCreateInfo
     resources::MemoryPool& pool;
     std::size_t frameCount;
     std::uint32_t maxLights;
-    std::shared_ptr<TextureFilteringPreset> textureFilteringPreset;
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> textureFilteringPreset;
 };
 
 class FrameBindings final
@@ -56,7 +56,7 @@ public:
     [[nodiscard]] auto getShaderDescriptorSchema() const noexcept -> const std::vector<ShaderDescriptor>&;
     [[nodiscard]] auto getTextureDescriptorSet(std::size_t frameIndex, std::size_t drawIndex) const
         -> vk::DescriptorSet;
-    [[nodiscard]] auto getTextureSampler(std::size_t frameIndex, const Texture& texture)
+    [[nodiscard]] auto getTextureSampler(std::size_t frameIndex, const panda::resources::Texture& texture)
         -> std::expected<vk::Sampler, Error>;
     [[nodiscard]] auto getShadowAtlasPlan(std::size_t frameIndex) const noexcept -> const ShadowAtlasPlan&;
     [[nodiscard]] auto getShadowViewOffset(std::size_t frameIndex, std::uint32_t shadowViewIndex) const
@@ -64,21 +64,23 @@ public:
     [[nodiscard]] auto getEnvironmentDepthViewOffset(std::size_t frameIndex) const -> std::uint32_t;
     [[nodiscard]] auto getDrawInstanceBuffer(std::size_t frameIndex) const -> vk::Buffer;
     [[nodiscard]] auto getDrawInstanceOffset(std::size_t frameIndex, std::size_t drawIndex) const -> vk::DeviceSize;
-    [[nodiscard]] auto getEffectiveAnisotropy(TextureFilteringPreset preset) const noexcept -> float;
-    [[nodiscard]] auto updateFrame(std::size_t frameIndex, const RenderView& view, vk::ImageView shadowView)
-        -> std::expected<void, Error>;
+    [[nodiscard]] auto getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset preset) const noexcept -> float;
     [[nodiscard]] auto updateFrame(std::size_t frameIndex,
-                                   const RenderView& view,
+                                   const panda::rendering::RenderView& view,
+                                   vk::ImageView shadowView) -> std::expected<void, Error>;
+    [[nodiscard]] auto updateFrame(std::size_t frameIndex,
+                                   const panda::rendering::RenderView& view,
                                    vk::ImageView shadowArrayView,
                                    vk::ImageView textureFallbackView) -> std::expected<void, Error>;
-    [[nodiscard]] auto updateFrameWithViews(std::size_t frameIndex, const RenderView& view, FrameViews views)
-        -> std::expected<void, Error>;
+    [[nodiscard]] auto updateFrameWithViews(std::size_t frameIndex,
+                                            const panda::rendering::RenderView& view,
+                                            FrameViews views) -> std::expected<void, Error>;
 
 private:
     FrameBindings(const FrameBindingsCreateInfo& info, const vk::PhysicalDeviceLimits& limits);
     [[nodiscard]] auto initialize(const vk::PhysicalDeviceLimits& limits) -> Result<void>;
     [[nodiscard]] auto updateFrameResources(std::size_t frameIndex,
-                                            const RenderView& view,
+                                            const panda::rendering::RenderView& view,
                                             const ShadowAtlasPlan& plan,
                                             FrameViews views) -> std::expected<void, Error>;
 

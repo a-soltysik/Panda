@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeProgram.hpp>
 #include <panda/compute/ComputeResources.hpp>
 #include <span>
@@ -26,7 +26,7 @@ public:
         const vk::raii::Device& device;
         std::uint32_t queueFamily;
         std::shared_ptr<const ComputeProgramState> program;
-        ComputeResources resources;
+        panda::compute::ComputeResources resources;
         std::vector<std::shared_ptr<BufferResource>> buffers;
     };
 
@@ -39,7 +39,7 @@ public:
 private:
     ComputeCommand(const vk::raii::Device& device,
                    std::shared_ptr<const ComputeProgramState> program,
-                   ComputeResources resources,
+                   panda::compute::ComputeResources resources,
                    std::vector<std::shared_ptr<BufferResource>> buffers);
     [[nodiscard]] auto initialize(std::uint32_t queueFamily) -> Result<void>;
     [[nodiscard]] auto createCommandBuffer(std::uint32_t queueFamily) -> Result<void>;
@@ -53,7 +53,7 @@ private:
 
     const vk::raii::Device& _device;
     std::shared_ptr<const ComputeProgramState> _program;
-    ComputeResources _resources;
+    panda::compute::ComputeResources _resources;
     std::vector<std::shared_ptr<BufferResource>> _buffers;
     vk::raii::DescriptorPool _descriptorPool {nullptr};
     std::vector<vk::raii::DescriptorSet> _descriptorSets;

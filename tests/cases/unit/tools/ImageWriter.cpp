@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/image/Rgba8Image.hpp>
 #include <panda/tools/image/Writer.hpp>
 
@@ -13,24 +13,24 @@ TEST(ImageWriter, RejectsInvalidPixelsAndJpegQualityBeforeOpeningOutput)
 {
     const auto directory = panda::test::TemporaryDirectory {};
     const auto output = directory.getPath() / "validation.jpg";
-    const auto empty = panda::Rgba8Image {};
-    const auto malformed = panda::Rgba8Image {
+    const auto empty = panda::image::Rgba8Image {};
+    const auto malformed = panda::image::Rgba8Image {
         .extent = {1, 1},
         .rgba = {1, 2, 3}
     };
-    const auto oversized = panda::Rgba8Image {
+    const auto oversized = panda::image::Rgba8Image {
         .extent = {std::numeric_limits<std::uint32_t>::max(), 1},
         .rgba = {}
     };
-    const auto oversizedHeight = panda::Rgba8Image {
+    const auto oversizedHeight = panda::image::Rgba8Image {
         .extent = {1, std::numeric_limits<std::uint32_t>::max()},
         .rgba = {}
     };
-    const auto tooManyPixels = panda::Rgba8Image {
+    const auto tooManyPixels = panda::image::Rgba8Image {
         .extent = {32768, 32768},
         .rgba = {}
     };
-    const auto valid = panda::Rgba8Image {
+    const auto valid = panda::image::Rgba8Image {
         .extent = {1, 1},
         .rgba = {1, 2, 3, 4}
     };

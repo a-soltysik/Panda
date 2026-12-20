@@ -10,14 +10,15 @@ namespace panda::core::vulkan::renderer
 struct MaterialTextureSlot
 {
     std::string_view shaderName;
-    Texture Material::* texture;
+    panda::resources::Texture panda::rendering::Material::* texture;
 };
 
 inline constexpr auto materialTextureSlots = std::array {
-    MaterialTextureSlot {.shaderName = "baseColorMap",         .texture = &Material::baseColorTexture        },
-    MaterialTextureSlot {.shaderName = "metallicRoughnessMap", .texture = &Material::metallicRoughnessTexture},
-    MaterialTextureSlot {.shaderName = "emissiveMap",          .texture = &Material::emissiveTexture         },
-    MaterialTextureSlot {.shaderName = "normalMap",            .texture = &Material::normalTexture           },
-    MaterialTextureSlot {.shaderName = "occlusionMap",         .texture = &Material::occlusionTexture        }
+    MaterialTextureSlot {.shaderName = "baseColorMap",         .texture = &panda::rendering::Material::baseColorTexture},
+    MaterialTextureSlot {.shaderName = "metallicRoughnessMap",
+                         .texture = &panda::rendering::Material::metallicRoughnessTexture                              },
+    MaterialTextureSlot {.shaderName = "emissiveMap",          .texture = &panda::rendering::Material::emissiveTexture },
+    MaterialTextureSlot {.shaderName = "normalMap",            .texture = &panda::rendering::Material::normalTexture   },
+    MaterialTextureSlot {.shaderName = "occlusionMap",         .texture = &panda::rendering::Material::occlusionTexture}
 };
 }

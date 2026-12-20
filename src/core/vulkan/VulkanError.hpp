@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/vulkan/Error.hpp>
 #include <source_location>
@@ -16,7 +16,7 @@
 namespace panda::core::vulkan::detail
 {
 
-using ::panda::makeVulkanError;
+using ::panda::vulkan::makeVulkanError;
 
 [[nodiscard]] auto createShaderModule(const vk::raii::Device& device,
                                       std::span<const std::uint32_t> words,
@@ -39,7 +39,7 @@ template <typename Owner>
     if (created.result != vk::Result::eSuccess)
     {
         std::ignore = created.value.release();
-        return std::unexpected {makeVulkanError(created.result, source)};
+        return std::unexpected {panda::vulkan::makeVulkanError(created.result, source)};
     }
     return std::move(created.value);
 }
@@ -54,7 +54,7 @@ template <typename Element, typename Query>
     const auto counted = std::invoke(query, &count, nullptr);
     if (counted != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(counted, source)};
+        return std::unexpected {panda::vulkan::makeVulkanError(counted, source)};
     }
     values.resize(count);
     if (count == 0)
@@ -64,7 +64,7 @@ template <typename Element, typename Query>
     const auto result = std::invoke(query, &count, values.data());
     if (result != vk::Result::eSuccess && result != vk::Result::eIncomplete)
     {
-        return std::unexpected {makeVulkanError(result, source)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result, source)};
     }
     if (result == vk::Result::eSuccess)
     {

@@ -3,8 +3,10 @@
 #include <panda/resources/Buffer.hpp>
 #include <utility>
 
-namespace panda
+namespace panda::interop
 {
+using resources::Buffer;
+
 ExternalBufferRelease::ExternalBufferRelease() = default;
 
 ExternalBufferRelease::ExternalBufferRelease(ExternalBufferRelease&& other) noexcept = default;
@@ -13,7 +15,7 @@ auto ExternalBufferRelease::operator=(ExternalBufferRelease&& other) noexcept ->
 
 ExternalBufferRelease::~ExternalBufferRelease() = default;
 
-ExternalBufferRelease::ExternalBufferRelease(Buffer buffer,
+ExternalBufferRelease::ExternalBufferRelease(panda::resources::Buffer buffer,
                                              ExternalTimelineValue waitValue,
                                              ExternalTimelineValue signalValue)
     : _buffer {std::move(buffer)},
@@ -32,7 +34,7 @@ auto ExternalBufferRelease::getSignalValue() const noexcept -> ExternalTimelineV
     return _signalValue;
 }
 
-auto ExternalBufferRelease::getBuffer() const noexcept -> const Buffer&
+auto ExternalBufferRelease::getBuffer() const noexcept -> const panda::resources::Buffer&
 {
     return _buffer;
 }
@@ -47,13 +49,13 @@ void ExternalBufferRelease::markFaulted() noexcept
     _faulted = true;
 }
 
-auto ExternalBufferRelease::isFor(const Buffer& buffer) const noexcept -> bool
+auto ExternalBufferRelease::isFor(const panda::resources::Buffer& buffer) const noexcept -> bool
 {
     return _buffer.isValid() && _buffer._resource == buffer._resource;
 }
 
 void ExternalBufferRelease::consume() noexcept
 {
-    _buffer = Buffer {};
+    _buffer = panda::resources::Buffer {};
 }
 }

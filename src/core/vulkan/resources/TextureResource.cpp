@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 #include <vulkan/vulkan_raii.hpp>
@@ -38,46 +38,50 @@ auto fullMipLevelCount(vk::Extent2D extent) -> std::uint32_t
     return static_cast<std::uint32_t>(std::bit_width(std::max(extent.width, extent.height)));
 }
 
-auto isValidAddressMode(TextureAddressMode mode) -> bool
+auto isValidAddressMode(panda::resources::TextureAddressMode mode) -> bool
 {
-    return mode == TextureAddressMode::Repeat || mode == TextureAddressMode::MirroredRepeat ||
-           mode == TextureAddressMode::ClampToEdge;
+    return mode == panda::resources::TextureAddressMode::Repeat ||
+           mode == panda::resources::TextureAddressMode::MirroredRepeat ||
+           mode == panda::resources::TextureAddressMode::ClampToEdge;
 }
 
-auto isValidFilterMode(TextureFilterMode mode) -> bool
+auto isValidFilterMode(panda::resources::TextureFilterMode mode) -> bool
 {
-    return mode == TextureFilterMode::Nearest || mode == TextureFilterMode::Linear;
+    return mode == panda::resources::TextureFilterMode::Nearest || mode == panda::resources::TextureFilterMode::Linear;
 }
 
-auto isValidSamplerDescription(const TextureSamplerDesc& description) -> bool
+auto isValidSamplerDescription(const panda::resources::TextureSamplerDesc& description) -> bool
 {
     return (!description.minFilter || isValidFilterMode(*description.minFilter)) &&
            (!description.magFilter || isValidFilterMode(*description.magFilter)) &&
-           (!description.mipmapFilter || *description.mipmapFilter == TextureMipmapFilterMode::Nearest ||
-            *description.mipmapFilter == TextureMipmapFilterMode::Linear) &&
+           (!description.mipmapFilter ||
+            *description.mipmapFilter == panda::resources::TextureMipmapFilterMode::Nearest ||
+            *description.mipmapFilter == panda::resources::TextureMipmapFilterMode::Linear) &&
            (!description.addressModeU || isValidAddressMode(*description.addressModeU)) &&
            (!description.addressModeV || isValidAddressMode(*description.addressModeV));
 }
 
-auto isValidTextureType(TextureType type) -> bool
+auto isValidTextureType(panda::resources::TextureType type) -> bool
 {
-    return type == TextureType::Texture2D || type == TextureType::CubeMap;
+    return type == panda::resources::TextureType::Texture2D || type == panda::resources::TextureType::CubeMap;
 }
 
-auto isSupportedGeneratedMipFormat(PixelFormat format) -> bool
+auto isSupportedGeneratedMipFormat(panda::resources::PixelFormat format) -> bool
 {
-    return format == PixelFormat::Rgba8Unorm || format == PixelFormat::Rgba8Srgb || format == PixelFormat::Bgra8Unorm ||
-           format == PixelFormat::Bgra8Srgb;
+    return format == panda::resources::PixelFormat::Rgba8Unorm || format == panda::resources::PixelFormat::Rgba8Srgb ||
+           format == panda::resources::PixelFormat::Bgra8Unorm || format == panda::resources::PixelFormat::Bgra8Srgb;
 }
 
-auto isValidMipPolicy(const TextureDesc& description) -> bool
+auto isValidMipPolicy(const panda::resources::TextureDesc& description) -> bool
 {
-    return description.mipPolicy == TextureMipPolicy::SingleLevel ||
-           description.mipPolicy == TextureMipPolicy::Supplied ||
-           (description.mipPolicy == TextureMipPolicy::Generate && description.type == TextureType::Texture2D &&
+    return description.mipPolicy == panda::resources::TextureMipPolicy::SingleLevel ||
+           description.mipPolicy == panda::resources::TextureMipPolicy::Supplied ||
+           (description.mipPolicy == panda::resources::TextureMipPolicy::Generate &&
+            description.type == panda::resources::TextureType::Texture2D &&
             isSupportedGeneratedMipFormat(description.format)) ||
-           (description.mipPolicy == TextureMipPolicy::GenerateSpecularEnvironment &&
-            description.type == TextureType::CubeMap && description.specularEnvironmentSamplesPerTexel != 0);
+           (description.mipPolicy == panda::resources::TextureMipPolicy::GenerateSpecularEnvironment &&
+            description.type == panda::resources::TextureType::CubeMap &&
+            description.specularEnvironmentSamplesPerTexel != 0);
 }
 
 auto validateDescription(const TextureResourceCreateInfo& description) -> Result<void>
@@ -145,7 +149,7 @@ auto validateFormatAndExtent(const vk::raii::PhysicalDevice& physicalDevice,
     }
     if (support.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(support.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(support.result)};
     }
     if (const auto valid = validateImageLimits(physicalDevice, description, support.value); !valid)
     {
@@ -168,13 +172,14 @@ auto validateTextureRequest(const vk::raii::PhysicalDevice& physicalDevice,
     return validateFormatAndExtent(physicalDevice, description);
 }
 
-auto makeTextureCreateInfo(const TextureDesc& description) -> Result<TextureResourceCreateInfo>
+auto makeTextureCreateInfo(const panda::resources::TextureDesc& description) -> Result<TextureResourceCreateInfo>
 {
     if (description.extent.x == 0 || description.extent.y == 0 || !isValidTextureType(description.type) ||
         !isValidMipPolicy(description) || !isValidAddressMode(description.addressMode) ||
         (description.sampler && !isValidSamplerDescription(*description.sampler)) ||
-        (description.type == TextureType::CubeMap &&
-         (description.extent.x != description.extent.y || description.format != PixelFormat::Rgba16Float)))
+        (description.type == panda::resources::TextureType::CubeMap &&
+         (description.extent.x != description.extent.y ||
+          description.format != panda::resources::PixelFormat::Rgba16Float)))
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Invalid texture extent, mip policy or address mode")};
@@ -194,9 +199,10 @@ auto makeTextureCreateInfo(const TextureDesc& description) -> Result<TextureReso
         .extent = extent,
         .format = *format,
         .usage = *usage,
-        .mipLevels = description.mipPolicy == TextureMipPolicy::SingleLevel ? 1U : fullMipLevelCount(extent),
-        .arrayLayers = description.type == TextureType::CubeMap ? 6U : 1U,
-        .cubeCompatible = description.type == TextureType::CubeMap};
+        .mipLevels =
+            description.mipPolicy == panda::resources::TextureMipPolicy::SingleLevel ? 1U : fullMipLevelCount(extent),
+        .arrayLayers = description.type == panda::resources::TextureType::CubeMap ? 6U : 1U,
+        .cubeCompatible = description.type == panda::resources::TextureType::CubeMap};
 }
 
 auto validateSampleCount(vk::ImageUsageFlags usage, vk::SampleCountFlagBits samples) -> Result<void>
@@ -237,7 +243,7 @@ auto createNativeImage(const vk::raii::Device& device,
     const auto result = (*device).createImage(&info, nullptr, &image, *device.getDispatcher());
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     return Result<vk::raii::Image> {std::in_place, device, image};
 }
@@ -289,18 +295,20 @@ auto createNativeView(const vk::raii::Device& device,
     const auto result = (*device).createImageView(&info, nullptr, &imageView, *device.getDispatcher());
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     return Result<vk::raii::ImageView> {std::in_place, device, imageView};
 }
 }
 
-auto TextureResource::getResource(const Texture& texture) -> const std::shared_ptr<TextureResource>&
+auto TextureResource::getResource(const panda::resources::Texture& texture) -> const std::shared_ptr<TextureResource>&
 {
     return texture._resource;
 }
 
-auto TextureResource::create(const vk::raii::Device& device, MemoryPool& pool, const TextureDesc& description)
+auto TextureResource::create(const vk::raii::Device& device,
+                             MemoryPool& pool,
+                             const panda::resources::TextureDesc& description)
     -> Result<std::shared_ptr<TextureResource>>
 {
     return create(device, pool, description, vk::SampleCountFlagBits::e1);
@@ -329,7 +337,7 @@ auto TextureResource::createBoundResource(const vk::raii::Device& device,
 
 auto TextureResource::create(const vk::raii::Device& device,
                              MemoryPool& pool,
-                             const TextureDesc& description,
+                             const panda::resources::TextureDesc& description,
                              vk::SampleCountFlagBits samples) -> Result<std::shared_ptr<TextureResource>>
 {
     const auto nativeDescription = makeTextureCreateInfo(description);
@@ -465,7 +473,7 @@ auto TextureResource::bind(const vk::raii::Device& device) -> Result<void>
     const auto result = device.bindImageMemory2(info);
     if (result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     return {};
 }
@@ -485,17 +493,17 @@ auto TextureResource::getUsage() const -> vk::ImageUsageFlags
     return _usage;
 }
 
-auto TextureResource::getPublicFormat() const -> PixelFormat
+auto TextureResource::getPublicFormat() const -> panda::resources::PixelFormat
 {
     return _publicFormat;
 }
 
-auto TextureResource::getPublicType() const -> TextureType
+auto TextureResource::getPublicType() const -> panda::resources::TextureType
 {
     return _publicType;
 }
 
-auto TextureResource::getPublicUsage() const -> TextureUsage
+auto TextureResource::getPublicUsage() const -> panda::resources::TextureUsage
 {
     return _publicUsage;
 }
@@ -505,7 +513,7 @@ auto TextureResource::getMipLevels() const noexcept -> std::uint32_t
     return _mipLevels;
 }
 
-auto TextureResource::getMipPolicy() const noexcept -> TextureMipPolicy
+auto TextureResource::getMipPolicy() const noexcept -> panda::resources::TextureMipPolicy
 {
     return _mipPolicy;
 }
@@ -515,12 +523,13 @@ auto TextureResource::getSpecularEnvironmentSamplesPerTexel() const noexcept -> 
     return _specularEnvironmentSamplesPerTexel;
 }
 
-auto TextureResource::getAddressMode() const noexcept -> TextureAddressMode
+auto TextureResource::getAddressMode() const noexcept -> panda::resources::TextureAddressMode
 {
     return _addressMode;
 }
 
-auto TextureResource::getSamplerDescription() const noexcept -> const std::optional<TextureSamplerDesc>&
+auto TextureResource::getSamplerDescription() const noexcept
+    -> const std::optional<panda::resources::TextureSamplerDesc>&
 {
     return _samplerDescription;
 }

@@ -11,7 +11,7 @@
 #include <ios>
 #include <limits>
 #include <new>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/image/Rgba8Image.hpp>
 #include <panda/tools/image/Writer.hpp>
 #include <string_view>
@@ -19,6 +19,8 @@
 
 namespace panda::tools::image
 {
+using panda::image::Rgba8ImageView;
+
 namespace
 {
 constexpr auto rgbaChannels = std::size_t {4};
@@ -60,7 +62,7 @@ void writeChunk(void* userData, void* data, int size) noexcept
     }
 }
 
-auto validate(const Rgba8ImageView& image) -> Result<void>
+auto validate(const panda::image::Rgba8ImageView& image) -> Result<void>
 {
     const auto width = static_cast<std::size_t>(image.extent.x);
     const auto height = static_cast<std::size_t>(image.extent.y);
@@ -125,7 +127,7 @@ auto encodeSrgb(float value) -> std::uint8_t
     return static_cast<std::uint8_t>(std::lround(std::clamp(encoded, 0.0F, 1.0F) * byteScale));
 }
 
-auto compositeOverBlack(const Rgba8ImageView& image) -> std::vector<std::uint8_t>
+auto compositeOverBlack(const panda::image::Rgba8ImageView& image) -> std::vector<std::uint8_t>
 {
     auto pixels = std::vector<std::uint8_t>(image.rgba.size() / rgbaChannels * rgbChannels);
     const auto count = image.rgba.size() / rgbaChannels;
@@ -142,7 +144,7 @@ auto compositeOverBlack(const Rgba8ImageView& image) -> std::vector<std::uint8_t
 }
 }
 
-auto writeRawRgba(const Rgba8ImageView& image, const std::filesystem::path& path) -> Result<void>
+auto writeRawRgba(const panda::image::Rgba8ImageView& image, const std::filesystem::path& path) -> Result<void>
 {
     const auto valid = validate(image);
     if (!valid)
@@ -165,7 +167,7 @@ auto writeRawRgba(const Rgba8ImageView& image, const std::filesystem::path& path
     return {};
 }
 
-auto writePng(const Rgba8ImageView& image, const std::filesystem::path& path) -> Result<void>
+auto writePng(const panda::image::Rgba8ImageView& image, const std::filesystem::path& path) -> Result<void>
 {
     const auto valid = validate(image);
     if (!valid)
@@ -180,7 +182,7 @@ auto writePng(const Rgba8ImageView& image, const std::filesystem::path& path) ->
     });
 }
 
-auto writeBmp(const Rgba8ImageView& image, const std::filesystem::path& path) -> Result<void>
+auto writeBmp(const panda::image::Rgba8ImageView& image, const std::filesystem::path& path) -> Result<void>
 {
     const auto valid = validate(image);
     if (!valid)
@@ -203,7 +205,8 @@ auto writeBmp(const Rgba8ImageView& image, const std::filesystem::path& path) ->
     }
 }
 
-auto writeJpeg(const Rgba8ImageView& image, const std::filesystem::path& path, std::uint8_t quality) -> Result<void>
+auto writeJpeg(const panda::image::Rgba8ImageView& image, const std::filesystem::path& path, std::uint8_t quality)
+    -> Result<void>
 {
     if (quality == 0 || quality > maximumJpegQuality)
     {

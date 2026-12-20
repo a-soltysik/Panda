@@ -5,7 +5,7 @@
 #include <assimp/IOSystem.hpp>
 #include <filesystem>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <string>
 
 namespace panda::import::detail

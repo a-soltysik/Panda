@@ -11,5 +11,5 @@
 namespace panda_bench
 {
 [[nodiscard]] auto createParticleScene(const panda::Engine& engine, glm::uvec2 extent, std::uint32_t particleCount)
-    -> std::expected<panda::RenderView, Failure>;
+    -> std::expected<panda::rendering::RenderView, Failure>;
 }

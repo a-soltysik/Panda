@@ -8,9 +8,10 @@
 
 namespace demo::compute
 {
-[[nodiscard]] auto createParticleProgram(const panda::Engine& engine) -> panda::GraphicsProgram;
-void uploadInitialParticles(const panda::Engine& engine, const panda::Buffer& buffer);
-[[nodiscard]] auto createView(const panda::GraphicsProgram& program, const panda::Buffer& buffer, glm::uvec2 extent)
-    -> panda::RenderView;
-void updateView(panda::RenderView& view, const panda::Buffer& buffer, glm::uvec2 extent);
+[[nodiscard]] auto createParticleProgram(const panda::Engine& engine) -> panda::rendering::GraphicsProgram;
+void uploadInitialParticles(const panda::Engine& engine, const panda::resources::Buffer& buffer);
+[[nodiscard]] auto createView(const panda::rendering::GraphicsProgram& program,
+                              const panda::resources::Buffer& buffer,
+                              glm::uvec2 extent) -> panda::rendering::RenderView;
+void updateView(panda::rendering::RenderView& view, const panda::resources::Buffer& buffer, glm::uvec2 extent);
 }

@@ -5,7 +5,7 @@
 
 #include "external/ScopedExternalHandle.hpp"
 
-namespace panda
+namespace panda::interop
 {
 ExternalMemoryHandle::ExternalMemoryHandle(std::intptr_t value, ExternalMemoryHandleType type) noexcept
     : _value {value},

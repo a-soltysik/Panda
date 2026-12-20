@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <expected>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/vulkan/Error.hpp>
 #include <span>
 #include <utility>
@@ -32,7 +32,7 @@ auto allocateDescriptorSets(const vk::raii::Device& device,
     auto sets = device.allocateDescriptorSets(allocation);
     if (sets.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(sets.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(sets.result)};
     }
     return std::move(sets.value);
 }
@@ -92,7 +92,7 @@ auto createDescriptorSets(const vk::raii::Device& device,
     const auto created = (*device).createDescriptorPool(&poolInfo, nullptr, &nativePool, *device.getDispatcher());
     if (created != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(created)};
+        return std::unexpected {panda::vulkan::makeVulkanError(created)};
     }
     auto pool = vk::raii::DescriptorPool {device, nativePool};
     return allocateDescriptorSets(device, *pool, layout, setCount).transform([&](auto sets) {

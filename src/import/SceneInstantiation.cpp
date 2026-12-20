@@ -3,9 +3,9 @@
 #include <memory>
 #include <new>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
-#include <panda/import/Importer.hpp>
+#include <panda/import/Import.hpp>
 #include <panda/scene/Entity.hpp>
 #include <panda/scene/Scene.hpp>
 #include <stdexcept>

@@ -12,24 +12,24 @@ Browse the [capability catalog](docs/features.md), [examples](examples/README.md
 
 ## Quick start
 
-The commands below build the direct rendering example from the source checkout.
-For your own CMake application, the
+The commands below build the smallest windowed rendering example from the source
+checkout. For your own CMake application, the
 [package and toolchain guide](docs/design/package-and-toolchain.md) shows both
-`add_subdirectory` and CPM consumption. See the
-[First frame example](examples/simple_scene/README.md) for its rendering flow.
+`add_subdirectory` and CPM consumption. Continue with the more comprehensive
+[First frame example](examples/simple_scene/README.md) to add geometry and uploads.
 
 ### Windows
 
 ```powershell
 cmake --preset msvc-development
-cmake --build --preset msvc-development --target simple_scene --parallel
-.\build-msvc-development\examples\simple_scene\simple_scene.exe
+cmake --build --preset msvc-development --target minimal_frame --parallel
+.\build-msvc-development\examples\minimal_frame\minimal_frame.exe
 ```
 
 ### Linux
 
 ```sh
 cmake --preset gcc-development
-cmake --build --preset gcc-development --target simple_scene --parallel
-./build-gcc-development-Linux/examples/simple_scene/simple_scene
+cmake --build --preset gcc-development --target minimal_frame --parallel
+./build-gcc-development-Linux/examples/minimal_frame/minimal_frame
 ```

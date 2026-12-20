@@ -5,7 +5,7 @@
 
 #include <panda/geometry/Geometry.hpp>
 
-namespace panda
+namespace panda::geometry
 {
 /// @brief Creates a one-meter square in the XZ plane, centered at the origin and facing +Y.
 /// @return Owned CPU data that can be uploaded to a Mesh; may allocate.

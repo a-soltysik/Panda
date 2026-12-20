@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <source_location>
 
 namespace
@@ -34,4 +34,12 @@ TEST(Error, DefaultSourceLocationPointsToTheCallingFunction)
 {
     const auto error = makeErrorAtHelper();
     EXPECT_THAT(error.source.function_name(), testing::HasSubstr("makeErrorAtHelper"));
+}
+
+TEST(Error, PartialAggregateInitializationLeavesNativeStatusAbsent)
+{
+    const auto error = panda::Error {.message = "recoverable failure", .source = std::source_location::current()};
+
+    EXPECT_EQ(error.code, panda::ErrorCode::BackendFailure);
+    EXPECT_FALSE(error.native.has_value());
 }

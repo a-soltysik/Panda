@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -48,7 +48,7 @@ auto PerformanceManagerImpl::initialize() -> Result<void>
         const auto created = (*_device).createQueryPool(&queryInfo, nullptr, &queryPool, *_device.getDispatcher());
         if (created != vk::Result::eSuccess)
         {
-            return std::unexpected {makeVulkanError(created)};
+            return std::unexpected {panda::vulkan::makeVulkanError(created)};
         }
         slot.pool = vk::raii::QueryPool {_device, queryPool};
     }
@@ -117,7 +117,7 @@ auto PerformanceManagerImpl::collectCompleted(QuerySlot& slot) -> Result<bool>
 }
 
 auto PerformanceManagerImpl::makeSample(const QuerySlot& slot, const std::array<std::uint64_t, 6>& values) const
-    -> Result<FramePerformanceSample>
+    -> Result<panda::rendering::FramePerformanceSample>
 {
     const auto measured = duration(values.at(0), values.at(4));
     if (!measured)
@@ -134,15 +134,15 @@ auto PerformanceManagerImpl::makeSample(const QuerySlot& slot, const std::array<
     {
         return std::unexpected {camera.error()};
     }
-    return FramePerformanceSample {.frameIndex = slot.frameIndex,
-                                   .cpuFrameDuration = slot.cpuFrameDuration,
-                                   .gpuExecutionDuration = *measured,
-                                   .cpuPresentDuration = slot.cpuPresentDuration,
-                                   .cpuFrameSlotWaitDuration = slot.cpuFrameSlotWaitDuration,
-                                   .cpuAcquireDuration = slot.cpuAcquireDuration,
-                                   .cpuImageWaitDuration = slot.cpuImageWaitDuration,
-                                   .gpuShadowDuration = *shadow,
-                                   .gpuCameraAndOutputDuration = *camera};
+    return panda::rendering::FramePerformanceSample {.frameIndex = slot.frameIndex,
+                                                     .cpuFrameDuration = slot.cpuFrameDuration,
+                                                     .gpuExecutionDuration = *measured,
+                                                     .cpuPresentDuration = slot.cpuPresentDuration,
+                                                     .cpuFrameSlotWaitDuration = slot.cpuFrameSlotWaitDuration,
+                                                     .cpuAcquireDuration = slot.cpuAcquireDuration,
+                                                     .cpuImageWaitDuration = slot.cpuImageWaitDuration,
+                                                     .gpuShadowDuration = *shadow,
+                                                     .gpuCameraAndOutputDuration = *camera};
 }
 
 auto PerformanceManagerImpl::readReadyTimestamps(const QuerySlot& slot)
@@ -159,7 +159,7 @@ auto PerformanceManagerImpl::readReadyTimestamps(const QuerySlot& slot)
                                                        resultFlags);
     if (result != vk::Result::eSuccess && result != vk::Result::eNotReady)
     {
-        return std::unexpected {makeVulkanError(result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(result)};
     }
     if (values.at(1) == 0 || values.at(3) == 0 || values.at(5) == 0)
     {
@@ -196,7 +196,8 @@ void PerformanceManagerImpl::recordShadowEnd(std::size_t slotIndex, vk::CommandB
     command.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, *_slots.at(slotIndex).pool, 1);
 }
 
-void PerformanceManagerImpl::markSubmitted(std::size_t slotIndex, CompletionPoint submissionPoint) noexcept
+void PerformanceManagerImpl::markSubmitted(std::size_t slotIndex,
+                                           panda::submission::CompletionPoint submissionPoint) noexcept
 {
     auto& slot = _slots.at(slotIndex);
     slot.submitted = true;
@@ -263,7 +264,7 @@ auto PerformanceManagerImpl::collectAvailableSamples() -> Result<void>
     return {};
 }
 
-auto PerformanceManagerImpl::getLatestSample() -> Result<std::optional<FramePerformanceSample>>
+auto PerformanceManagerImpl::getLatestSample() -> Result<std::optional<panda::rendering::FramePerformanceSample>>
 {
     if (const auto collected = collectAvailableSamples(); !collected)
     {
@@ -271,12 +272,12 @@ auto PerformanceManagerImpl::getLatestSample() -> Result<std::optional<FramePerf
     }
     if (_readySamples.empty())
     {
-        return std::optional<FramePerformanceSample> {};
+        return std::optional<panda::rendering::FramePerformanceSample> {};
     }
     return _readySamples.back().sample;
 }
 
-auto PerformanceManagerImpl::takeNextSample() -> Result<std::optional<FramePerformanceSample>>
+auto PerformanceManagerImpl::takeNextSample() -> Result<std::optional<panda::rendering::FramePerformanceSample>>
 {
     if (const auto collected = collectAvailableSamples(); !collected)
     {
@@ -284,20 +285,20 @@ auto PerformanceManagerImpl::takeNextSample() -> Result<std::optional<FramePerfo
     }
     if (_readySamples.empty())
     {
-        return std::optional<FramePerformanceSample> {};
+        return std::optional<panda::rendering::FramePerformanceSample> {};
     }
     const auto sample = _readySamples.front().sample;
     _readySamples.erase(_readySamples.begin());
     return std::optional {sample};
 }
 
-auto PerformanceManagerImpl::takeAvailableSamples() -> Result<std::vector<FramePerformanceSample>>
+auto PerformanceManagerImpl::takeAvailableSamples() -> Result<std::vector<panda::rendering::FramePerformanceSample>>
 {
     if (const auto collected = collectAvailableSamples(); !collected)
     {
         return std::unexpected {collected.error()};
     }
-    auto samples = std::vector<FramePerformanceSample> {};
+    auto samples = std::vector<panda::rendering::FramePerformanceSample> {};
     samples.reserve(_readySamples.size());
     std::ranges::transform(_readySamples, std::back_inserter(samples), [](const ReadySample& ready) {
         return ready.sample;

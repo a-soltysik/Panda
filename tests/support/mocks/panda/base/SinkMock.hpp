@@ -3,7 +3,7 @@
 #include <gmock/gmock.h>
 
 #include <expected>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 
 namespace panda::test
 {

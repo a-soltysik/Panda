@@ -15,9 +15,9 @@
 #include <nlohmann/json.hpp>  // IWYU pragma: keep
 #include <nlohmann/json_fwd.hpp>
 #include <optional>
-#include <panda/base/Error.hpp>
-#include <panda/base/StrongAlias.hpp>
-#include <panda/import/Importer.hpp>
+#include <panda/Error.hpp>
+#include <panda/StrongAlias.hpp>
+#include <panda/import/Import.hpp>
 #include <panda/math/Transform.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
@@ -224,17 +224,22 @@ struct adl_serializer<glm::quat>
 };
 }
 
-namespace panda
+namespace panda::math
 {
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ShadowSettings, resolution, depthBias, normalOffset)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Transform, position, rotation, scale)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(PerspectiveLens, verticalFieldOfViewRadians, nearPlane, farPlane)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(OrthographicLens, height, nearPlane, farPlane)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(DirectionalLightSettings, color, intensity, shadow, shadowCoverageMeters)
+}
+
+namespace panda::rendering
+{
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(panda::rendering::ShadowSettings, resolution, depthBias, normalOffset)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(panda::rendering::PerspectiveLens, verticalFieldOfViewRadians, nearPlane, farPlane)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(panda::rendering::OrthographicLens, height, nearPlane, farPlane)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
+    panda::rendering::DirectionalLightSettings, color, intensity, shadow, shadowCoverageMeters)
 
 // ADL requires the customization in the associated namespace.
 // NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void to_json(nlohmann::json& value, const PointLightSettings& light)
+static void to_json(nlohmann::json& value, const panda::rendering::PointLightSettings& light)
 {
     value = {
         {"color",     light.color      },
@@ -246,7 +251,7 @@ static void to_json(nlohmann::json& value, const PointLightSettings& light)
 
 // ADL requires the customization in the associated namespace.
 // NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void from_json(const nlohmann::json& value, PointLightSettings& light)
+static void from_json(const nlohmann::json& value, panda::rendering::PointLightSettings& light)
 {
     value.at("color").get_to(light.color);
     value.at("intensity").get_to(light.intensity);
@@ -256,7 +261,7 @@ static void from_json(const nlohmann::json& value, PointLightSettings& light)
 
 // ADL requires the customization in the associated namespace.
 // NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void to_json(nlohmann::json& value, const SpotLightSettings& light)
+static void to_json(nlohmann::json& value, const panda::rendering::SpotLightSettings& light)
 {
     value = {
         {"color",                 light.color                },
@@ -270,7 +275,7 @@ static void to_json(nlohmann::json& value, const SpotLightSettings& light)
 
 // ADL requires the customization in the associated namespace.
 // NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void from_json(const nlohmann::json& value, SpotLightSettings& light)
+static void from_json(const nlohmann::json& value, panda::rendering::SpotLightSettings& light)
 {
     value.at("color").get_to(light.color);
     value.at("intensity").get_to(light.intensity);
@@ -282,28 +287,29 @@ static void from_json(const nlohmann::json& value, SpotLightSettings& light)
 
 // ADL requires the customization in the associated namespace.
 // NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void to_json(nlohmann::json& value, const CameraLens& camera)
+static void to_json(nlohmann::json& value, const panda::rendering::CameraLens& camera)
 {
     std::visit(
         [&value, &camera](const auto& lens) {
             value = lens;
-            value["type"] = std::holds_alternative<PerspectiveLens>(camera) ? "perspective" : "orthographic";
+            value["type"] =
+                std::holds_alternative<panda::rendering::PerspectiveLens>(camera) ? "perspective" : "orthographic";
         },
         camera);
 }
 
 // ADL requires the customization in the associated namespace.
 // NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void from_json(const nlohmann::json& value, CameraLens& camera)
+static void from_json(const nlohmann::json& value, panda::rendering::CameraLens& camera)
 {
     const auto type = value.at("type").get<std::string>();
     if (type == "perspective")
     {
-        camera = value.get<PerspectiveLens>();
+        camera = value.get<panda::rendering::PerspectiveLens>();
     }
     else if (type == "orthographic")
     {
-        camera = value.get<OrthographicLens>();
+        camera = value.get<panda::rendering::OrthographicLens>();
     }
     else
     {
@@ -313,17 +319,17 @@ static void from_json(const nlohmann::json& value, CameraLens& camera)
 
 // ADL requires the customization in the associated namespace.
 // NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void to_json(nlohmann::json& value, const scene::Light& light)
+static void to_json(nlohmann::json& value, const panda::scene::Light& light)
 {
     std::visit(
         [&value](const auto& component) {
             value = component;
             using Type = std::decay_t<decltype(component)>;
-            if constexpr (std::is_same_v<Type, DirectionalLightSettings>)
+            if constexpr (std::is_same_v<Type, panda::rendering::DirectionalLightSettings>)
             {
                 value["type"] = "directional";
             }
-            else if constexpr (std::is_same_v<Type, PointLightSettings>)
+            else if constexpr (std::is_same_v<Type, panda::rendering::PointLightSettings>)
             {
                 value["type"] = "point";
             }
@@ -337,20 +343,20 @@ static void to_json(nlohmann::json& value, const scene::Light& light)
 
 // ADL requires the customization in the associated namespace.
 // NOLINTNEXTLINE(readability-identifier-naming, misc-use-anonymous-namespace)
-static void from_json(const nlohmann::json& value, scene::Light& light)
+static void from_json(const nlohmann::json& value, panda::scene::Light& light)
 {
     const auto type = value.at("type").get<std::string>();
     if (type == "directional")
     {
-        light = value.get<DirectionalLightSettings>();
+        light = value.get<panda::rendering::DirectionalLightSettings>();
     }
     else if (type == "point")
     {
-        light = value.get<PointLightSettings>();
+        light = value.get<panda::rendering::PointLightSettings>();
     }
     else if (type == "spot")
     {
-        light = value.get<SpotLightSettings>();
+        light = value.get<panda::rendering::SpotLightSettings>();
     }
     else
     {
@@ -480,7 +486,7 @@ auto getOrigin(const detail::SceneResource& resource) -> const ::panda::detail::
 {
     return std::visit(
         []<typename Handle>(const Handle& handle) -> const ::panda::detail::SceneAssetOrigin* {
-            if constexpr (!std::is_same_v<Handle, GraphicsProgram>)
+            if constexpr (!std::is_same_v<Handle, panda::rendering::GraphicsProgram>)
             {
                 return ::panda::detail::SceneAssetAccess::getOrigin(handle);
             }
@@ -600,7 +606,7 @@ auto loadAsset(const Json& source, const Engine& engine, const std::filesystem::
     auto model = models.find(file);
     if (model == models.end())
     {
-        auto imported = import::Importer::loadModel(engine, root, file.lexically_relative(root));
+        auto imported = import::loadModel(engine, root, file.lexically_relative(root));
         if (!imported)
         {
             return std::unexpected {imported.error()};

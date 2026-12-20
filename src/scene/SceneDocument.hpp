@@ -1,10 +1,23 @@
 #pragma once
 
+#include <cstdint>
+#include <glm/ext/vector_float3.hpp>
+#include <glm/ext/vector_float4.hpp>
+#include <optional>
+#include <panda/StrongAlias.hpp>
+#include <panda/math/Transform.hpp>
+#include <panda/rendering/GraphicsProgram.hpp>
+#include <panda/resources/Mesh.hpp>
+#include <panda/resources/Texture.hpp>
 #include <panda/scene/Scene.hpp>
+#include <string>
+#include <variant>
+#include <vector>
 
 namespace panda::scene::detail
 {
-using SceneResource = std::variant<Mesh, Texture, GraphicsProgram>;
+using SceneResource =
+    std::variant<panda::resources::Mesh, panda::resources::Texture, panda::rendering::GraphicsProgram>;
 
 struct AssetIdTag;
 using AssetId = StrongAlias<std::uint64_t, AssetIdTag>;
@@ -12,10 +25,10 @@ using AssetId = StrongAlias<std::uint64_t, AssetIdTag>;
 /// @brief Handle-free description of one registered scene material.
 struct SceneMaterialDocument
 {
-    MaterialId id {0};                                       ///< Document-local material ID.
-    MaterialModel model {MaterialModel::Lit};                ///< Built-in shading model.
-    glm::vec4 baseColor {1.0F};                              ///< Linear RGBA base color.
-    std::optional<AssetId> baseColorTextureAssetId;          ///< Optional base color texture.
+    MaterialId id {0};                                                             ///< Document-local material ID.
+    panda::rendering::MaterialModel model {panda::rendering::MaterialModel::Lit};  ///< Built-in shading model.
+    glm::vec4 baseColor {1.0F};                                                    ///< Linear RGBA base color.
+    std::optional<AssetId> baseColorTextureAssetId;                                ///< Optional base color texture.
     std::optional<AssetId> metallicRoughnessTextureAssetId;  ///< Optional metallic and roughness texture.
     std::optional<AssetId> emissiveTextureAssetId;           ///< Optional emissive texture.
     std::optional<AssetId> normalTextureAssetId;             ///< Optional normal texture.
@@ -23,12 +36,12 @@ struct SceneMaterialDocument
     glm::vec3 emissive {};                                   ///< Linear emissive color.
     float metallic {0.0F};                                   ///< Metallic factor.
     float roughness {1.0F};                                  ///< Perceptual roughness.
-    RenderFace renderFace {RenderFace::Front};               ///< Faces selected for rendering.
-    AlphaMode alphaMode {AlphaMode::Opaque};                 ///< Alpha coverage or blending mode.
-    float alphaCutoff {0.5F};                                ///< Cutoff for masked alpha.
-    std::optional<AssetId> occlusionTextureAssetId;          ///< Optional occlusion texture.
-    float occlusionStrength {1.0F};                          ///< Strength of the occlusion map.
-    std::optional<AssetId> shaderProgramAssetId;             ///< Optional custom graphics program.
+    panda::rendering::RenderFace renderFace {panda::rendering::RenderFace::Front};  ///< Faces selected for rendering.
+    panda::rendering::AlphaMode alphaMode {panda::rendering::AlphaMode::Opaque};  ///< Alpha coverage or blending mode.
+    float alphaCutoff {0.5F};                                                     ///< Cutoff for masked alpha.
+    std::optional<AssetId> occlusionTextureAssetId;                               ///< Optional occlusion texture.
+    float occlusionStrength {1.0F};                                               ///< Strength of the occlusion map.
+    std::optional<AssetId> shaderProgramAssetId;                                  ///< Optional custom graphics program.
 };
 
 /// @brief Handle-free mesh component with stable application asset identity.
@@ -49,14 +62,14 @@ struct SceneEnvironmentDocument
 /// @brief One handle-free object record in a scene document.
 struct SceneObjectDocument
 {
-    ObjectId id {0};                        ///< Stable identity within the document.
-    std::string name;                       ///< Editable label.
-    std::optional<ObjectId> parentId;       ///< Parent ID. An empty value marks a root object.
-    Transform localTransform {};            ///< Transform relative to the parent.
-    bool visible {true};                    ///< Whether this object contributes visible geometry.
-    std::optional<SceneMeshDocument> mesh;  ///< Optional renderable mesh.
-    std::optional<CameraLens> camera;       ///< Optional lens. Pose follows the object transform.
-    std::optional<Light> light;             ///< Optional light. Pose follows the object transform.
+    ObjectId id {0};                                     ///< Stable identity within the document.
+    std::string name;                                    ///< Editable label.
+    std::optional<ObjectId> parentId;                    ///< Parent ID. An empty value marks a root object.
+    panda::math::Transform localTransform {};            ///< Transform relative to the parent.
+    bool visible {true};                                 ///< Whether this object contributes visible geometry.
+    std::optional<SceneMeshDocument> mesh;               ///< Optional renderable mesh.
+    std::optional<panda::rendering::CameraLens> camera;  ///< Optional lens. Pose follows the object transform.
+    std::optional<panda::scene::Light> light;            ///< Optional light. Pose follows the object transform.
 };
 
 /// @brief Versioned, handle-free value description of the Panda scene state.

@@ -1,4 +1,4 @@
-if(TARGET Panda::Panda)
+if(TARGET Panda::Core)
     add_subdirectory(core)
 endif()
 if(TARGET Panda::Scene)

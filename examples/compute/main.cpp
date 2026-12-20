@@ -7,10 +7,10 @@
 #include <memory>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/diagnostics/Assert.hpp>
 #include <panda/rendering/FrameResult.hpp>
-#include <panda/tools/gui/Window.hpp>
+#include <panda/window/Window.hpp>
 #include <span>
 #include <string_view>
 
@@ -36,16 +36,17 @@ auto parseArguments(int argc, char** argv) -> demo::compute::BackendKind
     panda::panic("Compute backend must be 'vulkan' or 'cuda'");
 }
 
-auto continueAfterPresentation(const panda::FrameResult& frame) -> panda::Result<panda::tools::Window::LoopAction>
+auto continueAfterPresentation(const panda::rendering::FrameResult& frame)
+    -> panda::Result<panda::window::Window::LoopAction>
 {
     if (!frame.presentation)
     {
         return std::unexpected {frame.presentation.error()};
     }
-    return panda::tools::Window::LoopAction::Continue;
+    return panda::window::Window::LoopAction::Continue;
 }
 
-void run(const panda::tools::Window& window,
+void run(const panda::window::Window& window,
          const panda::Engine& engine,
          demo::compute::ComputeBackend& backend,
          glm::uvec2 initialExtent)
@@ -56,7 +57,7 @@ void run(const panda::tools::Window& window,
     auto view = demo::compute::createView(drawProgram, particles, initialExtent);
     const auto& renderer = engine.getWindowRenderer();
 
-    panda::expect(window.runLoop([&](panda::tools::Window::FrameInfo frame) {
+    panda::expect(window.runLoop([&](panda::window::Window::FrameInfo frame) {
         demo::compute::updateView(view, particles, frame.framebufferExtent);
         backend.update(frame.deltaSeconds);
         return renderer.beginFrame().and_then([&](auto&& scope) {
@@ -66,25 +67,38 @@ void run(const panda::tools::Window& window,
                   "Run compute particle fountain");
 }
 
-void runExample(demo::compute::BackendKind kind)
+auto runExample(demo::compute::BackendKind kind) -> int
 {
     constexpr auto initialExtent = glm::uvec2 {1280, 720};
     const auto* const title = kind == demo::compute::BackendKind::Vulkan ? "Panda - Vulkan particle fountain"
                                                                          : "Panda - CUDA particle fountain";
-    const auto window = panda::expect(panda::tools::Window::create(initialExtent, title), "Create window");
+    const auto window = panda::expect(panda::window::Window::create(initialExtent, title), "Create window");
     auto engine = panda::expect(panda::Engine::createWithSurface(
                                     window,
                                     {.applicationName = "Panda particle fountain",
                                      .externalMemorySupport = panda::EngineOptions::ExternalMemorySupport::Optional}),
                                 "Create Engine");
+    const auto features = engine.getFeatures();
+    panda::expect(features.windowRenderingEnabled, "Window rendering is not enabled");
     if (kind == demo::compute::BackendKind::Cuda)
     {
+        if (!features.externalMemoryExportEnabled)
+        {
+            std::cerr << "The selected Vulkan device does not support external memory export.\n";
+            return EXIT_FAILURE;
+        }
+        if (!features.externalSemaphoreExportEnabled)
+        {
+            std::cerr << "The selected Vulkan device does not support external timeline semaphore export.\n";
+            return EXIT_FAILURE;
+        }
         run(window, engine, *demo::compute::createCudaBackend(engine), initialExtent);
     }
     else
     {
         run(window, engine, *demo::compute::createVulkanBackend(engine), initialExtent);
     }
+    return EXIT_SUCCESS;
 }
 }
 
@@ -98,8 +112,7 @@ auto main(int argc, char** argv) -> int
             std::cerr << "The CUDA backend is not included in this build.\n";
             return EXIT_FAILURE;
         }
-        runExample(kind);
-        return EXIT_SUCCESS;
+        return runExample(kind);
     }
     catch (const std::exception& error)
     {

@@ -7,7 +7,7 @@
 #include <span>
 #include <string_view>
 
-namespace panda
+namespace panda::shaders
 {
 /// @brief Borrowed validated SPIR-V and its diagnostic identity.
 struct ShaderCode

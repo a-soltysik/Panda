@@ -9,7 +9,7 @@
 #include <glm/ext/vector_float4.hpp>
 #include <limits>
 #include <numbers>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <vector>
 
@@ -100,14 +100,15 @@ TEST(ShadowAtlas, RejectsUnsupportedResolutionAndAllocatesMoreLayersOnOverflow)
 
 TEST(ShadowAtlas, PacksEveryLightInTheMaximumShadowedSmokeWorkload)
 {
-    auto view = panda::RenderView {};
+    auto view = panda::rendering::RenderView {};
     view.camera.position = {0.0F, 0.0F, 5.0F};
     view.lights.reserve(65);
-    view.lights.emplace_back(panda::DirectionalLight {.settings = {.shadow = panda::ShadowSettings {}}});
+    view.lights.emplace_back(
+        panda::rendering::DirectionalLight {.settings = {.shadow = panda::rendering::ShadowSettings {}}});
     for (auto index = std::uint32_t {}; index < 64; ++index)
     {
-        view.lights.emplace_back(panda::PointLight {
-            .settings = {.rangeMeters = 8.0F, .shadow = panda::ShadowSettings {.resolution = 256U}}
+        view.lights.emplace_back(panda::rendering::PointLight {
+            .settings = {.rangeMeters = 8.0F, .shadow = panda::rendering::ShadowSettings {.resolution = 256U}}
         });
     }
 
@@ -129,13 +130,14 @@ TEST(ShadowAtlas, PacksEveryLightInTheMaximumShadowedSmokeWorkload)
 
 TEST(ShadowAtlas, BuildsOnlyRequestedLightViewsWithPointFacesInOrder)
 {
-    auto view = panda::RenderView {};
+    auto view = panda::rendering::RenderView {};
     view.lights = {
-        panda::SpotLight {.position = {0.0F, 1.0F, 2.0F},  .settings = {.rangeMeters = 8.0F, .shadow = {}}},
-        panda::PointLight {.position = {2.0F, 1.0F, -1.0F},
-                          .settings = {.rangeMeters = 12.0F, .shadow = panda::ShadowSettings {}}          },
-        panda::SpotLight {.position = {0.0F, 0.0F, 0.0F},
-                          .settings = {.rangeMeters = 6.0F, .shadow = panda::ShadowSettings {}}           }
+        panda::rendering::SpotLight {.position = {0.0F, 1.0F, 2.0F},  .settings = {.rangeMeters = 8.0F, .shadow = {}} },
+        panda::rendering::PointLight {
+                                     .position = {2.0F, 1.0F, -1.0F},
+                                     .settings = {.rangeMeters = 12.0F, .shadow = panda::rendering::ShadowSettings {}}},
+        panda::rendering::SpotLight {.position = {0.0F, 0.0F, 0.0F},
+                                     .settings = {.rangeMeters = 6.0F, .shadow = panda::rendering::ShadowSettings {}} }
     };
 
     const auto plan = panda::core::vulkan::renderer::buildShadowAtlasPlan(view);
@@ -154,13 +156,13 @@ TEST(ShadowAtlas, BuildsOnlyRequestedLightViewsWithPointFacesInOrder)
 
 TEST(ShadowAtlas, BuildsAViewForAFullHemisphereSpotLight)
 {
-    auto view = panda::RenderView {};
-    view.lights.emplace_back(panda::SpotLight {
+    auto view = panda::rendering::RenderView {};
+    view.lights.emplace_back(panda::rendering::SpotLight {
         .position = {0.0F, 1.0F, 2.0F},
         .settings = {.rangeMeters = 8.0F,
                      .innerConeAngleRadians = 0.0F,
                      .outerConeAngleRadians = std::numbers::pi_v<float> / 2.0F,
-                     .shadow = panda::ShadowSettings {}}
+                     .shadow = panda::rendering::ShadowSettings {}}
     });
 
     const auto plan = panda::core::vulkan::renderer::buildShadowAtlasPlan(view);

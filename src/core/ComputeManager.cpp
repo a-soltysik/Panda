@@ -8,7 +8,7 @@
 #include <expected>
 #include <list>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeBatch.hpp>
 #include <panda/compute/ComputeManager.hpp>
 #include <panda/compute/ComputeProgram.hpp>
@@ -25,7 +25,7 @@
 #include "vulkan/resources/memory/MemoryPool.hpp"
 #include "vulkan/upload/UploadManager.hpp"
 
-namespace panda
+namespace panda::compute
 {
 class ComputeManager::Impl final
 {
@@ -44,7 +44,8 @@ private:
                                const ComputeResources& resources,
                                std::vector<std::shared_ptr<detail::BufferResource>> buffers)
         -> Result<std::unique_ptr<detail::ComputeCommand>>;
-    [[nodiscard]] auto commit(std::unique_ptr<detail::ComputeCommand> command) -> Result<CompletionPoint>;
+    [[nodiscard]] auto commit(std::unique_ptr<detail::ComputeCommand> command)
+        -> Result<panda::submission::CompletionPoint>;
     void collectCompleted() noexcept;
     [[nodiscard]] auto drain(std::uint64_t timeoutNanoseconds) -> Result<void>;
     [[nodiscard]] auto hasActiveBatches() const noexcept -> bool;
@@ -107,7 +108,8 @@ auto ComputeManager::Impl::prepare(std::shared_ptr<const detail::ComputeProgramS
                                                                               .buffers = std::move(buffers)});
 }
 
-auto ComputeManager::Impl::commit(std::unique_ptr<detail::ComputeCommand> command) -> Result<CompletionPoint>
+auto ComputeManager::Impl::commit(std::unique_ptr<detail::ComputeCommand> command)
+    -> Result<panda::submission::CompletionPoint>
 {
     _pending.push_back(PendingCompute {.command = std::move(command)});
     const auto submitted = _submissions.submit(_pending.back().command->getCommand(), {}, {});
@@ -145,14 +147,16 @@ auto ComputeManager::Impl::drain(std::uint64_t timeoutNanoseconds) -> Result<voi
     {
         return {};
     }
-    return _submissions.waitValue(_pending.back().completion, timeoutNanoseconds).and_then([&](WaitStatus status) {
-        if (status == WaitStatus::Timeout)
-        {
-            return Result<void> {std::unexpected {makeError(ErrorCode::Timeout, "Compute submission drain timed out")}};
-        }
-        collectCompleted();
-        return Result<void> {};
-    });
+    return _submissions.waitValue(_pending.back().completion, timeoutNanoseconds)
+        .and_then([&](panda::submission::WaitStatus status) {
+            if (status == panda::submission::WaitStatus::Timeout)
+            {
+                return Result<void> {
+                    std::unexpected {makeError(ErrorCode::Timeout, "Compute submission drain timed out")}};
+            }
+            collectCompleted();
+            return Result<void> {};
+        });
 }
 
 auto ComputeManager::Impl::hasActiveBatches() const noexcept -> bool
@@ -198,7 +202,8 @@ auto ComputeManager::createBatch(const ComputeProgram& program, const ComputeRes
     return ComputeBatch {std::move(batch)};
 }
 
-auto ComputeManager::submitBatch(const detail::ComputeBatchImpl& batch) const -> Result<CompletionPoint>
+auto ComputeManager::submitBatch(const detail::ComputeBatchImpl& batch) const
+    -> Result<panda::submission::CompletionPoint>
 {
     auto buffers = batch.validateResources(_implementation->_device, _implementation->_pool);
     if (!buffers)

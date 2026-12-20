@@ -1,5 +1,5 @@
 #pragma once
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 
 // clang-format off
 #include "VulkanHpp.hpp" // IWYU pragma: keep
@@ -33,13 +33,13 @@ public:
                            TimestampProperties timestamps);
 
     [[nodiscard]] auto initialize() -> Result<void>;
-    [[nodiscard]] auto getLatestSample() -> Result<std::optional<FramePerformanceSample>>;
-    [[nodiscard]] auto takeNextSample() -> Result<std::optional<FramePerformanceSample>>;
-    [[nodiscard]] auto takeAvailableSamples() -> Result<std::vector<FramePerformanceSample>>;
+    [[nodiscard]] auto getLatestSample() -> Result<std::optional<panda::rendering::FramePerformanceSample>>;
+    [[nodiscard]] auto takeNextSample() -> Result<std::optional<panda::rendering::FramePerformanceSample>>;
+    [[nodiscard]] auto takeAvailableSamples() -> Result<std::vector<panda::rendering::FramePerformanceSample>>;
     [[nodiscard]] auto recordStart(std::size_t slotIndex, vk::CommandBuffer command) -> Result<void>;
     void recordEnd(std::size_t slotIndex, vk::CommandBuffer command) const;
     void recordShadowEnd(std::size_t slotIndex, vk::CommandBuffer command) const;
-    void markSubmitted(std::size_t slotIndex, CompletionPoint submissionPoint) noexcept;
+    void markSubmitted(std::size_t slotIndex, panda::submission::CompletionPoint submissionPoint) noexcept;
     void recordCpuFrameDuration(std::size_t slotIndex, std::chrono::nanoseconds duration) noexcept;
     void recordCpuPresentDuration(std::size_t slotIndex, std::chrono::nanoseconds duration) noexcept;
     void recordCpuFrameSlotWaitDuration(std::size_t slotIndex, std::chrono::nanoseconds duration) noexcept;
@@ -52,7 +52,7 @@ private:
     {
         vk::raii::QueryPool pool {nullptr};
         bool submitted {false};
-        CompletionPoint submissionPoint;
+        panda::submission::CompletionPoint submissionPoint;
         std::uint64_t frameIndex {0};
         std::chrono::nanoseconds cpuFrameDuration {};
         std::optional<std::chrono::nanoseconds> cpuPresentDuration;
@@ -64,14 +64,14 @@ private:
     struct ReadySample
     {
         std::uint64_t frameIndex {0};
-        FramePerformanceSample sample;
+        panda::rendering::FramePerformanceSample sample;
     };
 
     [[nodiscard]] auto collect(std::size_t slotIndex) -> Result<bool>;
     [[nodiscard]] auto isSubmissionComplete(const QuerySlot& slot) -> Result<bool>;
     [[nodiscard]] auto collectCompleted(QuerySlot& slot) -> Result<bool>;
     [[nodiscard]] auto makeSample(const QuerySlot& slot, const std::array<std::uint64_t, 6>& values) const
-        -> Result<FramePerformanceSample>;
+        -> Result<panda::rendering::FramePerformanceSample>;
     [[nodiscard]] auto readReadyTimestamps(const QuerySlot& slot)
         -> Result<std::optional<std::array<std::uint64_t, 6>>>;
     [[nodiscard]] auto collectAvailableSamples() -> Result<void>;

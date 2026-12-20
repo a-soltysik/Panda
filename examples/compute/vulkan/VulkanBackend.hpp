@@ -17,18 +17,18 @@ namespace demo::compute
 class VulkanBackend final : public ComputeBackend
 {
 public:
-    VulkanBackend(const panda::ComputeManager& manager,
-                  panda::ComputeProgram program,
-                  panda::Buffer buffer,
-                  panda::ComputeResources resources);
+    VulkanBackend(const panda::compute::ComputeManager& manager,
+                  panda::compute::ComputeProgram program,
+                  panda::resources::Buffer buffer,
+                  panda::compute::ComputeResources resources);
 
-    [[nodiscard]] auto getBuffer() const -> panda::Buffer override;
+    [[nodiscard]] auto getBuffer() const -> panda::resources::Buffer override;
     void update(float deltaSeconds) override;
 
 private:
-    const panda::ComputeManager& _manager;
-    panda::ComputeProgram _program;
-    panda::Buffer _buffer;
-    panda::ComputeResources _resources;
+    const panda::compute::ComputeManager& _manager;
+    panda::compute::ComputeProgram _program;
+    panda::resources::Buffer _buffer;
+    panda::compute::ComputeResources _resources;
 };
 }

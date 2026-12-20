@@ -15,7 +15,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <span>
 
@@ -42,14 +42,14 @@ using testing::Return;
 constexpr auto success = static_cast<VkResult>(vk::Result::eSuccess);
 constexpr auto exhausted = static_cast<VkResult>(vk::Result::eErrorOutOfDeviceMemory);
 
-auto validDescription() -> panda::BufferDesc
+auto validDescription() -> panda::resources::BufferDesc
 {
-    return {.sizeBytes = 80, .usage = panda::BufferUsage::Storage};
+    return {.sizeBytes = 80, .usage = panda::resources::BufferUsage::Storage};
 }
 
-auto unsupportedBufferUsage() -> panda::BufferUsage
+auto unsupportedBufferUsage() -> panda::resources::BufferUsage
 {
-    return std::bit_cast<panda::BufferUsage>(std::uint8_t {0x80});
+    return std::bit_cast<panda::resources::BufferUsage>(std::uint8_t {0x80});
 }
 
 class BufferResourceTest : public panda::test::VulkanTestFixture
@@ -141,22 +141,25 @@ protected:
 
 TEST(ResourceMappings, MapsOnlyPublicBufferUsages)
 {
-    EXPECT_EQ(*panda::detail::mapBufferUsage(panda::BufferUsage::TransferSource),
+    EXPECT_EQ(*panda::detail::mapBufferUsage(panda::resources::BufferUsage::TransferSource),
               vk::BufferUsageFlagBits::eTransferSrc);
-    EXPECT_EQ(*panda::detail::mapBufferUsage(panda::BufferUsage::TransferDestination),
+    EXPECT_EQ(*panda::detail::mapBufferUsage(panda::resources::BufferUsage::TransferDestination),
               vk::BufferUsageFlagBits::eTransferDst);
-    EXPECT_EQ(*panda::detail::mapBufferUsage(panda::BufferUsage::Storage), vk::BufferUsageFlagBits::eStorageBuffer);
-    EXPECT_EQ(*panda::detail::mapBufferUsage(panda::BufferUsage::TransferSource |
-                                             panda::BufferUsage::TransferDestination | panda::BufferUsage::Storage),
+    EXPECT_EQ(*panda::detail::mapBufferUsage(panda::resources::BufferUsage::Storage),
+              vk::BufferUsageFlagBits::eStorageBuffer);
+    EXPECT_EQ(*panda::detail::mapBufferUsage(panda::resources::BufferUsage::TransferSource |
+                                             panda::resources::BufferUsage::TransferDestination |
+                                             panda::resources::BufferUsage::Storage),
               vk::BufferUsageFlagBits::eTransferSrc | vk::BufferUsageFlagBits::eTransferDst |
                   vk::BufferUsageFlagBits::eStorageBuffer);
-    EXPECT_EQ(*panda::detail::mapBufferUsage(panda::BufferUsage::None), vk::BufferUsageFlags {});
+    EXPECT_EQ(*panda::detail::mapBufferUsage(panda::resources::BufferUsage::None), vk::BufferUsageFlags {});
     EXPECT_EQ(panda::detail::mapBufferUsage(unsupportedBufferUsage()).error().code, panda::ErrorCode::Unsupported);
 }
 
 TEST_F(BufferResourceTest, RejectsInvalidDescriptionsBeforeCallingDependencies)
 {
-    const auto empty = BufferResource::create(device, *pool, {.sizeBytes = 0, .usage = panda::BufferUsage::Storage});
+    const auto empty =
+        BufferResource::create(device, *pool, {.sizeBytes = 0, .usage = panda::resources::BufferUsage::Storage});
     const auto zeroUsage = BufferResource::create(device, *pool, {.sizeBytes = 80, .usage = {}});
 
     ASSERT_FALSE(empty);

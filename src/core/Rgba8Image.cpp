@@ -1,6 +1,6 @@
 #include <panda/image/Rgba8Image.hpp>
 
-namespace panda
+namespace panda::image
 {
 auto Rgba8Image::getView() const& noexcept -> Rgba8ImageView
 {

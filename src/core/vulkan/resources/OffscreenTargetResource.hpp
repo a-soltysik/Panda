@@ -2,8 +2,8 @@
 
 #include <cstdint>
 #include <memory>
-#include <panda/base/Error.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
+#include <panda/Error.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 
 #include "VulkanHpp.hpp"
 #include "resources/TextureResource.hpp"
@@ -16,11 +16,11 @@ class OffscreenTargetResource final
 public:
     static constexpr auto colorFormat = vk::Format::eR8G8B8A8Srgb;
 
-    [[nodiscard]] static auto getResource(const OffscreenTarget& target)
+    [[nodiscard]] static auto getResource(const panda::rendering::OffscreenTarget& target)
         -> const std::shared_ptr<OffscreenTargetResource>&;
     [[nodiscard]] static auto create(const vk::raii::Device& device,
                                      core::vulkan::resources::MemoryPool& pool,
-                                     const OffscreenTargetDesc& description)
+                                     const panda::rendering::OffscreenTargetDesc& description)
         -> Result<std::shared_ptr<OffscreenTargetResource>>;
     [[nodiscard]] auto getExtent() const noexcept -> vk::Extent2D;
     [[nodiscard]] auto getFormat() const noexcept -> vk::Format;

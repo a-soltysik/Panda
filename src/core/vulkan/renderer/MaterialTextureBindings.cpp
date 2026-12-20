@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -30,63 +30,65 @@ constexpr auto textureDescriptorsPerDraw = static_cast<std::uint32_t>(materialTe
 
 struct TextureFilterSettings
 {
-    TextureFilterMode minFilter;
-    TextureFilterMode magFilter;
-    TextureMipmapFilterMode mipmapFilter;
+    panda::resources::TextureFilterMode minFilter;
+    panda::resources::TextureFilterMode magFilter;
+    panda::resources::TextureMipmapFilterMode mipmapFilter;
 };
 
-auto mapTextureFilter(TextureFilteringPreset preset) -> TextureFilterSettings
+auto mapTextureFilter(panda::rendering::TextureFilteringPreset preset) -> TextureFilterSettings
 {
     switch (preset)
     {
-    case TextureFilteringPreset::Nearest:
-        return {.minFilter = TextureFilterMode::Nearest,
-                .magFilter = TextureFilterMode::Nearest,
-                .mipmapFilter = TextureMipmapFilterMode::Nearest};
-    case TextureFilteringPreset::Bilinear:
-        return {.minFilter = TextureFilterMode::Linear,
-                .magFilter = TextureFilterMode::Linear,
-                .mipmapFilter = TextureMipmapFilterMode::Nearest};
-    case TextureFilteringPreset::Trilinear:
-    case TextureFilteringPreset::Anisotropic2x:
-    case TextureFilteringPreset::Anisotropic4x:
-    case TextureFilteringPreset::Anisotropic8x:
-    case TextureFilteringPreset::Anisotropic16x:
-        return {.minFilter = TextureFilterMode::Linear,
-                .magFilter = TextureFilterMode::Linear,
-                .mipmapFilter = TextureMipmapFilterMode::Linear};
+    case panda::rendering::TextureFilteringPreset::Nearest:
+        return {.minFilter = panda::resources::TextureFilterMode::Nearest,
+                .magFilter = panda::resources::TextureFilterMode::Nearest,
+                .mipmapFilter = panda::resources::TextureMipmapFilterMode::Nearest};
+    case panda::rendering::TextureFilteringPreset::Bilinear:
+        return {.minFilter = panda::resources::TextureFilterMode::Linear,
+                .magFilter = panda::resources::TextureFilterMode::Linear,
+                .mipmapFilter = panda::resources::TextureMipmapFilterMode::Nearest};
+    case panda::rendering::TextureFilteringPreset::Trilinear:
+    case panda::rendering::TextureFilteringPreset::Anisotropic2x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic4x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic8x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic16x:
+        return {.minFilter = panda::resources::TextureFilterMode::Linear,
+                .magFilter = panda::resources::TextureFilterMode::Linear,
+                .mipmapFilter = panda::resources::TextureMipmapFilterMode::Linear};
     }
-    return {.minFilter = TextureFilterMode::Linear,
-            .magFilter = TextureFilterMode::Linear,
-            .mipmapFilter = TextureMipmapFilterMode::Linear};
+    return {.minFilter = panda::resources::TextureFilterMode::Linear,
+            .magFilter = panda::resources::TextureFilterMode::Linear,
+            .mipmapFilter = panda::resources::TextureMipmapFilterMode::Linear};
 }
 
-auto mapTextureFilter(TextureFilterMode mode) -> vk::Filter
+auto mapTextureFilter(panda::resources::TextureFilterMode mode) -> vk::Filter
 {
-    return mode == TextureFilterMode::Nearest ? vk::Filter::eNearest : vk::Filter::eLinear;
+    return mode == panda::resources::TextureFilterMode::Nearest ? vk::Filter::eNearest : vk::Filter::eLinear;
 }
 
-auto mapMipmapFilter(TextureMipmapFilterMode mode) -> vk::SamplerMipmapMode
+auto mapMipmapFilter(panda::resources::TextureMipmapFilterMode mode) -> vk::SamplerMipmapMode
 {
-    return mode == TextureMipmapFilterMode::Nearest ? vk::SamplerMipmapMode::eNearest : vk::SamplerMipmapMode::eLinear;
+    return mode == panda::resources::TextureMipmapFilterMode::Nearest ? vk::SamplerMipmapMode::eNearest
+                                                                      : vk::SamplerMipmapMode::eLinear;
 }
 
-auto mapAddressMode(TextureAddressMode mode) -> vk::SamplerAddressMode
+auto mapAddressMode(panda::resources::TextureAddressMode mode) -> vk::SamplerAddressMode
 {
     switch (mode)
     {
-    case TextureAddressMode::Repeat:
+    case panda::resources::TextureAddressMode::Repeat:
         return vk::SamplerAddressMode::eRepeat;
-    case TextureAddressMode::MirroredRepeat:
+    case panda::resources::TextureAddressMode::MirroredRepeat:
         return vk::SamplerAddressMode::eMirroredRepeat;
-    case TextureAddressMode::ClampToEdge:
+    case panda::resources::TextureAddressMode::ClampToEdge:
         return vk::SamplerAddressMode::eClampToEdge;
     }
     return vk::SamplerAddressMode::eRepeat;
 }
 
-auto makeTextureDescriptorInfo(const Texture& texture, vk::Sampler sampler, vk::ImageView fallbackView)
-    -> vk::DescriptorImageInfo
+auto makeTextureDescriptorInfo(const panda::resources::Texture& texture,
+                               vk::Sampler sampler,
+                               vk::ImageView fallbackView) -> vk::DescriptorImageInfo
 {
     if (!texture.isValid())
     {
@@ -101,7 +103,7 @@ auto makeTextureDescriptorInfo(const Texture& texture, vk::Sampler sampler, vk::
 MaterialTextureBindings::MaterialTextureBindings(const vk::raii::Device& device,
                                                  vk::PhysicalDevice physicalDevice,
                                                  float maxSamplerAnisotropy,
-                                                 std::shared_ptr<TextureFilteringPreset> preset)
+                                                 std::shared_ptr<panda::rendering::TextureFilteringPreset> preset)
     : _device {device},
       _textureFilteringPreset {std::move(preset)},
       _maxSamplerAnisotropy {std::max(1.0F, maxSamplerAnisotropy)}
@@ -129,7 +131,7 @@ auto MaterialTextureBindings::getSet(std::size_t index, std::size_t drawIndex) c
     return *_frames.at(index).descriptors.sets.at(drawIndex);
 }
 
-auto MaterialTextureBindings::getTextureSampler(std::size_t frameIndex, const Texture& texture)
+auto MaterialTextureBindings::getTextureSampler(std::size_t frameIndex, const panda::resources::Texture& texture)
     -> std::expected<vk::Sampler, Error>
 {
     return getTextureSampler(_frames.at(frameIndex), texture);
@@ -174,7 +176,7 @@ auto MaterialTextureBindings::createTextureSampler(const TextureSamplerKey& key)
                                .maxLod = static_cast<float>(key.mipLevels - 1U)});
 }
 
-auto MaterialTextureBindings::getTextureSampler(FrameResources& frame, const Texture& texture)
+auto MaterialTextureBindings::getTextureSampler(FrameResources& frame, const panda::resources::Texture& texture)
     -> std::expected<vk::Sampler, Error>
 {
     if (!texture.isValid())
@@ -184,7 +186,7 @@ auto MaterialTextureBindings::getTextureSampler(FrameResources& frame, const Tex
     const auto& resource = *::panda::detail::TextureResource::getResource(texture);
     const auto preset = requestedTextureFilteringPreset();
     const auto mipLevels = resource.getMipLevels();
-    const auto overrides = resource.getSamplerDescription().value_or(TextureSamplerDesc {});
+    const auto overrides = resource.getSamplerDescription().value_or(panda::resources::TextureSamplerDesc {});
     const auto filtering = mapTextureFilter(preset);
     const auto hasFilterOverride = overrides.minFilter || overrides.magFilter || overrides.mipmapFilter;
     const auto key = TextureSamplerKey {
@@ -216,8 +218,9 @@ auto MaterialTextureBindings::getOrCreateTextureSampler(FrameResources& frame, c
     });
 }
 
-auto MaterialTextureBindings::write(std::size_t frameIndex, const RenderView& view, vk::ImageView textureFallbackView)
-    -> std::expected<void, Error>
+auto MaterialTextureBindings::write(std::size_t frameIndex,
+                                    const panda::rendering::RenderView& view,
+                                    vk::ImageView textureFallbackView) -> std::expected<void, Error>
 {
     auto& frame = _frames.at(frameIndex);
     auto imageInfos = std::vector<vk::DescriptorImageInfo>(view.meshes.size() * textureDescriptorsPerDraw);
@@ -246,7 +249,8 @@ auto MaterialTextureBindings::write(std::size_t frameIndex, const RenderView& vi
 
 auto MaterialTextureBindings::appendTextureDescriptorWrites(TextureDescriptorWriteBatch& batch,
                                                             std::size_t drawIndex,
-                                                            const MeshDraw& draw) -> std::expected<void, Error>
+                                                            const panda::rendering::MeshDraw& draw)
+    -> std::expected<void, Error>
 {
     const auto descriptorSet = *batch.frame.descriptors.sets.at(drawIndex);
     for (auto slotIndex = std::size_t {}; slotIndex < materialTextureSlots.size(); ++slotIndex)
@@ -270,26 +274,27 @@ auto MaterialTextureBindings::appendTextureDescriptorWrites(TextureDescriptorWri
     return {};
 }
 
-auto MaterialTextureBindings::getEffectiveAnisotropy(TextureFilteringPreset preset) const noexcept -> float
+auto MaterialTextureBindings::getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset preset) const noexcept
+    -> float
 {
     auto requested = 1.0F;
     switch (preset)
     {
-    case TextureFilteringPreset::Anisotropic2x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic2x:
         requested = 2.0F;
         break;
-    case TextureFilteringPreset::Anisotropic4x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic4x:
         requested = 4.0F;
         break;
-    case TextureFilteringPreset::Anisotropic8x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic8x:
         requested = 8.0F;
         break;
-    case TextureFilteringPreset::Anisotropic16x:
+    case panda::rendering::TextureFilteringPreset::Anisotropic16x:
         requested = 16.0F;
         break;
-    case TextureFilteringPreset::Nearest:
-    case TextureFilteringPreset::Bilinear:
-    case TextureFilteringPreset::Trilinear:
+    case panda::rendering::TextureFilteringPreset::Nearest:
+    case panda::rendering::TextureFilteringPreset::Bilinear:
+    case panda::rendering::TextureFilteringPreset::Trilinear:
         return 1.0F;
     }
     if (!_samplerAnisotropySupported)
@@ -299,8 +304,9 @@ auto MaterialTextureBindings::getEffectiveAnisotropy(TextureFilteringPreset pres
     return std::min(requested, _maxSamplerAnisotropy);
 }
 
-auto MaterialTextureBindings::requestedTextureFilteringPreset() const noexcept -> TextureFilteringPreset
+auto MaterialTextureBindings::requestedTextureFilteringPreset() const noexcept
+    -> panda::rendering::TextureFilteringPreset
 {
-    return _textureFilteringPreset ? *_textureFilteringPreset : TextureFilteringPreset::Anisotropic8x;
+    return _textureFilteringPreset ? *_textureFilteringPreset : panda::rendering::TextureFilteringPreset::Anisotropic8x;
 }
 }

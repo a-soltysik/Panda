@@ -6,17 +6,21 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/interop/ExternalBufferRelease.hpp>
 
 namespace panda
+{
+}
+
+namespace panda::resources
 {
 class Buffer;
 }
 
 namespace panda::cuda
 {
-class CudaSession;
+class Session;
 
 /// @brief Callable that enqueues CUDA work using a borrowed session stream and device buffer.
 using CudaWorkCallback = std::function<panda::Result<void>(cudaStream_t, std::byte*, std::uint64_t)>;
@@ -37,28 +41,28 @@ class SharedCudaBufferState;
 /// The originating Engine outlives every copy. Each copy retains the CUDA session;
 /// that session may outlive Engine after the last shared-buffer copy is released.
 /// Available paired timeline semaphores are also imported and retained.
-class SharedCudaBuffer final
+class SharedBuffer final
 {
 public:
-    SharedCudaBuffer();
+    SharedBuffer();
     /// @brief Shares the imported resource retained by another handle.
     /// @param other Handle whose resource state is shared.
-    SharedCudaBuffer(const SharedCudaBuffer& other);
+    SharedBuffer(const SharedBuffer& other);
     /// @brief Shares the imported resource retained by another handle.
     /// @param other Handle whose resource state is shared.
     /// @return This handle.
-    auto operator=(const SharedCudaBuffer& other) -> SharedCudaBuffer&;
+    auto operator=(const SharedBuffer& other) -> SharedBuffer&;
     /// @brief Transfers the resource state and leaves the source empty.
     /// @param other Handle to move from.
-    SharedCudaBuffer(SharedCudaBuffer&& other) noexcept;
+    SharedBuffer(SharedBuffer&& other) noexcept;
     /// @brief Transfers the resource state and leaves the source empty.
     /// @param other Handle to move from.
     /// @return This handle.
-    auto operator=(SharedCudaBuffer&& other) noexcept -> SharedCudaBuffer&;
-    ~SharedCudaBuffer();
+    auto operator=(SharedBuffer&& other) noexcept -> SharedBuffer&;
+    ~SharedBuffer();
 
     /// @brief Returns an owning Vulkan view, or an empty handle for an empty object.
-    [[nodiscard]] auto getBuffer() const -> panda::Buffer;
+    [[nodiscard]] auto getBuffer() const -> panda::resources::Buffer;
     /// @brief Returns the logical buffer size in bytes, or zero for an empty object.
     [[nodiscard]] auto getSizeBytes() const noexcept -> std::uint64_t;
     /// @brief Reports whether this handle retains a shared resource.
@@ -76,12 +80,12 @@ public:
     /// with the same release token before handling that error. Callback exceptions
     /// are converted to `workResult` errors after queuing the signal. A failed signal
     /// marks the token faulted and prevents acquire.
-    [[nodiscard]] auto submitWork(panda::ExternalBufferRelease& release, const CudaWorkCallback& work)
+    [[nodiscard]] auto submitWork(panda::interop::ExternalBufferRelease& release, const CudaWorkCallback& work)
         -> panda::Result<CudaWorkSubmission>;
 
 private:
-    friend class CudaSession;
-    explicit SharedCudaBuffer(std::shared_ptr<detail::SharedCudaBufferState> state);
+    friend class Session;
+    explicit SharedBuffer(std::shared_ptr<detail::SharedCudaBufferState> state);
 
     std::shared_ptr<detail::SharedCudaBufferState> _state;
 };

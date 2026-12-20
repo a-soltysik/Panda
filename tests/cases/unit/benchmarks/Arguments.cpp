@@ -38,7 +38,7 @@ TEST(BenchmarkArguments, SuppliesTheSmokeDefaults)
     EXPECT_EQ(options->shadowedLightCount, panda_bench::defaultSmokeShadowedLightCount);
     EXPECT_EQ(options->particleCount, panda_bench::defaultParticleCount);
     EXPECT_EQ(options->presentationMode, panda::EngineOptions::PresentationMode::Fifo);
-    EXPECT_EQ(options->textureFilteringPreset, panda::TextureFilteringPreset::Anisotropic8x);
+    EXPECT_EQ(options->textureFilteringPreset, panda::rendering::TextureFilteringPreset::Anisotropic8x);
     EXPECT_EQ(options->warmupDuration, std::chrono::seconds {1});
     EXPECT_EQ(options->measurementDuration, std::chrono::seconds {3});
     EXPECT_EQ(options->runCount, 1U);
@@ -107,8 +107,8 @@ TEST(BenchmarkArguments, ReadsRuntimeSettings)
     EXPECT_EQ(options->lightCount, 1000U);
     EXPECT_EQ(options->shadowedLightCount, 65U);
     EXPECT_EQ(options->presentationMode, panda::EngineOptions::PresentationMode::Mailbox);
-    EXPECT_EQ(options->sampleCount, panda::SampleCount::Two);
-    EXPECT_EQ(options->textureFilteringPreset, panda::TextureFilteringPreset::Anisotropic4x);
+    EXPECT_EQ(options->sampleCount, panda::rendering::SampleCount::Two);
+    EXPECT_EQ(options->textureFilteringPreset, panda::rendering::TextureFilteringPreset::Anisotropic4x);
     EXPECT_EQ(options->warmupDuration, std::chrono::seconds {0});
     EXPECT_EQ(options->measurementDuration, std::chrono::seconds {12});
     EXPECT_EQ(options->runCount, 3U);

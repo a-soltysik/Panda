@@ -4,7 +4,7 @@
 /// Scene-scoped object identifiers.
 
 #include <cstdint>
-#include <panda/base/StrongAlias.hpp>
+#include <panda/StrongAlias.hpp>
 
 namespace panda::scene
 {

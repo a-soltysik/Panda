@@ -6,17 +6,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <span>
 
-namespace panda
-{
-namespace detail
+namespace panda::detail
 {
 class ComputeBatchImpl;
 }
 
+namespace panda::compute
+{
 class ComputeManager;
 
 /// @brief Move-only compute commands borrowing their Engine until submitted or destroyed.
@@ -46,12 +46,12 @@ public:
     /// @return A completion point on success. A batch without dispatches is InvalidArgument.
     /// Failure before queue submission leaves the batch and its commands available for retry.
     /// Success consumes the batch; destroying an unsubmitted batch submits no work.
-    [[nodiscard]] auto submit() -> Result<CompletionPoint>;
+    [[nodiscard]] auto submit() -> Result<submission::CompletionPoint>;
 
 private:
     friend class ComputeManager;
-    explicit ComputeBatch(std::unique_ptr<detail::ComputeBatchImpl> implementation);
+    explicit ComputeBatch(std::unique_ptr<panda::detail::ComputeBatchImpl> implementation);
 
-    std::unique_ptr<detail::ComputeBatchImpl> _implementation;
+    std::unique_ptr<panda::detail::ComputeBatchImpl> _implementation;
 };
 }

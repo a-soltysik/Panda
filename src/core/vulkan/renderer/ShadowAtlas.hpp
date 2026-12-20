@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <expected>
 #include <glm/ext/matrix_float4x4.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <span>
 #include <vector>
@@ -45,5 +45,6 @@ struct ShadowAtlasPlan
 
 [[nodiscard]] auto allocateShadowAtlas(std::span<const std::uint32_t> resolutions)
     -> std::expected<std::vector<ShadowAtlasTile>, Error>;
-[[nodiscard]] auto buildShadowAtlasPlan(const RenderView& view) -> std::expected<ShadowAtlasPlan, Error>;
+[[nodiscard]] auto buildShadowAtlasPlan(const panda::rendering::RenderView& view)
+    -> std::expected<ShadowAtlasPlan, Error>;
 }

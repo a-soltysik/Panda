@@ -18,6 +18,15 @@
 
 namespace panda::test
 {
+using panda::rendering::EnvironmentLighting;
+using panda::resources::PixelFormat;
+using panda::resources::Texture;
+using panda::resources::TextureMipPolicy;
+using panda::resources::TextureType;
+using panda::resources::TextureUsage;
+using panda::submission::UploadBatch;
+using panda::submission::WaitStatus;
+
 namespace detail
 {
 inline constexpr auto skyboxFaceColors = std::array {

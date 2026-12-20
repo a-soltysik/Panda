@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -14,7 +14,7 @@
 #include <iterator>
 #include <optional>
 #include <panda/EngineOptions.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/vulkan/Error.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
 #include <string>
@@ -100,7 +100,7 @@ auto appendMaintenanceExtensions(InstanceExtensions& chosen, const std::vector<v
     return {};
 }
 
-auto requiredWindowExtensions(const WindowSurface* surface) -> Result<std::vector<std::string>>
+auto requiredWindowExtensions(const panda::vulkan::WindowSurface* surface) -> Result<std::vector<std::string>>
 {
     if (surface == nullptr)
     {
@@ -148,7 +148,7 @@ auto appendValidationExtension(InstanceExtensions& chosen,
     return {};
 }
 
-auto makeWindowInstanceExtensions(const WindowSurface* surface,
+auto makeWindowInstanceExtensions(const panda::vulkan::WindowSurface* surface,
                                   std::vector<std::string> required,
                                   const std::vector<vk::ExtensionProperties>& available) -> Result<InstanceExtensions>
 {
@@ -174,7 +174,7 @@ struct InstanceExtensionInputs
     std::vector<vk::ExtensionProperties> available;
 };
 
-auto queryInstanceExtensionInputs(const WindowSurface* surface) -> Result<InstanceExtensionInputs>
+auto queryInstanceExtensionInputs(const panda::vulkan::WindowSurface* surface) -> Result<InstanceExtensionInputs>
 {
     auto required = requiredWindowExtensions(surface);
     if (!required)
@@ -191,7 +191,8 @@ auto queryInstanceExtensionInputs(const WindowSurface* surface) -> Result<Instan
 
 }
 
-auto instanceExtensions(const WindowSurface* surface, bool enableValidation) -> Result<InstanceExtensions>
+auto instanceExtensions(const panda::vulkan::WindowSurface* surface, bool enableValidation)
+    -> Result<InstanceExtensions>
 {
     if (surface == nullptr && !enableValidation)
     {
@@ -345,7 +346,7 @@ auto presentSupport(vk::PhysicalDevice physicalDevice, vk::SurfaceKHR surface, s
     const auto supported = physicalDevice.getSurfaceSupportKHR(family, surface);
     if (supported.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(supported.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(supported.result)};
     }
     return supported.value == vk::True;
 }
@@ -545,6 +546,7 @@ auto makeSelectedDevice(vk::PhysicalDevice physicalDevice,
                  .driverName = profile.driver.driverName.data(),
                  .driverInfo = profile.driver.driverInfo.data(),
                  .driverVersion = profile.properties.driverVersion,
+                 .deviceUuid = {},
                  .apiVersion = profile.properties.apiVersion},
         .queueFamily = queues.graphics,
         .presentQueueFamily = queues.present,

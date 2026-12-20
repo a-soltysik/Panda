@@ -19,7 +19,7 @@
 #include <variant>
 #include <vector>
 
-namespace panda
+namespace panda::rendering
 {
 /// @brief Shading model provided by Panda's built-in renderer.
 enum class MaterialModel : std::uint8_t
@@ -62,17 +62,17 @@ struct Material
     glm::vec4 baseColor {1.0F, 1.0F, 1.0F, 1.0F};
     /// Optional base-color map. If set, it must be uploaded RGBA8 sRGB, sampled, and from the rendered Engine;
     /// the mesh must declare TexCoord0. An empty handle contributes white.
-    Texture baseColorTexture;
+    resources::Texture baseColorTexture {};
     /// Optional Lit-only linear metallic-roughness map. If set, it must be uploaded RGBA8 UNORM, sampled, and from
     /// the rendered Engine; the mesh must declare TexCoord0. Blue scales metallic and green scales roughness.
     /// An empty handle contributes white.
-    Texture metallicRoughnessTexture;
+    resources::Texture metallicRoughnessTexture {};
     /// Optional emissive map. If set, it must be uploaded RGBA8 sRGB, sampled, and from the rendered Engine; the
     /// mesh must declare TexCoord0. Its RGB multiplies emissive; alpha is ignored. An empty handle contributes white.
-    Texture emissiveTexture;
+    resources::Texture emissiveTexture {};
     /// Optional Lit-only tangent-space normal map. If set, it must be uploaded RGBA8 UNORM, sampled, and from the
     /// rendered Engine. Without TexCoord0 or Tangent, the map is ignored with a warning.
-    Texture normalTexture;
+    resources::Texture normalTexture {};
     /// Finite multiplier for tangent-space normal-map X and Y components.
     float normalScale {1.0F};
     /// Linear RGB emissive multiplier, multiplied by emissiveTexture and added before tone mapping; defaults to black.
@@ -90,14 +90,14 @@ struct Material
     /// Optional Lit-only linear occlusion map. If set, it must be uploaded RGBA8 UNORM, sampled, and from the rendered
     /// Engine; the mesh must declare TexCoord0. Its red channel scales indirect lighting, not direct light or emission.
     /// An empty handle contributes white.
-    Texture occlusionTexture;
+    resources::Texture occlusionTexture {};
     /// Finite multiplier for the occlusion map's effect, clamped to [0,1] when uploaded; defaults to full strength.
     float occlusionStrength {1.0F};
     /// Valid programs replace the camera stages for this mesh. Draws require a same-Engine standard-mesh program.
     /// This path supports renderer bindings. Choose StandardMesh when rendering opaque draws into a shadow map.
-    GraphicsProgram shaderProgram;
+    GraphicsProgram shaderProgram {};
     /// Default named application bindings for the custom camera program.
-    ShaderResources shaderResources;
+    ShaderResources shaderResources {};
     /// @brief Compares the built-in material state used to group mesh instances.
     [[nodiscard]] auto isCompatibleForInstancing(const Material& other) const noexcept -> bool;
     /// @brief Hashes the built-in material state used to group mesh instances.
@@ -132,7 +132,7 @@ struct ShadowSettings
 {
     /// Optional shadow-map face width and height in texels (256, 512, 1024 or 2048).
     /// Empty selects 2048 for directional, 1024 for spot, or 512 per point-light face.
-    std::optional<std::uint32_t> resolution;
+    std::optional<std::uint32_t> resolution {};
     /// Nonnegative bias subtracted from projected [0,1] shadow depth before comparison; default 0.0005.
     /// Larger values reduce self-shadowing but can detach shadows from their casters.
     float depthBias {0.0005F};
@@ -149,7 +149,7 @@ struct DirectionalLightSettings
     /// Nonnegative linear intensity multiplier.
     float intensity {3.0F};
     /// Optional dynamic shadow map; empty means this light has no shadow pass.
-    std::optional<ShadowSettings> shadow;
+    std::optional<ShadowSettings> shadow {};
     /// Orthographic shadow width in meters; used only when `shadow` is set.
     float shadowCoverageMeters {30.0F};
 };
@@ -164,7 +164,7 @@ struct PointLightSettings
     /// Positive finite distance in meters where the contribution reaches zero.
     float rangeMeters {10.0F};
     /// Optional dynamic shadow map; empty means this light has no shadow pass.
-    std::optional<ShadowSettings> shadow;
+    std::optional<ShadowSettings> shadow {};
 };
 
 /// @brief Shared color, intensity, range, cone and shadow settings for a spot light.
@@ -181,7 +181,7 @@ struct SpotLightSettings
     /// Radians from the light axis where angular falloff reaches zero.
     float outerConeAngleRadians {std::numbers::pi_v<float> / 4.0F};
     /// Optional dynamic shadow map; empty means this light has no shadow pass.
-    std::optional<ShadowSettings> shadow;
+    std::optional<ShadowSettings> shadow {};
 };
 
 /// @brief One directional light; direction points from the light into the scene.
@@ -222,9 +222,9 @@ using Light = std::variant<DirectionalLight, PointLight, SpotLight>;
 struct EnvironmentLighting
 {
     /// Diffuse irradiance sampled by the Lit shader for indirect diffuse response.
-    Texture diffuseIrradiance;
+    resources::Texture diffuseIrradiance;
     /// Specular radiance prefiltered from sharp to rough across its mip levels.
-    Texture specularRadiance;
+    resources::Texture specularRadiance;
 };
 
 /// @brief Loaded environment with preprocessed IBL and a sharp background cubemap.
@@ -233,21 +233,21 @@ struct Environment
     /// Diffuse and roughness-filtered maps for lit materials.
     EnvironmentLighting lighting;
     /// Unfiltered environment used as the visible skybox.
-    Texture skybox;
+    resources::Texture skybox;
 };
 
 /// @brief One uploaded mesh and material shared by its instances.
 struct MeshDraw
 {
     /// Retained GPU mesh with attributes compatible with its material.
-    Mesh mesh;
+    resources::Mesh mesh;
     /// Material values and program selection for this mesh.
     Material material {};
     /// Object transforms and tints sharing this mesh, material and bindings. Defaults to one identity instance; an
     /// empty list emits no draw.
     std::vector<DrawInstance> instances {DrawInstance {}};
     /// Optional replacement for the material's entire application binding snapshot for this draw.
-    std::optional<ShaderResources> shaderResources;
+    std::optional<ShaderResources> shaderResources {};
     /// Tests fragments against the scene depth buffer. Disabled draws do not write depth.
     bool depthTest {true};
 };
@@ -258,7 +258,7 @@ struct ProceduralDraw
     /// Program created with `ShaderVertexInput::Procedural`; explicit shadow stages are required when it casts shadows.
     GraphicsProgram shaderProgram;
     /// Application resources used by its camera and shadow shaders and retained through submission.
-    ShaderResources shaderResources;
+    ShaderResources shaderResources {};
     /// Object-to-world transform supplied through Panda's standard draw constants.
     glm::mat4 modelMatrix {1.0F};
     /// Linear RGBA modulation supplied through Panda's standard draw constants.
@@ -275,24 +275,24 @@ struct ProceduralDraw
 struct RenderView
 {
     /// Camera used for mesh projection, view-dependent lighting and skybox orientation.
-    RenderCamera camera;
+    RenderCamera camera {};
     /// Ordered lights used by Lit materials. Each light casts a shadow only when its `shadow` settings are present.
-    std::vector<Light> lights;
+    std::vector<Light> lights {};
     /// Meshes to render; with no mesh, procedural or skybox draw the background is presented.
-    std::vector<MeshDraw> meshes;
+    std::vector<MeshDraw> meshes {};
     /// Requested MSAA for mesh draws. Panda uses the highest supported count at or below this request.
     /// Changing the effective configuration may allocate and wait for prior submissions of this renderer.
     SampleCount requestedSampleCount {SampleCount::Four};
     /// Optional preprocessed image-based lighting shared by Lit draws; absence keeps the simple ambient term.
-    std::optional<EnvironmentLighting> environment;
+    std::optional<EnvironmentLighting> environment {};
     /// Nonnegative multiplier for diffuse and specular environment lighting; it does not affect the skybox.
     float environmentIntensity {1.0F};
     /// Enables dynamic screen-space occlusion of environment lighting; material occlusion maps are independent.
     bool screenSpaceOcclusionEnabled {true};
     /// Optional uploaded linear HDR cubemap drawn as the background, independent of environment lighting.
-    std::optional<Texture> skybox;
+    std::optional<resources::Texture> skybox {};
     /// Custom GPU-driven draws; their shaders read application buffers using vertex/instance IDs.
-    std::vector<ProceduralDraw> proceduralDraws;
+    std::vector<ProceduralDraw> proceduralDraws {};
     /// Linear RGB ambient term; intensity is stored separately.
     glm::vec3 ambientColor {1.0F};
     /// Nonnegative multiplier for ambientColor.

@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan.hpp>
 // clang-format on
@@ -73,8 +73,9 @@ auto getTextureBlock(vk::Format format) -> Result<TextureBlock>
                          .bufferOffsetAlignment = std::lcm(std::uint64_t {4}, size)};
 }
 
-auto validateTextureRegion(vk::Extent2D textureExtent, const TextureUploadRegion& region, const TextureBlock& block)
-    -> Result<void>
+auto validateTextureRegion(vk::Extent2D textureExtent,
+                           const panda::submission::TextureUploadRegion& region,
+                           const TextureBlock& block) -> Result<void>
 {
     if (region.extent.x == 0 || region.extent.y == 0 || region.offsetTexels.x < 0 || region.offsetTexels.y < 0)
     {
@@ -99,7 +100,8 @@ auto validateTextureRegion(vk::Extent2D textureExtent, const TextureUploadRegion
     return {};
 }
 
-auto makeTextureCopyLayout(const TextureBlock& block, const TextureUploadRegion& region) -> Result<TextureCopyLayout>
+auto makeTextureCopyLayout(const TextureBlock& block, const panda::submission::TextureUploadRegion& region)
+    -> Result<TextureCopyLayout>
 {
     const auto blockColumns = (static_cast<std::uint64_t>(region.extent.x) + block.width - 1) / block.width;
     const auto blockRows = (static_cast<std::uint64_t>(region.extent.y) + block.height - 1) / block.height;
@@ -143,7 +145,7 @@ auto validateTextureSourceSize(const TextureCopyLayout& layout, std::size_t size
 
 auto validateTextureCopy(vk::Format format,
                          vk::Extent2D textureExtent,
-                         const TextureUploadRegion& region,
+                         const panda::submission::TextureUploadRegion& region,
                          std::size_t size) -> Result<TextureCopyLayout>
 {
     const auto block = getTextureBlock(format);
@@ -192,7 +194,7 @@ auto validateTextureDestination(const std::shared_ptr<TextureResource>& destinat
     return {};
 }
 
-auto validateTextureMipRegion(const TextureResource& destination, const TextureUploadRegion& region)
+auto validateTextureMipRegion(const TextureResource& destination, const panda::submission::TextureUploadRegion& region)
     -> Result<vk::Extent2D>
 {
     if (region.mipLevel >= destination.getMipLevels() || region.arrayLayer >= destination.getArrayLayers())
@@ -203,11 +205,12 @@ auto validateTextureMipRegion(const TextureResource& destination, const TextureU
     const auto fullLevel =
         region.offsetTexels == glm::ivec2 {} && region.extent == glm::uvec2 {mipExtent.width, mipExtent.height};
     const auto mipPolicy = destination.getMipPolicy();
-    if ((mipPolicy == TextureMipPolicy::SingleLevel && region.mipLevel != 0) ||
-        ((mipPolicy != TextureMipPolicy::SingleLevel || destination.getPublicType() == TextureType::CubeMap) &&
+    if ((mipPolicy == panda::resources::TextureMipPolicy::SingleLevel && region.mipLevel != 0) ||
+        ((mipPolicy != panda::resources::TextureMipPolicy::SingleLevel ||
+          destination.getPublicType() == panda::resources::TextureType::CubeMap) &&
          !fullLevel) ||
-        (mipPolicy == TextureMipPolicy::Generate && destination.getPublicType() == TextureType::Texture2D &&
-         region.mipLevel != 0))
+        (mipPolicy == panda::resources::TextureMipPolicy::Generate &&
+         destination.getPublicType() == panda::resources::TextureType::Texture2D && region.mipLevel != 0))
     {
         return std::unexpected {
             makeError(ErrorCode::InvalidArgument, "Mipmapped texture writes must cover one full level")};
@@ -276,7 +279,7 @@ auto UploadManager::collect() -> Result<void>
 {
     if (_submissions.isDeviceLost())
     {
-        return std::unexpected {makeVulkanError(vk::Result::eErrorDeviceLost)};
+        return std::unexpected {panda::vulkan::makeVulkanError(vk::Result::eErrorDeviceLost)};
     }
     if (_pending.empty())
     {
@@ -293,14 +296,15 @@ auto UploadManager::drain(std::uint64_t timeout) -> Result<void>
     {
         return {};
     }
-    return _submissions.waitValue(_pending.back().completion, timeout).and_then([&](WaitStatus status) -> Result<void> {
-        if (status == WaitStatus::Timeout)
-        {
-            return std::unexpected {makeError(ErrorCode::Timeout, "Upload completion wait timed out")};
-        }
-        collectCompleted();
-        return {};
-    });
+    return _submissions.waitValue(_pending.back().completion, timeout)
+        .and_then([&](panda::submission::WaitStatus status) -> Result<void> {
+            if (status == panda::submission::WaitStatus::Timeout)
+            {
+                return std::unexpected {makeError(ErrorCode::Timeout, "Upload completion wait timed out")};
+            }
+            collectCompleted();
+            return {};
+        });
 }
 
 auto UploadManager::validateWrite(const std::shared_ptr<BufferResource>& destination,
@@ -326,7 +330,7 @@ auto UploadManager::validateWrite(const std::shared_ptr<BufferResource>& destina
 }
 
 auto UploadManager::validateTextureWrite(const std::shared_ptr<TextureResource>& destination,
-                                         const TextureUploadRegion& region,
+                                         const panda::submission::TextureUploadRegion& region,
                                          std::size_t size) const -> Result<TextureUploadLayout>
 {
     const auto validDestination = validateTextureDestination(destination, _pool, size);
@@ -357,7 +361,8 @@ auto UploadManager::createStaging(std::uint64_t size) const -> Result<std::share
 }
 
 auto UploadManager::submit(std::span<const UploadOperation> writes,
-                           std::span<const std::shared_ptr<BufferResource>> stagingPages) -> Result<CompletionPoint>
+                           std::span<const std::shared_ptr<BufferResource>> stagingPages)
+    -> Result<panda::submission::CompletionPoint>
 {
     if (writes.empty())
     {
@@ -379,7 +384,7 @@ auto UploadManager::submit(std::span<const UploadOperation> writes,
     return commit(std::move(*packet));
 }
 
-auto UploadManager::commit(std::unique_ptr<UploadCommand> packet) -> Result<CompletionPoint>
+auto UploadManager::commit(std::unique_ptr<UploadCommand> packet) -> Result<panda::submission::CompletionPoint>
 {
     const auto stagingBytes = packet->getStagingSize();
     if (stagingBytes > std::numeric_limits<std::uint64_t>::max() - _pendingStagingBytes)

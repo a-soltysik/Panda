@@ -39,7 +39,8 @@ private:
     auto checkExtent() -> std::expected<void, Failure>;
     auto submitFrame(bool measuring) -> std::expected<void, Failure>;
     auto collectAvailableSamples(bool measuring, std::uint64_t endFrame) -> std::expected<void, Failure>;
-    void appendMeasurementSamples(const std::vector<panda::FramePerformanceSample>& samples, std::uint64_t endFrame);
+    void appendMeasurementSamples(const std::vector<panda::rendering::FramePerformanceSample>& samples,
+                                  std::uint64_t endFrame);
     auto processWindowEvents() -> std::expected<void, Failure>;
     auto finishMeasurement() -> std::expected<void, Failure>;
     auto waitForLastFrame() -> std::expected<void, Failure>;

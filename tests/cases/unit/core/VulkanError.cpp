@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/vulkan/Error.hpp>
 #include <string>
 #include <utility>
@@ -9,13 +9,13 @@
 
 TEST(VulkanError, StatusesMapToCallerRecoveryActionsAndRetainNativeCodes)
 {
-    const auto unsupported = panda::makeVulkanError(vk::Result::eErrorFeatureNotPresent);
-    const auto invalidArgument = panda::makeVulkanError(vk::Result::eErrorInvalidExternalHandle);
-    const auto exhausted = panda::makeVulkanError(vk::Result::eErrorOutOfDeviceMemory);
-    const auto timeout = panda::makeVulkanError(vk::Result::eTimeout);
-    const auto lostSurface = panda::makeVulkanError(vk::Result::eErrorSurfaceLostKHR);
-    const auto lostDevice = panda::makeVulkanError(vk::Result::eErrorDeviceLost);
-    const auto backendFailure = panda::makeVulkanError(vk::Result::eErrorInitializationFailed);
+    const auto unsupported = panda::vulkan::makeVulkanError(vk::Result::eErrorFeatureNotPresent);
+    const auto invalidArgument = panda::vulkan::makeVulkanError(vk::Result::eErrorInvalidExternalHandle);
+    const auto exhausted = panda::vulkan::makeVulkanError(vk::Result::eErrorOutOfDeviceMemory);
+    const auto timeout = panda::vulkan::makeVulkanError(vk::Result::eTimeout);
+    const auto lostSurface = panda::vulkan::makeVulkanError(vk::Result::eErrorSurfaceLostKHR);
+    const auto lostDevice = panda::vulkan::makeVulkanError(vk::Result::eErrorDeviceLost);
+    const auto backendFailure = panda::vulkan::makeVulkanError(vk::Result::eErrorInitializationFailed);
 
     EXPECT_EQ(unsupported.code, panda::ErrorCode::Unsupported);
     EXPECT_EQ(invalidArgument.code, panda::ErrorCode::InvalidArgument);
@@ -43,7 +43,7 @@ TEST(VulkanError, DefaultsUnrecognizedStatusToBackendFailure)
     static constexpr auto unknownStatus = std::int32_t {123456789};
     // Deliberate unknown backend status verifies the recovery fallback.
     // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
-    const auto error = panda::makeVulkanError(static_cast<vk::Result>(unknownStatus));
+    const auto error = panda::vulkan::makeVulkanError(static_cast<vk::Result>(unknownStatus));
 
     EXPECT_EQ(error.code, panda::ErrorCode::BackendFailure);
     EXPECT_NE(error.message.find("Vulkan operation failed"), std::string::npos);

@@ -5,18 +5,18 @@
 
 #include <cstdint>
 #include <panda/DeviceUuid.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/interop/ExternalMemoryHandle.hpp>
 #include <panda/interop/ExternalSemaphoreHandle.hpp>
 #include <panda/resources/Buffer.hpp>
 
-namespace panda
-{
-namespace detail
+namespace panda::detail
 {
 class ExternalBufferInterop;
 }
 
+namespace panda::interop
+{
 /// @brief Move-only Vulkan buffer plus exported allocation and optional semaphore handles.
 /// The memory handle identifies the dedicated allocation. A semaphore handle, when
 /// present, identifies a timeline semaphore but does not itself order buffer access.
@@ -34,7 +34,7 @@ public:
     ~ExternalBuffer();
 
     /// @brief Returns an owning Vulkan buffer handle.
-    [[nodiscard]] auto getBuffer() const -> Buffer;
+    [[nodiscard]] auto getBuffer() const -> resources::Buffer;
     /// @brief Borrows the exported platform allocation handle.
     [[nodiscard]] auto getMemoryHandle() const noexcept -> const ExternalMemoryHandle&;
     /// @brief Transfers ownership of the exported platform allocation handle.
@@ -55,9 +55,9 @@ public:
     [[nodiscard]] auto isValid() const noexcept -> bool;
 
 private:
-    friend class detail::ExternalBufferInterop;
+    friend class panda::detail::ExternalBufferInterop;
 
-    Buffer _buffer;
+    resources::Buffer _buffer;
     ExternalMemoryHandle _handle;
     ExternalSemaphoreHandle _semaphoreHandle;
     std::uint64_t _allocationSize {0};

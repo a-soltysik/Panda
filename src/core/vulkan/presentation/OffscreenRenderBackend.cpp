@@ -1,5 +1,5 @@
 // clang-format off
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include "VulkanHpp.hpp" // IWYU pragma: keep
 #include <vulkan/vulkan_core.h>
 #include <vulkan/vulkan.hpp>
@@ -16,10 +16,10 @@
 #include <optional>
 #include <panda/image/Rgba8Image.hpp>
 #include <panda/rendering/FrameResult.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/resources/Buffer.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/vulkan/Error.hpp>
 #include <utility>
@@ -66,7 +66,7 @@ auto createReadbackCommands(const vk::raii::Device& device,
         device.getDispatcher()->vkCreateCommandPool(static_cast<VkDevice>(*device), &poolInfo, nullptr, &rawPool);
     if (created != VK_SUCCESS)
     {
-        return std::unexpected {makeVulkanError(static_cast<vk::Result>(created))};
+        return std::unexpected {panda::vulkan::makeVulkanError(static_cast<vk::Result>(created))};
     }
     pool = vk::raii::CommandPool {device, rawPool};
     const auto allocation = vk::CommandBufferAllocateInfo {.commandPool = *pool,
@@ -75,7 +75,7 @@ auto createReadbackCommands(const vk::raii::Device& device,
     auto commands = (*device).allocateCommandBuffers(allocation, *device.getDispatcher());
     if (commands.result != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(commands.result)};
+        return std::unexpected {panda::vulkan::makeVulkanError(commands.result)};
     }
     command = commands.value.front();
     return {};
@@ -207,19 +207,19 @@ auto recordReadbackCommands(vk::CommandBuffer command,
 {
     if (const auto begun = command.begin(vk::CommandBufferBeginInfo {}); begun != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(begun)};
+        return std::unexpected {panda::vulkan::makeVulkanError(begun)};
     }
     recordPixelCopy(command, target, buffer, extent);
     if (const auto ended = command.end(); ended != vk::Result::eSuccess)
     {
-        return std::unexpected {makeVulkanError(ended)};
+        return std::unexpected {panda::vulkan::makeVulkanError(ended)};
     }
     return {};
 }
 
-auto waitStatusResult(WaitStatus status) -> Result<void>
+auto waitStatusResult(panda::submission::WaitStatus status) -> Result<void>
 {
-    if (status == WaitStatus::Timeout)
+    if (status == panda::submission::WaitStatus::Timeout)
     {
         return std::unexpected {makeError(ErrorCode::Timeout, "Offscreen pixel readback timed out")};
     }
@@ -265,7 +265,7 @@ auto OffscreenRenderBackend::initialize() -> std::expected<void, Error>
     return {};
 }
 
-auto OffscreenRenderBackend::getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>
+auto OffscreenRenderBackend::getSupportedSampleCounts() const -> Result<std::vector<panda::rendering::SampleCount>>
 {
     return renderer::RenderAttachments::getSupportedSampleCounts(_physicalDevice, renderer::hdrColorFormat);
 }
@@ -383,10 +383,10 @@ auto OffscreenRenderBackend::finishFrameRecording(
     return _execution->endCommands(slotIndex);
 }
 
-auto OffscreenRenderBackend::render(const RenderView& view,
-                                    const OffscreenTarget& target,
+auto OffscreenRenderBackend::render(const panda::rendering::RenderView& view,
+                                    const panda::rendering::OffscreenTarget& target,
                                     std::optional<std::size_t>& submittedPerformanceSlot)
-    -> std::expected<FrameResult, Error>
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     submittedPerformanceSlot.reset();
     const auto request =
@@ -394,7 +394,8 @@ auto OffscreenRenderBackend::render(const RenderView& view,
     return renderInternal(request);
 }
 
-auto OffscreenRenderBackend::renderWithCapture(const WindowCaptureRequest& request) -> std::expected<FrameResult, Error>
+auto OffscreenRenderBackend::renderWithCapture(const WindowCaptureRequest& request)
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     if (!request.output.image || !request.output.imageView || !request.acquire || !request.finished)
     {
@@ -412,7 +413,8 @@ auto OffscreenRenderBackend::renderWithCapture(const WindowCaptureRequest& reque
     return renderInternal(frameRequest);
 }
 
-auto OffscreenRenderBackend::renderInternal(const FrameRequest& request) -> std::expected<FrameResult, Error>
+auto OffscreenRenderBackend::renderInternal(const FrameRequest& request)
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     if (const auto pending = waitPendingReadback(); !pending)
     {
@@ -443,7 +445,8 @@ auto OffscreenRenderBackend::renderInternal(const FrameRequest& request) -> std:
 
 auto OffscreenRenderBackend::submitFrame(std::size_t slotIndex,
                                          const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
-                                         const FrameRequest& request) -> std::expected<FrameResult, Error>
+                                         const FrameRequest& request)
+    -> std::expected<panda::rendering::FrameResult, Error>
 {
     const auto submitted = _submissions.submit(_execution->command(slotIndex), request.acquire, request.finished);
     if (!submitted)
@@ -465,16 +468,17 @@ auto OffscreenRenderBackend::submitFrame(std::size_t slotIndex,
         request.submittedPerformanceSlot = FrameExecution::slotCount + slotIndex;
     }
     _nextSlot = (_nextSlot + 1) % FrameExecution::slotCount;
-    return FrameResult {
-        .submission = FrameSubmission {.completion = _submissions.getPoint(*submitted),
-                                       .effectiveSampleCount = _execution->getSampleCount(request.view),
-                                       .effectiveAnisotropyLimit = _execution->getEffectiveAnisotropy(request.view)}
+    return panda::rendering::FrameResult {
+        .submission = panda::rendering::FrameSubmission {
+                                                         .completion = _submissions.getPoint(*submitted),
+                                                         .effectiveSampleCount = _execution->getSampleCount(request.view),
+                                                         .effectiveAnisotropyLimit = _execution->getEffectiveAnisotropy(request.view)}
     };
 }
 
 auto OffscreenRenderBackend::beginReadback(
-    const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource, CompletionPoint completion)
-    -> Result<ReadbackTicket>
+    const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource,
+    panda::submission::CompletionPoint completion) -> Result<ReadbackTicket>
 {
     if (const auto collected = collectAbandonedReadback(); !collected)
     {
@@ -560,7 +564,7 @@ auto OffscreenRenderBackend::submitReadbackCommands(
     return ReadbackTicket {.id = id, .completion = _submissions.getPoint(*submitted)};
 }
 
-auto OffscreenRenderBackend::tryReadback(std::uint64_t id) -> Result<std::optional<Rgba8Image>>
+auto OffscreenRenderBackend::tryReadback(std::uint64_t id) -> Result<std::optional<panda::image::Rgba8Image>>
 {
     if (!_pendingReadback || _pendingReadback->id != id || !_pendingReadback->requestActive)
     {
@@ -573,7 +577,7 @@ auto OffscreenRenderBackend::tryReadback(std::uint64_t id) -> Result<std::option
     }
     if (!*completed)
     {
-        return std::optional<Rgba8Image> {};
+        return std::optional<panda::image::Rgba8Image> {};
     }
     auto pixels = copyReadbackBytes(*_pendingReadback->buffer, _pendingReadback->extent);
     if (!pixels)
@@ -581,7 +585,7 @@ auto OffscreenRenderBackend::tryReadback(std::uint64_t id) -> Result<std::option
         return std::unexpected {pixels.error()};
     }
     _pendingReadback.reset();
-    return std::optional<Rgba8Image> {std::move(*pixels)};
+    return std::optional<panda::image::Rgba8Image> {std::move(*pixels)};
 }
 
 void OffscreenRenderBackend::abandonReadback(std::uint64_t id) noexcept
@@ -604,7 +608,7 @@ auto OffscreenRenderBackend::hasActiveReadbackRequest() const noexcept -> bool
 }
 
 auto OffscreenRenderBackend::copyReadbackBytes(const ::panda::detail::BufferResource& buffer, vk::Extent2D extent)
-    -> std::expected<Rgba8Image, Error>
+    -> std::expected<panda::image::Rgba8Image, Error>
 {
     const auto size = buffer.getSize();
     if (const auto invalidated = buffer.invalidate(0, size); !invalidated)
@@ -616,7 +620,7 @@ auto OffscreenRenderBackend::copyReadbackBytes(const ::panda::detail::BufferReso
     {
         return std::unexpected {mapped.error()};
     }
-    auto pixels = Rgba8Image {
+    auto pixels = panda::image::Rgba8Image {
         .extent = {extent.width, extent.height},
         .rgba = std::vector<std::uint8_t>(static_cast<std::size_t>(size))
     };

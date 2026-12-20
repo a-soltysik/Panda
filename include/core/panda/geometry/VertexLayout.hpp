@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace panda
+namespace panda::geometry
 {
 
 /// @brief Float format used by a mesh vertex attribute.

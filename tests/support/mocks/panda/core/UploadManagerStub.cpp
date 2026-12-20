@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <exception>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
 #include <span>
@@ -87,7 +87,7 @@ auto UploadManager::validateWrite(const std::shared_ptr<api_detail::BufferResour
 }
 
 auto UploadManager::validateTextureWrite(const std::shared_ptr<api_detail::TextureResource>& destination,
-                                         const TextureUploadRegion& region,
+                                         const panda::submission::TextureUploadRegion& region,
                                          std::size_t size) const -> Result<TextureUploadLayout>
 {
     return test::ScopedMock<test::UploadManagerMock>::getActiveMock().validateTextureWrite(*this,
@@ -103,7 +103,7 @@ auto UploadManager::createStaging(std::uint64_t size) const -> Result<std::share
 
 auto UploadManager::submit(std::span<const UploadOperation> writes,
                            std::span<const std::shared_ptr<api_detail::BufferResource>> stagingPages)
-    -> Result<CompletionPoint>
+    -> Result<panda::submission::CompletionPoint>
 {
     return test::ScopedMock<test::UploadManagerMock>::getActiveMock().submit(*this, writes, stagingPages);
 }

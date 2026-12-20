@@ -10,14 +10,14 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/image/Rgba8Image.hpp>
 #include <panda/rendering/FrameResult.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/rendering/RenderFrame.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <vector>
 
@@ -44,7 +44,7 @@ struct OffscreenRenderBackendCreateInfo
     ::panda::detail::SubmissionQueue& submissions;
     resources::MemoryPool& pool;
     ::panda::detail::PerformanceManagerImpl* performance {nullptr};
-    std::shared_ptr<TextureFilteringPreset> textureFilteringPreset;
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> textureFilteringPreset;
     std::shared_ptr<GuiOverlay> guiOverlay;
     std::uint32_t maxLights;
 };
@@ -61,8 +61,8 @@ struct WindowCaptureOutput
 
 struct WindowCaptureRequest
 {
-    const RenderView& view;
-    const OffscreenTarget& target;
+    const panda::rendering::RenderView& view;
+    const panda::rendering::OffscreenTarget& target;
     WindowCaptureOutput output;
     vk::Semaphore acquire;
     vk::Semaphore finished;
@@ -73,7 +73,7 @@ struct WindowCaptureRequest
 struct ReadbackTicket
 {
     std::uint64_t id {};
-    CompletionPoint completion;
+    panda::submission::CompletionPoint completion;
 };
 
 class OffscreenRenderBackend final
@@ -87,20 +87,21 @@ public:
     ~OffscreenRenderBackend();
 
     [[nodiscard]] auto initialize() -> std::expected<void, Error>;
-    [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<SampleCount>>;
+    [[nodiscard]] auto getSupportedSampleCounts() const -> Result<std::vector<panda::rendering::SampleCount>>;
     [[nodiscard]] auto getImGuiContext() const noexcept -> ImGuiContext*;
     [[nodiscard]] auto beginImGuiFrame(vk::Extent2D extent) -> Result<void>;
     [[nodiscard]] auto finishImGuiFrame() -> Result<void>;
     void discardImGuiFrame() noexcept;
     void discardImGuiDrawData() noexcept;
-    [[nodiscard]] auto render(const RenderView& view,
-                              const OffscreenTarget& target,
+    [[nodiscard]] auto render(const panda::rendering::RenderView& view,
+                              const panda::rendering::OffscreenTarget& target,
                               std::optional<std::size_t>& submittedPerformanceSlot)
-        -> std::expected<FrameResult, Error>;
-    [[nodiscard]] auto renderWithCapture(const WindowCaptureRequest& request) -> std::expected<FrameResult, Error>;
+        -> std::expected<panda::rendering::FrameResult, Error>;
+    [[nodiscard]] auto renderWithCapture(const WindowCaptureRequest& request)
+        -> std::expected<panda::rendering::FrameResult, Error>;
     [[nodiscard]] auto beginReadback(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& targetResource,
-                                     CompletionPoint completion) -> Result<ReadbackTicket>;
-    [[nodiscard]] auto tryReadback(std::uint64_t id) -> Result<std::optional<Rgba8Image>>;
+                                     panda::submission::CompletionPoint completion) -> Result<ReadbackTicket>;
+    [[nodiscard]] auto tryReadback(std::uint64_t id) -> Result<std::optional<panda::image::Rgba8Image>>;
     void abandonReadback(std::uint64_t id) noexcept;
     [[nodiscard]] auto hasActiveReadbackRequest() const noexcept -> bool;
     [[nodiscard]] auto drain() -> std::expected<void, Error>;
@@ -108,8 +109,8 @@ public:
 private:
     struct FrameRequest
     {
-        const RenderView& view;
-        const OffscreenTarget& target;
+        const panda::rendering::RenderView& view;
+        const panda::rendering::OffscreenTarget& target;
         std::optional<std::size_t>& submittedPerformanceSlot;
         const WindowCaptureOutput* windowOutput {nullptr};
         vk::Semaphore acquire {};
@@ -136,10 +137,11 @@ private:
                                             vk::CommandBuffer command,
                                             const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
                                             const FrameRequest& request) -> Result<void>;
-    [[nodiscard]] auto renderInternal(const FrameRequest& request) -> std::expected<FrameResult, Error>;
+    [[nodiscard]] auto renderInternal(const FrameRequest& request)
+        -> std::expected<panda::rendering::FrameResult, Error>;
     [[nodiscard]] auto submitFrame(std::size_t slotIndex,
                                    const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
-                                   const FrameRequest& request) -> std::expected<FrameResult, Error>;
+                                   const FrameRequest& request) -> std::expected<panda::rendering::FrameResult, Error>;
     [[nodiscard]] auto submitReadbackCommands(const std::shared_ptr<::panda::detail::OffscreenTargetResource>& target,
                                               std::shared_ptr<::panda::detail::BufferResource> buffer,
                                               vk::Extent2D extent,
@@ -147,7 +149,7 @@ private:
     [[nodiscard]] auto collectAbandonedReadback() -> Result<void>;
     [[nodiscard]] auto waitPendingReadback() -> std::expected<void, Error>;
     [[nodiscard]] static auto copyReadbackBytes(const ::panda::detail::BufferResource& buffer, vk::Extent2D extent)
-        -> std::expected<Rgba8Image, Error>;
+        -> std::expected<panda::image::Rgba8Image, Error>;
 
     vk::PhysicalDevice _physicalDevice;
     const vk::raii::Device& _device;
@@ -155,7 +157,7 @@ private:
     ::panda::detail::SubmissionQueue& _submissions;
     resources::MemoryPool& _pool;
     ::panda::detail::PerformanceManagerImpl* _performance;
-    std::shared_ptr<TextureFilteringPreset> _textureFilteringPreset;
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> _textureFilteringPreset;
     std::shared_ptr<GuiOverlay> _guiOverlay;
     std::uint32_t _maxLights;
     std::unique_ptr<FrameExecution> _execution;

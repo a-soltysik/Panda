@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <string>
 #include <string_view>
@@ -15,6 +15,10 @@
 namespace panda
 {
 class Engine;
+}
+
+namespace panda::geometry
+{
 struct Geometry;
 }
 
@@ -94,7 +98,7 @@ public:
     /// @param view Render view that receives the generated draws; the Engine must own all of its existing handles.
     /// @return Success or invalid camera/primitive data, allocation, upload or submission error. Failure leaves the
     /// existing draw contents intact and keeps the queued primitives available for clearing or rebuilding.
-    [[nodiscard]] auto appendTo(const Engine& engine, RenderView& view) const -> Result<void>;
+    [[nodiscard]] auto appendTo(const Engine& engine, rendering::RenderView& view) const -> Result<void>;
 
     /// @brief Removes all queued debug primitives.
     void clear() noexcept;
@@ -132,23 +136,25 @@ private:
         std::string text;
     };
 
-    [[nodiscard]] static auto makeCameraBasis(const RenderCamera& camera) -> Result<CameraBasis>;
+    [[nodiscard]] static auto makeCameraBasis(const rendering::RenderCamera& camera) -> Result<CameraBasis>;
     [[nodiscard]] static auto buildGeometry(const std::vector<Command>& commands,
-                                            const RenderCamera& camera,
-                                            Geometry& tested,
-                                            Geometry& overlay) -> Result<void>;
+                                            const rendering::RenderCamera& camera,
+                                            geometry::Geometry& tested,
+                                            geometry::Geometry& overlay) -> Result<void>;
     [[nodiscard]] static auto appendCommands(const std::vector<Command>& commands,
                                              const CameraBasis& camera,
-                                             Geometry& tested,
-                                             Geometry& overlay) -> Result<void>;
-    [[nodiscard]] static auto appendCommand(Geometry& geometry, const Command& command, const CameraBasis& camera)
-        -> Result<void>;
-    static void appendLineGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera);
-    static void appendArrowGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera);
-    static void appendPointGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera);
-    static void appendSphereGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera);
-    [[nodiscard]] static auto appendLabelGeometry(Geometry& geometry, const Command& command, const CameraBasis& camera)
-        -> Result<void>;
+                                             geometry::Geometry& tested,
+                                             geometry::Geometry& overlay) -> Result<void>;
+    [[nodiscard]] static auto appendCommand(geometry::Geometry& geometry,
+                                            const Command& command,
+                                            const CameraBasis& camera) -> Result<void>;
+    static void appendLineGeometry(geometry::Geometry& geometry, const Command& command, const CameraBasis& camera);
+    static void appendArrowGeometry(geometry::Geometry& geometry, const Command& command, const CameraBasis& camera);
+    static void appendPointGeometry(geometry::Geometry& geometry, const Command& command, const CameraBasis& camera);
+    static void appendSphereGeometry(geometry::Geometry& geometry, const Command& command, const CameraBasis& camera);
+    [[nodiscard]] static auto appendLabelGeometry(geometry::Geometry& geometry,
+                                                  const Command& command,
+                                                  const CameraBasis& camera) -> Result<void>;
 
     std::vector<Command> _commands;
 };

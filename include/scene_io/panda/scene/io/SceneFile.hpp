@@ -4,7 +4,7 @@
 /// Portable Panda scene files.
 
 #include <filesystem>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/scene/Scene.hpp>
 
 namespace panda
@@ -12,7 +12,7 @@ namespace panda
 class Engine;
 }
 
-namespace panda::scene
+namespace panda::scene::io
 {
 /// @brief Saves an editable scene as a versioned UTF-8 JSON file.
 /// @param scene Scene whose object IDs, hierarchy, components and material edits are saved.

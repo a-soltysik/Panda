@@ -7,7 +7,7 @@
 
 #include <array>
 #include <cstdint>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <utility>
 
@@ -32,14 +32,15 @@ public:
         -> Result<std::uint64_t>;
     [[nodiscard]] auto submitExternalSignal(vk::CommandBuffer command, vk::Semaphore semaphore, std::uint64_t value)
         -> Result<std::uint64_t>;
-    [[nodiscard]] auto getPoint(std::uint64_t value) const -> CompletionPoint;
+    [[nodiscard]] auto getPoint(std::uint64_t value) const -> panda::submission::CompletionPoint;
     [[nodiscard]] auto getCompletedValue() const -> std::uint64_t;
     [[nodiscard]] auto isDeviceLost() const -> bool;
-    [[nodiscard]] auto poll(CompletionPoint point) -> Result<bool>;
-    [[nodiscard]] auto wait(CompletionPoint point, std::uint64_t timeout) -> Result<WaitStatus>;
-    [[nodiscard]] auto waitValue(std::uint64_t value, std::uint64_t timeout) -> Result<WaitStatus>;
-    [[nodiscard]] auto validateCompletionCoversRender(CompletionPoint point, std::uint64_t renderCompletionValue) const
-        -> Result<void>;
+    [[nodiscard]] auto poll(panda::submission::CompletionPoint point) -> Result<bool>;
+    [[nodiscard]] auto wait(panda::submission::CompletionPoint point, std::uint64_t timeout)
+        -> Result<panda::submission::WaitStatus>;
+    [[nodiscard]] auto waitValue(std::uint64_t value, std::uint64_t timeout) -> Result<panda::submission::WaitStatus>;
+    [[nodiscard]] auto validateCompletionCoversRender(panda::submission::CompletionPoint point,
+                                                      std::uint64_t renderCompletionValue) const -> Result<void>;
 
 private:
     struct SubmissionSync
@@ -53,7 +54,7 @@ private:
     using WaitInfos = std::pair<std::array<vk::SemaphoreSubmitInfo, 2>, std::uint32_t>;
     using SignalInfos = std::pair<std::array<vk::SemaphoreSubmitInfo, 3>, std::uint32_t>;
 
-    [[nodiscard]] auto validatePoint(CompletionPoint point) const -> Result<void>;
+    [[nodiscard]] auto validatePoint(panda::submission::CompletionPoint point) const -> Result<void>;
     [[nodiscard]] auto refreshCompleted() -> Result<void>;
     [[nodiscard]] auto ensureOutstandingCapacity() -> Result<void>;
     [[nodiscard]] static auto makeWaitInfos(const SubmissionSync& sync) -> WaitInfos;

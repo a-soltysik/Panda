@@ -8,7 +8,7 @@
 #include <gmock/gmock.h>
 
 #include <cstdint>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 
 namespace panda::test
@@ -30,13 +30,19 @@ public:
                 submitExternalSignal,
                 (vk::CommandBuffer, vk::Semaphore, std::uint64_t),
                 ());
-    MOCK_METHOD(panda::CompletionPoint, getPoint, (std::uint64_t), ());
+    MOCK_METHOD(panda::submission::CompletionPoint, getPoint, (std::uint64_t), ());
     MOCK_METHOD(std::uint64_t, getCompletedValue, (), (const));
     MOCK_METHOD(bool, isDeviceLost, (), (const));
-    MOCK_METHOD(panda::Result<bool>, poll, (panda::CompletionPoint), ());
-    MOCK_METHOD(panda::Result<panda::WaitStatus>, wait, (panda::CompletionPoint, std::uint64_t), ());
-    MOCK_METHOD(panda::Result<panda::WaitStatus>, waitValue, (std::uint64_t, std::uint64_t), ());
-    MOCK_METHOD(panda::Result<void>, validateCompletionCoversRender, (panda::CompletionPoint, std::uint64_t), (const));
+    MOCK_METHOD(panda::Result<bool>, poll, (panda::submission::CompletionPoint), ());
+    MOCK_METHOD(panda::Result<panda::submission::WaitStatus>,
+                wait,
+                (panda::submission::CompletionPoint, std::uint64_t),
+                ());
+    MOCK_METHOD(panda::Result<panda::submission::WaitStatus>, waitValue, (std::uint64_t, std::uint64_t), ());
+    MOCK_METHOD(panda::Result<void>,
+                validateCompletionCoversRender,
+                (panda::submission::CompletionPoint, std::uint64_t),
+                (const));
     // NOLINTEND(modernize-use-trailing-return-type)
 };
 }

@@ -14,26 +14,27 @@ public:
     MaterialTextureBindings(const vk::raii::Device& device,
                             vk::PhysicalDevice physicalDevice,
                             float maxSamplerAnisotropy,
-                            std::shared_ptr<TextureFilteringPreset> preset);
+                            std::shared_ptr<panda::rendering::TextureFilteringPreset> preset);
     [[nodiscard]] auto initialize(vk::DescriptorSetLayout layout,
                                   std::vector<vk::DescriptorSetLayoutBinding> bindings,
                                   std::size_t frameCount) -> Result<void>;
     [[nodiscard]] auto ensureSets(std::size_t index, std::size_t count) -> Result<void>;
-    [[nodiscard]] auto write(std::size_t frameIndex, const RenderView& view, vk::ImageView textureFallbackView)
-        -> Result<void>;
+    [[nodiscard]] auto write(std::size_t frameIndex,
+                             const panda::rendering::RenderView& view,
+                             vk::ImageView textureFallbackView) -> Result<void>;
     [[nodiscard]] auto getSet(std::size_t index, std::size_t drawIndex) const -> vk::DescriptorSet;
-    [[nodiscard]] auto getTextureSampler(std::size_t frameIndex, const Texture& texture)
+    [[nodiscard]] auto getTextureSampler(std::size_t frameIndex, const panda::resources::Texture& texture)
         -> std::expected<vk::Sampler, Error>;
-    [[nodiscard]] auto getEffectiveAnisotropy(TextureFilteringPreset preset) const noexcept -> float;
+    [[nodiscard]] auto getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset preset) const noexcept -> float;
 
 private:
     struct TextureSamplerKey
     {
-        TextureAddressMode addressModeU;
-        TextureAddressMode addressModeV;
-        TextureFilterMode minFilter;
-        TextureFilterMode magFilter;
-        TextureMipmapFilterMode mipmapFilter;
+        panda::resources::TextureAddressMode addressModeU;
+        panda::resources::TextureAddressMode addressModeV;
+        panda::resources::TextureFilterMode minFilter;
+        panda::resources::TextureFilterMode magFilter;
+        panda::resources::TextureMipmapFilterMode mipmapFilter;
         std::uint32_t mipLevels;
         float anisotropy;
         friend auto operator==(const TextureSamplerKey&, const TextureSamplerKey&) -> bool = default;
@@ -62,16 +63,17 @@ private:
 
     [[nodiscard]] auto createTextureSampler(const TextureSamplerKey& key) const
         -> std::expected<vk::raii::Sampler, Error>;
-    [[nodiscard]] auto getTextureSampler(FrameResources& frame, const Texture& texture)
+    [[nodiscard]] auto getTextureSampler(FrameResources& frame, const panda::resources::Texture& texture)
         -> std::expected<vk::Sampler, Error>;
     [[nodiscard]] auto getOrCreateTextureSampler(FrameResources& frame, const TextureSamplerKey& key)
         -> std::expected<vk::Sampler, Error>;
-    [[nodiscard]] auto requestedTextureFilteringPreset() const noexcept -> TextureFilteringPreset;
+    [[nodiscard]] auto requestedTextureFilteringPreset() const noexcept -> panda::rendering::TextureFilteringPreset;
     [[nodiscard]] auto appendTextureDescriptorWrites(TextureDescriptorWriteBatch& batch,
                                                      std::size_t drawIndex,
-                                                     const MeshDraw& draw) -> std::expected<void, Error>;
+                                                     const panda::rendering::MeshDraw& draw)
+        -> std::expected<void, Error>;
     const vk::raii::Device& _device;
-    std::shared_ptr<TextureFilteringPreset> _textureFilteringPreset;
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> _textureFilteringPreset;
     bool _samplerAnisotropySupported {};
     float _maxSamplerAnisotropy;
     vk::DescriptorSetLayout _layout;

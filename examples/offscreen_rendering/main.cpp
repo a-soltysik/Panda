@@ -11,9 +11,9 @@
 #include <panda/geometry/Sphere.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/OffscreenRenderer.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/resources/Mesh.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 #include <panda/submission/UploadBatch.hpp>
 #include <panda/tools/image/Writer.hpp>
 #include <tuple>
@@ -24,14 +24,14 @@ constexpr auto targetExtent = glm::uvec2 {960, 640};
 
 struct SceneMeshes
 {
-    panda::Mesh sphere;
-    panda::Mesh plane;
+    panda::resources::Mesh sphere;
+    panda::resources::Mesh plane;
 };
 
 auto createSceneMeshes(const panda::Engine& engine) -> SceneMeshes
 {
-    const auto sphereGeometry = panda::expect(panda::createSphereGeometry(), "Create sphere geometry");
-    const auto planeGeometry = panda::createPlaneGeometry();
+    const auto sphereGeometry = panda::expect(panda::geometry::createSphereGeometry(), "Create sphere geometry");
+    const auto planeGeometry = panda::geometry::createPlaneGeometry();
     auto meshes = SceneMeshes {
         .sphere =
             panda::expect(engine.getResourceManager().createMeshForGeometry(sphereGeometry), "Create sphere mesh"),
@@ -43,22 +43,22 @@ auto createSceneMeshes(const panda::Engine& engine) -> SceneMeshes
     return meshes;
 }
 
-auto createView(const SceneMeshes& meshes) -> panda::RenderView
+auto createView(const SceneMeshes& meshes) -> panda::rendering::RenderView
 {
     const auto camera =
-        panda::expect(panda::createRenderCamera({
+        panda::expect(panda::rendering::createRenderCamera({
                           .position = {3.8F,                                              3.2F,  6.5F},
                           .target = {0.0F,                                              0.65F, 0.0F},
                           .up = {0.0F,                                              1.0F,  0.0F},
                           .aspectRatio = static_cast<float>(targetExtent.x) / static_cast<float>(targetExtent.y),
-                          .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(42.0F),
+                          .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(42.0F),
                                        .nearPlane = 0.1F,
                                        .farPlane = 30.0F                                             }
     }),
                       "Create camera");
     const auto floor =
         glm::translate(glm::mat4 {1.0F}, {0.0F, -0.08F, 0.0F}) * glm::scale(glm::mat4 {1.0F}, {9.0F, 1.0F, 9.0F});
-    auto spheres = panda::MeshDraw {.mesh = meshes.sphere, .shaderResources = {}};
+    auto spheres = panda::rendering::MeshDraw {.mesh = meshes.sphere};
     spheres.instances = {
         {.modelMatrix = glm::translate(glm::mat4 {1.0F}, {-1.6F, 0.5F, 0.0F}), .tint = {0.05F, 0.58F, 0.9F, 1.0F}},
         {.modelMatrix = glm::translate(glm::mat4 {1.0F}, {0.0F, 0.82F, 0.0F}) *
@@ -68,15 +68,9 @@ auto createView(const SceneMeshes& meshes) -> panda::RenderView
     };
     return {
         .camera = camera,
-        .lights = {panda::DirectionalLight {.direction = {-0.45F, -0.85F, -0.42F},
-                                            .settings = {.shadow = panda::ShadowSettings {}}}},
-        .meshes = {{.mesh = meshes.plane,
-                    .instances = {{.modelMatrix = floor, .tint = {0.76F, 0.79F, 0.84F, 1.0F}}},
-                    .shaderResources = {}},
+        .lights = {panda::rendering::DirectionalLight {.direction = {-0.45F, -0.85F, -0.42F}}},
+        .meshes = {{.mesh = meshes.plane, .instances = {{.modelMatrix = floor, .tint = {0.76F, 0.79F, 0.84F, 1.0F}}}},
                    spheres},
-        .environment = {},
-        .skybox = {},
-        .proceduralDraws = {}
     };
 }
 
@@ -95,7 +89,7 @@ void writePoster(const panda::Engine& engine, const SceneMeshes& meshes)
     const auto waited = panda::expect(
         engine.getSubmissionManager().waitCompletion(readback.getCompletionPoint(), std::chrono::seconds {10}),
         "Wait for poster readback");
-    panda::expect(waited == panda::WaitStatus::Completed, "Poster readback did not complete");
+    panda::expect(waited == panda::submission::WaitStatus::Completed, "Poster readback did not complete");
     auto maybeImage = panda::expect(readback.tryRead(), "Read rendered poster");
     const auto& image = panda::expect(maybeImage, "Poster readback is not ready");
     panda::expect(panda::tools::image::writePng(image.getView(), "offscreen.png"), "Write offscreen.png");

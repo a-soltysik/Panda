@@ -9,7 +9,7 @@
 #include <glm/ext/vector_uint2.hpp>
 #include <glm/trigonometric.hpp>
 #include <panda/Engine.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/Camera.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
@@ -85,21 +85,22 @@ auto makeParticleInstances(std::uint32_t count) -> std::vector<ParticleInstance>
     return particles;
 }
 
-auto waitForUpload(const panda::Engine& engine, panda::CompletionPoint completion) -> std::expected<void, Failure>
+auto waitForUpload(const panda::Engine& engine, panda::submission::CompletionPoint completion)
+    -> std::expected<void, Failure>
 {
     const auto waited = engine.getSubmissionManager().waitCompletion(completion, std::chrono::seconds {30});
     if (!waited)
     {
         return std::unexpected {particleFailureFromPanda(waited.error())};
     }
-    if (*waited == panda::WaitStatus::Timeout)
+    if (*waited == panda::submission::WaitStatus::Timeout)
     {
         return std::unexpected {Failure {.message = "Particle buffer upload did not complete within 30 seconds"}};
     }
     return {};
 }
 
-auto uploadBuffer(const panda::Engine& engine, const panda::Buffer& buffer, std::span<const std::byte> bytes)
+auto uploadBuffer(const panda::Engine& engine, const panda::resources::Buffer& buffer, std::span<const std::byte> bytes)
     -> std::expected<void, Failure>
 {
     auto upload = engine.getSubmissionManager().createUploadBatch();
@@ -115,12 +116,13 @@ auto uploadBuffer(const panda::Engine& engine, const panda::Buffer& buffer, std:
     return waitForUpload(engine, *completion);
 }
 
-auto createParticleBuffer(const panda::Engine& engine, std::uint32_t count) -> std::expected<panda::Buffer, Failure>
+auto createParticleBuffer(const panda::Engine& engine, std::uint32_t count)
+    -> std::expected<panda::resources::Buffer, Failure>
 {
     const auto particles = makeParticleInstances(count);
     auto buffer = engine.getResourceManager().createBuffer(
         {.sizeBytes = particles.size() * sizeof(ParticleInstance),
-         .usage = panda::BufferUsage::Storage | panda::BufferUsage::TransferDestination});
+         .usage = panda::resources::BufferUsage::Storage | panda::resources::BufferUsage::TransferDestination});
     if (!buffer)
     {
         return std::unexpected {particleFailureFromPanda(buffer.error())};
@@ -133,7 +135,7 @@ auto createParticleBuffer(const panda::Engine& engine, std::uint32_t count) -> s
 }
 
 auto createParticleResources(const panda::Engine& engine, std::uint32_t count, glm::uvec2 extent)
-    -> std::expected<panda::ShaderResources, Failure>
+    -> std::expected<panda::rendering::ShaderResources, Failure>
 {
     auto particleBuffer = createParticleBuffer(engine, count);
     if (!particleBuffer)
@@ -143,19 +145,19 @@ auto createParticleResources(const panda::Engine& engine, std::uint32_t count, g
     const auto maximumSpeedAndAspectRatio =
         glm::vec4 {particleMaximumSpeed, static_cast<float>(extent.x) / static_cast<float>(extent.y), 0.0F, 0.0F};
     const auto parameterBytes = std::as_bytes(std::span {&maximumSpeedAndAspectRatio, std::size_t {1}});
-    return panda::ShaderResources {
-        std::vector {
-                     panda::ShaderResourceBinding {
-                .name = "particleParameters",
-                .resource = panda::ShaderUniformBlock {.bytes = {parameterBytes.begin(), parameterBytes.end()}}},
-                     panda::ShaderResourceBinding {
-                .name = "particleInstances",
-                .resource = panda::BufferRange {.buffer = std::move(*particleBuffer),
-                                                .sizeBytes = count * sizeof(ParticleInstance)}}}
+    return panda::rendering::ShaderResources {
+        std::vector {panda::rendering::ShaderResourceBinding {
+                         .name = "particleParameters",
+                         .resource = panda::rendering::ShaderUniformBlock {.bytes = {parameterBytes.begin(),
+                                                                                     parameterBytes.end()}}},
+                     panda::rendering::ShaderResourceBinding {
+                         .name = "particleInstances",
+                         .resource = panda::resources::BufferRange {.buffer = std::move(*particleBuffer),
+                                                                    .sizeBytes = count * sizeof(ParticleInstance)}}}
     };
 }
 
-auto createParticleProgram(const panda::Engine& engine) -> std::expected<panda::GraphicsProgram, Failure>
+auto createParticleProgram(const panda::Engine& engine) -> std::expected<panda::rendering::GraphicsProgram, Failure>
 {
     const auto vertex = demo::particle_shader::findShader("particle.vert");
     const auto fragment = demo::particle_shader::findShader("particle.frag");
@@ -166,8 +168,8 @@ auto createParticleProgram(const panda::Engine& engine) -> std::expected<panda::
     auto program = engine.getResourceManager().createGraphicsProgram({
         .vertex = {.words = vertex->words,   .label = vertex->key  },
         .fragment = {.words = fragment->words, .label = fragment->key},
-        .vertexInput = panda::ShaderVertexInput::Procedural,
-        .shadow = panda::ShaderShadowMode::None
+        .vertexInput = panda::rendering::ShaderVertexInput::Procedural,
+        .shadow = panda::rendering::ShaderShadowMode::None
     });
     if (!program)
     {
@@ -176,14 +178,14 @@ auto createParticleProgram(const panda::Engine& engine) -> std::expected<panda::
     return std::move(*program);
 }
 
-auto createParticleCamera(glm::uvec2 extent) -> std::expected<panda::RenderCamera, Failure>
+auto createParticleCamera(glm::uvec2 extent) -> std::expected<panda::rendering::RenderCamera, Failure>
 {
-    const auto camera = panda::createRenderCamera({
+    const auto camera = panda::rendering::createRenderCamera({
         .position = {0.0F,                                                                 0.0F, cameraDistance},
         .target = {0.0F,                                                                 0.0F, 0.0F          },
         .up = {0.0F,                                                                 1.0F, 0.0F          },
         .aspectRatio = static_cast<float>(extent.x) / static_cast<float>(extent.y),
-        .lens = panda::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(cameraFieldOfViewDegrees),
+        .lens = panda::rendering::PerspectiveLens {.verticalFieldOfViewRadians = glm::radians(cameraFieldOfViewDegrees),
                      .nearPlane = cameraNearPlane,
                      .farPlane = cameraFarPlane                                                                }
     });
@@ -196,7 +198,7 @@ auto createParticleCamera(glm::uvec2 extent) -> std::expected<panda::RenderCamer
 }
 
 auto createParticleScene(const panda::Engine& engine, glm::uvec2 extent, std::uint32_t particleCount)
-    -> std::expected<panda::RenderView, Failure>
+    -> std::expected<panda::rendering::RenderView, Failure>
 {
     auto camera = createParticleCamera(extent);
     if (!camera)
@@ -213,14 +215,14 @@ auto createParticleScene(const panda::Engine& engine, glm::uvec2 extent, std::ui
     {
         return std::unexpected {resources.error()};
     }
-    return panda::RenderView {.camera = *camera,
-                              .lights = {},
-                              .meshes = {},
-                              .environment = {},
-                              .skybox = {},
-                              .proceduralDraws = {{.shaderProgram = std::move(*program),
-                                                   .shaderResources = std::move(*resources),
-                                                   .vertexCount = spriteVertexCount,
-                                                   .instanceCount = particleCount}}};
+    return panda::rendering::RenderView {.camera = *camera,
+                                         .lights = {},
+                                         .meshes = {},
+                                         .environment = {},
+                                         .skybox = {},
+                                         .proceduralDraws = {{.shaderProgram = std::move(*program),
+                                                              .shaderResources = std::move(*resources),
+                                                              .vertexCount = spriteVertexCount,
+                                                              .instanceCount = particleCount}}};
 }
 }

@@ -6,18 +6,22 @@
 #include <chrono>
 #include <cstdint>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <vector>
 
 namespace panda
 {
 class Engine;
+}
 
-namespace detail
+namespace panda::detail
 {
+class EngineImpl;
 class PerformanceManagerImpl;
 }
 
+namespace panda::rendering
+{
 /// @brief Performance measurement capabilities of the selected graphics queue.
 struct PerformanceCapabilities
 {
@@ -37,13 +41,13 @@ struct FramePerformanceSample
     /// GPU time from the start to the end of this frame's rendering work, in nanoseconds.
     std::chrono::nanoseconds gpuExecutionDuration {};
     /// Host time spent in the presentation queue call, when the frame was presented to a window.
-    std::optional<std::chrono::nanoseconds> cpuPresentDuration;
+    std::optional<std::chrono::nanoseconds> cpuPresentDuration {};
     /// Host time spent waiting for the frame slot's previous submission, when measured.
-    std::optional<std::chrono::nanoseconds> cpuFrameSlotWaitDuration;
+    std::optional<std::chrono::nanoseconds> cpuFrameSlotWaitDuration {};
     /// Host time in swapchain image acquisition, when measured.
-    std::optional<std::chrono::nanoseconds> cpuAcquireDuration;
+    std::optional<std::chrono::nanoseconds> cpuAcquireDuration {};
     /// Host time waiting for the acquired image's previous presentation, when measured.
-    std::optional<std::chrono::nanoseconds> cpuImageWaitDuration;
+    std::optional<std::chrono::nanoseconds> cpuImageWaitDuration {};
     /// GPU time from the beginning of rendering through the shadow pass.
     std::chrono::nanoseconds gpuShadowDuration {};
     /// GPU time after shadows through the end of the measured frame work.
@@ -81,11 +85,12 @@ public:
     [[nodiscard]] auto takeAvailableSamples() -> Result<std::vector<FramePerformanceSample>>;
 
 private:
-    friend class Engine;
+    friend class ::panda::Engine;
+    friend class panda::detail::EngineImpl;
 
-    explicit PerformanceManager(detail::PerformanceManagerImpl& implementation) noexcept;
+    explicit PerformanceManager(panda::detail::PerformanceManagerImpl& implementation) noexcept;
 
-    detail::PerformanceManagerImpl& _implementation;
+    panda::detail::PerformanceManagerImpl& _implementation;
 };
 
 }

@@ -11,29 +11,29 @@ collision detection; see the [physics contract](../design/contracts/physics.md) 
 
 ## Preconditions
 
-1. A live `PhysicsWorld` is used from the thread that created it. Integration
+1. A live `World` is used from the thread that created it. Integration
    operations are serialized on that thread.
-2. `SceneBinding` requires live `Scene` and `PhysicsWorld` objects that outlive it.
+2. `SceneBinding` requires live `Scene` and `World` objects that outlive it.
    Neither owner moves while the binding exists. The binding stores non-owning
-   references. A custom integration calls the public `PhysicsWorld` operations
+   references. A custom integration calls the public `World` operations
    directly.
 
 ## Main flow
 
-1. **Create bodies.** The application calls `PhysicsWorld::createBody` with explicit
+1. **Create bodies.** The application calls `World::createBody` with explicit
    collider shapes and poses. Dynamic bodies are spheres; boxes and planes are static,
    while kinematic bodies may be spheres or boxes. Physical dimensions are in meters
    and do not come from render meshes.
 2. **Choose an integration.** For Panda Scene synchronization, the application
    creates a `SceneBinding` and binds bodies to root entities with identity scale.
    Binding initializes each body pose from its entity and uses public
-   `PhysicsWorld` operations. A custom scene integration can use those same
+   `World` operations. A custom scene integration can use those same
    operations without linking `Panda::Scene`; a standalone world can call
-   `PhysicsWorld::step` directly.
+   `World::step` directly.
 3. **Run due ticks.** The application passes elapsed time as a chrono duration and a callback to
-   `PhysicsWorld::update`. The world calls it once per due tick within the work
+   `World::update`. The world calls it once per due tick within the work
    limit. Its callback receives no time argument. It updates application inputs and
-   calls `PhysicsWorld::step` directly or calls `SceneBinding::step` to validate
+   calls `World::step` directly or calls `SceneBinding::step` to validate
    entities, submit kinematic targets and publish poses. Applications that need
    the fixed interval can query `getFixedTimeStep`.
 4. **Integrate and solve.** The selected step operation integrates dynamic spheres with symplectic Euler,
@@ -48,7 +48,7 @@ collision detection; see the [physics contract](../design/contracts/physics.md) 
 ```mermaid
 sequenceDiagram
     participant A as Application
-    participant W as PhysicsWorld
+    participant W as World
     participant B as SceneBinding
     participant S as Scene
     A->>W: Step 1 - createBody(description)
@@ -80,13 +80,13 @@ sequenceDiagram
 | **Error&nbsp;1**   | Step 1: a shape, pose, mass or fixed-step value is invalid              | Return `InvalidArgument` before publishing a body or advancing       | Correct the input; the existing world remains usable         |
 | **Error&nbsp;2**   | Step 1: the body limit is reached                                      | Return `ResourceExhausted`                                           | No body is added; remove a body or raise the configured cap  |
 | **Error&nbsp;3**   | Step 3: a bound entity gains a parent or nonidentity scale              | Reject the step before advancing the world                           | Restore a supported root transform and retry                  |
-| **Error&nbsp;4**   | Step 3: an application edits a dynamic or static pose directly          | Reject the step; use `PhysicsWorld::teleport` or explicit static reconfiguration | Repair the authoritative pose and retry             |
+| **Error&nbsp;4**   | Step 3: an application edits a dynamic or static pose directly          | Reject the step; use `World::teleport` or explicit static reconfiguration | Repair the authoritative pose and retry             |
 | **Variant&nbsp;1** | Step 3: a bound Scene entity was deleted                                | Emit a warning and detach its body association                       | The body remains in the world; other bodies continue          |
 | **Error&nbsp;5**   | Any world operation runs on a different thread from creation            | Return `InvalidArgument`                                             | Retry on the owning thread                                    |
-| **Variant&nbsp;2** | Step 2: the application uses a custom scene system                     | Use public `PhysicsWorld` operations and map body state to its objects | No dependency on `Panda::Scene`                                   |
+| **Variant&nbsp;2** | Step 2: the application uses a custom scene system                     | Use public `World` operations and map body state to its objects | No dependency on `Panda::Scene`                                   |
 | **Error&nbsp;6** | Step 3: callback returns an error or throws before commit | Propagate the error or return `BackendFailure` for an exception | The tick remains pending. Repair inputs before retrying. |
-| **Error&nbsp;7** | Step 3: callback returns an error after `PhysicsWorld::step` commits, including a Scene setter failure | Return the error | The committed tick is consumed. Repair partial publication without replaying it. |
-| **Variant&nbsp;3** | Step 3: the application schedules ticks itself | Call `PhysicsWorld::step()` directly | Pending time is unchanged. A Scene adapter may call that operation and publish afterward. |
+| **Error&nbsp;7** | Step 3: callback returns an error after `World::step` commits, including a Scene setter failure | Return the error | The committed tick is consumed. Repair partial publication without replaying it. |
+| **Variant&nbsp;3** | Step 3: the application schedules ticks itself | Call `World::step()` directly | Pending time is unchanged. A Scene adapter may call that operation and publish afterward. |
 
 ## Notes
 
@@ -96,7 +96,7 @@ Kinematic entities supply target poses. Static colliders stay fixed until explic
 reconfiguration. This keeps the application GUI and simulation from overwriting one
 another during a step.
 
-**Contacts.** `PhysicsWorld::getContacts` returns a read-only span in stable body-slot
+**Contacts.** `World::getContacts` returns a read-only span in stable body-slot
 pair order. Each contact normal points from `bodyA` to `bodyB`; the span remains valid
 until the next non-const world call or destruction. Contact data is a current snapshot, not an
 event stream.

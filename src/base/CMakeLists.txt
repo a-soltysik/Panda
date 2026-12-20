@@ -1,13 +1,15 @@
 panda_add_component(panda_base
+    ALIAS Panda::Base
     INCLUDE_DIRECTORY "${PROJECT_SOURCE_DIR}/include/base"
-    SOURCES Assert.cpp Error.cpp FunctionName.cpp HostInfo.cpp Logger.cpp SourcePath.cpp Stacktrace.cpp
+    SOURCES Assert.cpp Error.cpp FunctionName.cpp HostInfo.cpp Logger.cpp SourcePath.cpp Stacktrace.cpp Stopwatch.cpp
     PUBLIC_HEADERS
-        panda/base/Error.hpp
-        panda/base/StrongAlias.hpp
+        panda/Error.hpp
+        panda/StrongAlias.hpp
+        panda/Stopwatch.hpp
         panda/Overloaded.hpp
         panda/diagnostics/Assert.hpp
         panda/diagnostics/HostInfo.hpp
-        panda/diagnostics/Logger.hpp
+        panda/diagnostics/log/Logger.hpp
     PRIVATE_HEADERS FunctionName.hpp Hash.hpp Math.hpp SourcePath.hpp Stacktrace.hpp)
 add_library(panda_base_internal INTERFACE)
 set_target_properties(panda_base_internal PROPERTIES FOLDER "Panda/Internal")

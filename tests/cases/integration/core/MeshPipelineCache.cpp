@@ -143,10 +143,10 @@ TEST_F(MeshPipelineCacheTest, MeshKeysSeparateLayoutAndPipelineState)
     otherMeshKey.positionOffset = 4;
     EXPECT_NE(baseMeshKey, otherMeshKey);
     otherMeshKey = baseMeshKey;
-    otherMeshKey.alphaMode = panda::AlphaMode::Blend;
+    otherMeshKey.alphaMode = panda::rendering::AlphaMode::Blend;
     EXPECT_NE(baseMeshKey, otherMeshKey);
     otherMeshKey = baseMeshKey;
-    otherMeshKey.renderFace = panda::RenderFace::Both;
+    otherMeshKey.renderFace = panda::rendering::RenderFace::Both;
     EXPECT_NE(baseMeshKey, otherMeshKey);
     otherMeshKey = baseMeshKey;
     otherMeshKey.mirrored = true;
@@ -155,7 +155,7 @@ TEST_F(MeshPipelineCacheTest, MeshKeysSeparateLayoutAndPipelineState)
 
 TEST_F(MeshPipelineCacheTest, MaterialValuesOutsidePipelineStateDoNotChangeKeys)
 {
-    auto draw = panda::MeshDraw {};
+    auto draw = panda::rendering::MeshDraw {};
     const auto meshKey = MeshPipelineCache::makeMeshPipelineKey(draw);
     const auto shadowKey = MeshPipelineCache::makeShadowPipelineKey(draw);
     draw.instances.front().tint = {0.1F, 0.4F, 0.8F, 0.5F};
@@ -170,22 +170,22 @@ TEST_F(MeshPipelineCacheTest, MaterialValuesOutsidePipelineStateDoNotChangeKeys)
 
 TEST_F(MeshPipelineCacheTest, MeshKeyTracksModelAndMirroredWinding)
 {
-    auto draw = panda::MeshDraw {};
+    auto draw = panda::rendering::MeshDraw {};
     const auto litKey = MeshPipelineCache::makeMeshPipelineKey(draw);
-    draw.material.model = panda::MaterialModel::Unlit;
+    draw.material.model = panda::rendering::MaterialModel::Unlit;
     EXPECT_NE(litKey, MeshPipelineCache::makeMeshPipelineKey(draw));
-    draw.material.model = panda::MaterialModel::Lit;
+    draw.material.model = panda::rendering::MaterialModel::Lit;
     draw.instances.front().modelMatrix = glm::scale(glm::mat4 {1.0F}, glm::vec3 {-1.0F, 1.0F, 1.0F});
     EXPECT_NE(litKey, MeshPipelineCache::makeMeshPipelineKey(draw));
 }
 
 TEST_F(MeshPipelineCacheTest, BuiltInDrawUsesInstancePipelineForSingleOrMultipleInstances)
 {
-    auto draw = panda::MeshDraw {};
+    auto draw = panda::rendering::MeshDraw {};
     EXPECT_TRUE(MeshPipelineCache::makeMeshPipelineKey(draw).instanced);
     EXPECT_TRUE(MeshPipelineCache::makeShadowPipelineKey(draw).instanced);
 
-    draw.instances.push_back(panda::DrawInstance {});
+    draw.instances.push_back(panda::rendering::DrawInstance {});
     EXPECT_TRUE(MeshPipelineCache::makeMeshPipelineKey(draw).instanced);
     EXPECT_TRUE(MeshPipelineCache::makeShadowPipelineKey(draw).instanced);
 
@@ -196,12 +196,13 @@ TEST_F(MeshPipelineCacheTest, BuiltInDrawUsesInstancePipelineForSingleOrMultiple
 
 TEST_F(MeshPipelineCacheTest, ShadowKeyDistinguishesTexturedMaskVariant)
 {
-    const auto texturedMaskShadow = MeshPipelineCache::ShadowPipelineKey {.vertexStride = 32,
-                                                                          .positionOffset = 0,
-                                                                          .texCoordOffset = 16,
-                                                                          .hasBaseColorTexture = true,
-                                                                          .alphaMode = panda::AlphaMode::Mask,
-                                                                          .customProgram = {}};
+    const auto texturedMaskShadow =
+        MeshPipelineCache::ShadowPipelineKey {.vertexStride = 32,
+                                              .positionOffset = 0,
+                                              .texCoordOffset = 16,
+                                              .hasBaseColorTexture = true,
+                                              .alphaMode = panda::rendering::AlphaMode::Mask,
+                                              .customProgram = {}};
     auto untexturedMaskShadow = texturedMaskShadow;
     untexturedMaskShadow.hasBaseColorTexture = false;
     untexturedMaskShadow.texCoordOffset = 0;
@@ -218,12 +219,13 @@ TEST_F(MeshPipelineCacheTest, PreparesSeparateTexturedAndUntexturedMaskShadowVar
     cache.setOutputCompatibility({.colorFormat = vk::Format::eB8G8R8A8Srgb,
                                   .depthFormat = vk::Format::eD32Sfloat,
                                   .sampleCount = vk::SampleCountFlagBits::e1});
-    const auto texturedMaskShadow = MeshPipelineCache::ShadowPipelineKey {.vertexStride = 32,
-                                                                          .positionOffset = 0,
-                                                                          .texCoordOffset = 16,
-                                                                          .hasBaseColorTexture = true,
-                                                                          .alphaMode = panda::AlphaMode::Mask,
-                                                                          .customProgram = {}};
+    const auto texturedMaskShadow =
+        MeshPipelineCache::ShadowPipelineKey {.vertexStride = 32,
+                                              .positionOffset = 0,
+                                              .texCoordOffset = 16,
+                                              .hasBaseColorTexture = true,
+                                              .alphaMode = panda::rendering::AlphaMode::Mask,
+                                              .customProgram = {}};
     auto untexturedMaskShadow = texturedMaskShadow;
     untexturedMaskShadow.hasBaseColorTexture = false;
     untexturedMaskShadow.texCoordOffset = 0;
@@ -244,10 +246,10 @@ TEST_F(MeshPipelineCacheTest, PrepareCachesVariantsAndBlendDoesNotCreateShadowPi
     cache.setOutputCompatibility({.colorFormat = vk::Format::eB8G8R8A8Srgb,
                                   .depthFormat = vk::Format::eD32Sfloat,
                                   .sampleCount = vk::SampleCountFlagBits::e1});
-    auto view = panda::RenderView {};
+    auto view = panda::rendering::RenderView {};
     view.meshes.emplace_back();
-    view.meshes.back().material.model = panda::MaterialModel::Unlit;
-    view.meshes.back().material.alphaMode = panda::AlphaMode::Blend;
+    view.meshes.back().material.model = panda::rendering::MaterialModel::Unlit;
+    view.meshes.back().material.alphaMode = panda::rendering::AlphaMode::Blend;
     ASSERT_TRUE(cache.prepare(view));
     ASSERT_TRUE(cache.prepare(view));
     const auto pipeline = cache.getPipeline(view.meshes.front());
@@ -310,7 +312,7 @@ TEST_F(MeshPipelineCacheTest, PropagatesSkyboxShaderModuleCreationFailures)
     cache.setOutputCompatibility({.colorFormat = vk::Format::eB8G8R8A8Srgb,
                                   .depthFormat = vk::Format::eD32Sfloat,
                                   .sampleCount = vk::SampleCountFlagBits::e1});
-    auto view = panda::RenderView {};
+    auto view = panda::rendering::RenderView {};
     view.skybox.emplace();
 
     EXPECT_FALSE(cache.prepare(view));
@@ -330,9 +332,9 @@ TEST_F(MeshPipelineCacheTest, RejectsIncompatibleDescriptorSchemasBeforeCreating
     EXPECT_FALSE(cache.prepare(MeshPipelineCache::ShadowPipelineKey {.vertexStride = 12,
                                                                      .texCoordOffset = 8,
                                                                      .hasBaseColorTexture = true,
-                                                                     .alphaMode = panda::AlphaMode::Mask,
+                                                                     .alphaMode = panda::rendering::AlphaMode::Mask,
                                                                      .customProgram = {}}));
-    auto view = panda::RenderView {};
+    auto view = panda::rendering::RenderView {};
     view.skybox.emplace();
     EXPECT_FALSE(cache.prepare(view));
 }
@@ -347,12 +349,12 @@ TEST_F(MeshPipelineCacheTest, PreparesOpaqueShadowAndSkyboxPipelines)
     cache.setOutputCompatibility({.colorFormat = vk::Format::eB8G8R8A8Srgb,
                                   .depthFormat = vk::Format::eD32Sfloat,
                                   .sampleCount = vk::SampleCountFlagBits::e1});
-    const auto draw = panda::MeshDraw {};
+    const auto draw = panda::rendering::MeshDraw {};
 
     ASSERT_TRUE(cache.prepare(MeshPipelineCache::makeShadowPipelineKey(draw)));
     EXPECT_NE(cache.getShadowPipeline(draw), vk::Pipeline {});
 
-    auto view = panda::RenderView {};
+    auto view = panda::rendering::RenderView {};
     view.skybox.emplace();
     ASSERT_TRUE(cache.prepare(view));
     EXPECT_NE(cache.getSkyboxPipeline(), vk::Pipeline {});

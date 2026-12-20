@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <glm/gtc/packing.hpp>
 #include <limits>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <span>
 #include <vector>
 

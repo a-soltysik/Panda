@@ -10,11 +10,11 @@
 #include <memory>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/cuda/Cuda.hpp>
-#include <panda/cuda/CudaSession.hpp>
-#include <panda/cuda/SharedCudaBuffer.hpp>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/cuda/Session.hpp>
+#include <panda/cuda/SharedBuffer.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <panda/resources/Buffer.hpp>
 #include <span>
 #include <utility>
@@ -51,7 +51,7 @@ auto reverseOnCuda(cudaStream_t stream, std::span<std::byte, 4> buffer, std::spa
     return {};
 }
 
-void uploadTag(const panda::Engine& context, const panda::cuda::SharedCudaBuffer& buffer, const Tag& tag)
+void uploadTag(const panda::Engine& context, const panda::cuda::SharedBuffer& buffer, const Tag& tag)
 {
     auto upload = context.getSubmissionManager().createUploadBatch();
     ASSERT_TRUE(upload.write(buffer.getBuffer(), 0, tag));
@@ -59,7 +59,7 @@ void uploadTag(const panda::Engine& context, const panda::cuda::SharedCudaBuffer
 }
 
 void queueTaggedPass(panda::Engine& context,
-                     panda::cuda::SharedCudaBuffer& buffer,
+                     panda::cuda::SharedBuffer& buffer,
                      panda::test::VulkanBufferReadback& readback,
                      std::span<std::byte, 4> scratch,
                      const Tag& tag)
@@ -79,14 +79,14 @@ void queueTaggedPass(panda::Engine& context,
 }
 
 void exerciseBuffer(panda::Engine& context,
-                    panda::cuda::CudaSession& session,
+                    panda::cuda::Session& session,
                     std::span<std::byte, 4> scratch,
                     Observations& observed)
 {
     auto external = context.getExternalBufferManager().createBuffer(
         {.sizeBytes = 4,
-         .usage = ::panda::BufferUsage::Storage | ::panda::BufferUsage::TransferSource |
-                  ::panda::BufferUsage::TransferDestination});
+         .usage = ::panda::resources::BufferUsage::Storage | ::panda::resources::BufferUsage::TransferSource |
+                  ::panda::resources::BufferUsage::TransferDestination});
     ASSERT_TRUE(external) << external.error().message;
     auto buffer = session.importBuffer(std::move(*external));
     ASSERT_TRUE(buffer) << buffer.error().message;
@@ -107,7 +107,7 @@ void exerciseBuffer(panda::Engine& context,
     observed = *result;
 }
 
-void exerciseWithScratch(panda::Engine& context, panda::cuda::CudaSession& session, Observations& observed)
+void exerciseWithScratch(panda::Engine& context, panda::cuda::Session& session, Observations& observed)
 {
     auto releaseScratch = [](std::byte* memory) {
         EXPECT_EQ(cudaFree(memory), cudaSuccess);
@@ -133,7 +133,7 @@ void runTaggedHandoffs(Observations& observed)
     {
         GTEST_SKIP() << "External timeline semaphore export is unavailable";
     }
-    auto session = panda::cuda::CudaSession::create(context->getDeviceInfo().deviceUuid);
+    auto session = panda::cuda::Session::create(context->getDeviceInfo().deviceUuid);
     ASSERT_TRUE(session) << session.error().message;
     ASSERT_NO_FATAL_FAILURE(exerciseWithScratch(*context, *session, observed));
 }

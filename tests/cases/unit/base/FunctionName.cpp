@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <source_location>
 #include <sstream>
 #include <string>
@@ -42,8 +42,8 @@ public:
 TEST(FunctionName, HandlesCompilerSignatures)
 {
     static constexpr auto examples = std::array {
-        Example {.signature = "static std::expected<panda::tools::Window, panda::Error> "
-                              "panda::tools::Window::create(glm::uvec2, const char*)",                 .display = "Window::create"           },
+        Example {.signature = "static std::expected<panda::window::Window, panda::Error> "
+                              "panda::window::Window::create(glm::uvec2, const char*)",                .display = "Window::create"           },
         Example {.signature = "std::expected<void, panda::Error> panda::Application::run()",
                  .display = "Application::run"                                                                                                                },
         Example {.signature = "T panda::Box<T>::get(U) const [with T = std::vector<int>; U = float]",

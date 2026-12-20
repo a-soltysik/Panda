@@ -19,14 +19,14 @@ struct SampleStatistics
     std::chrono::nanoseconds maximum {};
 };
 
-[[nodiscard]] auto summarizeCpuFrameDuration(std::span<const panda::FramePerformanceSample> samples)
+[[nodiscard]] auto summarizeCpuFrameDuration(std::span<const panda::rendering::FramePerformanceSample> samples)
     -> std::optional<SampleStatistics>;
-[[nodiscard]] auto summarizeGpuExecutionDuration(std::span<const panda::FramePerformanceSample> samples)
+[[nodiscard]] auto summarizeGpuExecutionDuration(std::span<const panda::rendering::FramePerformanceSample> samples)
     -> std::optional<SampleStatistics>;
-[[nodiscard]] auto summarizeGpuShadowDuration(std::span<const panda::FramePerformanceSample> samples)
+[[nodiscard]] auto summarizeGpuShadowDuration(std::span<const panda::rendering::FramePerformanceSample> samples)
     -> std::optional<SampleStatistics>;
-[[nodiscard]] auto summarizeGpuCameraAndOutputDuration(std::span<const panda::FramePerformanceSample> samples)
-    -> std::optional<SampleStatistics>;
-[[nodiscard]] auto summarizeCpuExcludingMeasuredWaits(std::span<const panda::FramePerformanceSample> samples)
+[[nodiscard]] auto summarizeGpuCameraAndOutputDuration(
+    std::span<const panda::rendering::FramePerformanceSample> samples) -> std::optional<SampleStatistics>;
+[[nodiscard]] auto summarizeCpuExcludingMeasuredWaits(std::span<const panda::rendering::FramePerformanceSample> samples)
     -> std::optional<SampleStatistics>;
 }

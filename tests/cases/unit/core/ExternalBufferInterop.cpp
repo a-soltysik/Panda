@@ -22,7 +22,7 @@
 #include <memory>
 #include <optional>
 #include <panda/DeviceUuid.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/interop/ExternalBuffer.hpp>
 #include <panda/interop/ExternalMemoryHandle.hpp>
 #include <panda/interop/ExternalSemaphoreHandle.hpp>
@@ -73,21 +73,21 @@ auto semaphoreHandleType() -> vk::ExternalSemaphoreHandleTypeFlagBits
 #endif
 }
 
-auto publicMemoryHandleType() -> panda::ExternalMemoryHandleType
+auto publicMemoryHandleType() -> panda::interop::ExternalMemoryHandleType
 {
 #ifdef _WIN32
-    return panda::ExternalMemoryHandleType::OpaqueWin32;
+    return panda::interop::ExternalMemoryHandleType::OpaqueWin32;
 #else
-    return panda::ExternalMemoryHandleType::OpaqueFd;
+    return panda::interop::ExternalMemoryHandleType::OpaqueFd;
 #endif
 }
 
-auto publicSemaphoreHandleType() -> panda::ExternalSemaphoreHandleType
+auto publicSemaphoreHandleType() -> panda::interop::ExternalSemaphoreHandleType
 {
 #ifdef _WIN32
-    return panda::ExternalSemaphoreHandleType::OpaqueWin32;
+    return panda::interop::ExternalSemaphoreHandleType::OpaqueWin32;
 #else
-    return panda::ExternalSemaphoreHandleType::OpaqueFd;
+    return panda::interop::ExternalSemaphoreHandleType::OpaqueFd;
 #endif
 }
 
@@ -165,8 +165,8 @@ protected:
 
     auto makeEngine(bool semaphoreExport = true) -> ExternalBufferInterop
     {
-        auto semaphoreHandleTypes =
-            std::optional<std::pair<vk::ExternalSemaphoreHandleTypeFlagBits, panda::ExternalSemaphoreHandleType>> {};
+        auto semaphoreHandleTypes = std::optional<
+            std::pair<vk::ExternalSemaphoreHandleTypeFlagBits, panda::interop::ExternalSemaphoreHandleType>> {};
         if (semaphoreExport)
         {
             semaphoreHandleTypes = std::pair {semaphoreHandleType(), publicSemaphoreHandleType()};
@@ -226,12 +226,12 @@ protected:
 #endif
     }
 
-    void expectBufferResourceCreation(const panda::BufferDesc& description, VkDeviceMemory memory)
+    void expectBufferResourceCreation(const panda::resources::BufferDesc& description, VkDeviceMemory memory)
     {
         EXPECT_CALL(bufferResourceMock, createExportable(Ref(device), Ref(*pool), _, memoryHandleType()))
             .WillOnce([description](const vk::raii::Device&,
                                     MemoryPool&,
-                                    const panda::BufferDesc& requested,
+                                    const panda::resources::BufferDesc& requested,
                                     vk::ExternalMemoryHandleTypeFlagBits) -> panda::Result<void> {
                 EXPECT_EQ(requested.sizeBytes, description.sizeBytes);
                 EXPECT_EQ(requested.usage, description.usage);
@@ -277,9 +277,9 @@ protected:
     }
 
     auto createExternalBuffer(ExternalBufferInterop& context,
-                              const panda::BufferDesc& description,
+                              const panda::resources::BufferDesc& description,
                               VkDeviceMemory memory,
-                              VkSemaphore semaphore) -> panda::Result<panda::ExternalBuffer>
+                              VkSemaphore semaphore) -> panda::Result<panda::interop::ExternalBuffer>
     {
         expectBufferResourceCreation(description, memory);
         expectSemaphoreCreation(semaphore);
@@ -352,11 +352,11 @@ protected:
         expectTransferCommand(releasePool, releaseCommand, buffer, true);
         EXPECT_CALL(submissionQueueMock, submitExternalSignal(vk::CommandBuffer {releaseCommand}, semaphore, 1))
             .WillOnce(Return(panda::Result<std::uint64_t> {1}));
-        EXPECT_CALL(submissionQueueMock, getPoint(1)).WillOnce(Return(panda::CompletionPoint {}));
+        EXPECT_CALL(submissionQueueMock, getPoint(1)).WillOnce(Return(panda::submission::CompletionPoint {}));
         EXPECT_CALL(submissionQueueMock, poll(_)).WillOnce(Return(panda::Result<bool> {false}));
         EXPECT_CALL(submissionQueueMock, submitExternalWait(vk::CommandBuffer {acquireCommand}, semaphore, 2))
             .WillOnce(Return(panda::Result<std::uint64_t> {2}));
-        EXPECT_CALL(submissionQueueMock, getPoint(2)).WillOnce(Return(panda::CompletionPoint {}));
+        EXPECT_CALL(submissionQueueMock, getPoint(2)).WillOnce(Return(panda::submission::CompletionPoint {}));
     }
 
     panda::test::ScopedMock<panda::test::BufferResourceMock> bufferResourceMock;
@@ -373,7 +373,8 @@ TEST_F(ExternalBufferInteropTest, ReleaseAndAcquireRecordOwnershipBarriersAndTim
     auto* const nativeBuffer = fakeHandle<VkBuffer>(40);
     auto* const nativeMemory = fakeHandle<VkDeviceMemory>(41);
     auto* const nativeSemaphore = fakeHandle<VkSemaphore>(42);
-    const auto description = panda::BufferDesc {.sizeBytes = 80, .usage = ::panda::BufferUsage::Storage};
+    const auto description =
+        panda::resources::BufferDesc {.sizeBytes = 80, .usage = ::panda::resources::BufferUsage::Storage};
     auto externalInterop = makeEngine();
     EXPECT_CALL(submissionQueueMock, isDeviceLost()).Times(2).WillRepeatedly(Return(false));
     auto created = createExternalBuffer(externalInterop, description, nativeMemory, nativeSemaphore);
@@ -414,7 +415,8 @@ TEST_F(ExternalBufferInteropTest, ReleaseAndAcquireRecordOwnershipBarriersAndTim
 TEST_F(ExternalBufferInteropTest, MemoryOnlyExportIsMarkedExportableButCannotHandoff)
 {
     auto* const nativeMemory = fakeHandle<VkDeviceMemory>(43);
-    const auto description = panda::BufferDesc {.sizeBytes = 80, .usage = ::panda::BufferUsage::Storage};
+    const auto description =
+        panda::resources::BufferDesc {.sizeBytes = 80, .usage = ::panda::resources::BufferUsage::Storage};
     auto externalInterop = makeEngine(false);
     expectBufferResourceCreation(description, nativeMemory);
     expectExternalHandleExports(nativeMemory, std::nullopt);
@@ -437,7 +439,8 @@ TEST_F(ExternalBufferInteropTest, MemoryOnlyExportIsMarkedExportableButCannotHan
 TEST_F(ExternalBufferInteropTest, PropagatesMemoryHandleExportFailure)
 {
     auto* const nativeMemory = fakeHandle<VkDeviceMemory>(44);
-    const auto description = panda::BufferDesc {.sizeBytes = 80, .usage = ::panda::BufferUsage::Storage};
+    const auto description =
+        panda::resources::BufferDesc {.sizeBytes = 80, .usage = ::panda::resources::BufferUsage::Storage};
     auto externalInterop = makeEngine();
     expectBufferResourceCreation(description, nativeMemory);
 #ifdef _WIN32
@@ -469,7 +472,8 @@ TEST_F(ExternalBufferInteropTest, FailedReleaseSubmissionKeepsVulkanOwnershipAnd
     auto* const nativeBuffer = fakeHandle<VkBuffer>(60);
     auto* const nativeMemory = fakeHandle<VkDeviceMemory>(61);
     auto* const nativeSemaphore = fakeHandle<VkSemaphore>(62);
-    const auto description = panda::BufferDesc {.sizeBytes = 80, .usage = ::panda::BufferUsage::Storage};
+    const auto description =
+        panda::resources::BufferDesc {.sizeBytes = 80, .usage = ::panda::resources::BufferUsage::Storage};
     auto externalInterop = makeEngine();
     EXPECT_CALL(submissionQueueMock, isDeviceLost()).WillOnce(Return(false));
     auto created = createExternalBuffer(externalInterop, description, nativeMemory, nativeSemaphore);
@@ -499,7 +503,8 @@ TEST_F(ExternalBufferInteropTest, ReleaseRejectsTimelineValueWithoutRoomForExter
 {
     auto* const nativeMemory = fakeHandle<VkDeviceMemory>(66);
     auto* const nativeSemaphore = fakeHandle<VkSemaphore>(67);
-    const auto description = panda::BufferDesc {.sizeBytes = 80, .usage = ::panda::BufferUsage::Storage};
+    const auto description =
+        panda::resources::BufferDesc {.sizeBytes = 80, .usage = ::panda::resources::BufferUsage::Storage};
     auto externalInterop = makeEngine();
     auto created = createExternalBuffer(externalInterop, description, nativeMemory, nativeSemaphore);
     ASSERT_TRUE(created);
@@ -521,7 +526,8 @@ TEST_F(ExternalBufferInteropTest, FailedAcquireSubmissionKeepsExternalOwnershipA
     auto* const nativeBuffer = fakeHandle<VkBuffer>(70);
     auto* const nativeMemory = fakeHandle<VkDeviceMemory>(71);
     auto* const nativeSemaphore = fakeHandle<VkSemaphore>(72);
-    const auto description = panda::BufferDesc {.sizeBytes = 80, .usage = ::panda::BufferUsage::Storage};
+    const auto description =
+        panda::resources::BufferDesc {.sizeBytes = 80, .usage = ::panda::resources::BufferUsage::Storage};
     auto externalInterop = makeEngine();
     EXPECT_CALL(submissionQueueMock, isDeviceLost()).Times(2).WillRepeatedly(Return(false));
     auto created = createExternalBuffer(externalInterop, description, nativeMemory, nativeSemaphore);
@@ -546,7 +552,7 @@ TEST_F(ExternalBufferInteropTest, FailedAcquireSubmissionKeepsExternalOwnershipA
     ASSERT_EQ(resource->getExternalTimelineValue(), 1U);
 
     expectTransferCommand(acquirePool, acquireCommand, nativeBuffer, false);
-    EXPECT_CALL(submissionQueueMock, getPoint(1)).WillOnce(Return(panda::CompletionPoint {}));
+    EXPECT_CALL(submissionQueueMock, getPoint(1)).WillOnce(Return(panda::submission::CompletionPoint {}));
     EXPECT_CALL(submissionQueueMock, poll(_)).WillOnce(Return(panda::Result<bool> {false}));
     EXPECT_CALL(submissionQueueMock, submitExternalWait(vk::CommandBuffer {acquireCommand}, semaphore, 2))
         .WillOnce([](vk::CommandBuffer, vk::Semaphore, std::uint64_t) -> panda::Result<std::uint64_t> {

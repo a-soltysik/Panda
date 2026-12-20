@@ -7,8 +7,8 @@
 #include <expected>
 #include <optional>
 #include <panda/EngineOptions.hpp>
+#include <panda/Error.hpp>
 #include <panda/Stopwatch.hpp>
-#include <panda/base/Error.hpp>
 #include <panda/rendering/WindowRenderer.hpp>
 #include <utility>
 #include <vector>
@@ -20,11 +20,11 @@
 #include "vulkan/resources/OffscreenTargetResource.hpp"
 #include "vulkan/upload/UploadManager.hpp"
 
-namespace panda
+namespace panda::rendering
 {
 namespace
 {
-void recordWindowCpuFrameDuration(detail::PerformanceManagerImpl* performance,
+void recordWindowCpuFrameDuration(panda::detail::PerformanceManagerImpl* performance,
                                   const Stopwatch& stopwatch,
                                   const std::optional<std::size_t>& submittedPerformanceSlot)
 {
@@ -38,7 +38,7 @@ void recordWindowCpuFrameDuration(detail::PerformanceManagerImpl* performance,
 auto validateCaptureTarget(const OffscreenTarget& target, const core::vulkan::resources::MemoryPool& pool)
     -> Result<void>
 {
-    const auto& targetResource = detail::OffscreenTargetResource::getResource(target);
+    const auto& targetResource = panda::detail::OffscreenTargetResource::getResource(target);
     if (!targetResource || !targetResource->belongsTo(pool))
     {
         return std::unexpected {

@@ -23,7 +23,7 @@ constexpr auto lightCheckerColor = std::byte {0xc4};
 constexpr auto darkCheckerColor = std::byte {0x40};
 constexpr auto opaqueAlpha = std::byte {0xff};
 
-auto makeVertex(std::uint32_t column, std::uint32_t row) -> panda::MeshVertex
+auto makeVertex(std::uint32_t column, std::uint32_t row) -> panda::geometry::MeshVertex
 {
     const auto x = (static_cast<float>(column) / static_cast<float>(columns)) - half;
     const auto z = (static_cast<float>(row) / static_cast<float>(rows)) - half;
@@ -38,9 +38,9 @@ auto makeVertex(std::uint32_t column, std::uint32_t row) -> panda::MeshVertex
     };
 }
 
-auto createReferenceVertices() -> std::vector<panda::MeshVertex>
+auto createReferenceVertices() -> std::vector<panda::geometry::MeshVertex>
 {
-    auto vertices = std::vector<panda::MeshVertex> {};
+    auto vertices = std::vector<panda::geometry::MeshVertex> {};
     vertices.reserve(static_cast<std::size_t>(verticesPerRow) * static_cast<std::size_t>(rows + 1U));
     for (auto rowIndex = std::uint32_t {}; rowIndex <= rows; ++rowIndex)
     {
@@ -77,9 +77,9 @@ auto createReferenceIndices() -> std::vector<std::uint16_t>
 }
 }
 
-auto createReferenceGeometry() -> panda::Geometry
+auto createReferenceGeometry() -> panda::geometry::Geometry
 {
-    auto geometry = panda::Geometry {};
+    auto geometry = panda::geometry::Geometry {};
     geometry.vertices = createReferenceVertices();
     geometry.indices = createReferenceIndices();
     return geometry;

@@ -10,7 +10,7 @@
 namespace
 {
 auto sample(std::uint64_t index, std::chrono::nanoseconds cpuDuration, std::chrono::nanoseconds gpuDuration)
-    -> panda::FramePerformanceSample
+    -> panda::rendering::FramePerformanceSample
 {
     return {.frameIndex = index,
             .cpuFrameDuration = cpuDuration,
@@ -33,7 +33,7 @@ TEST(BenchmarkStatistics, EmptyInputHasNoStatistics)
 
 TEST(BenchmarkStatistics, ExcludesMeasuredWaitsOnlyWhenAllIntervalsAreValid)
 {
-    auto samples = std::vector<panda::FramePerformanceSample> {
+    auto samples = std::vector<panda::rendering::FramePerformanceSample> {
         {.cpuFrameDuration = std::chrono::nanoseconds {100},
          .cpuPresentDuration = std::chrono::nanoseconds {10},
          .cpuFrameSlotWaitDuration = std::chrono::nanoseconds {20},
@@ -51,7 +51,7 @@ TEST(BenchmarkStatistics, ExcludesMeasuredWaitsOnlyWhenAllIntervalsAreValid)
 
 TEST(BenchmarkStatistics, ComputesNearestRankStatisticsFromUnorderedSamples)
 {
-    auto samples = std::vector<panda::FramePerformanceSample> {};
+    auto samples = std::vector<panda::rendering::FramePerformanceSample> {};
     for (auto value = std::int64_t {100}; value > 0; --value)
     {
         samples.push_back(sample(static_cast<std::uint64_t>(value),

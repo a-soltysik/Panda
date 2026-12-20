@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/compute/ComputeManager.hpp>
 #include <panda/compute/ComputeResources.hpp>
 #include <panda/resources/Buffer.hpp>
@@ -31,7 +31,8 @@ namespace panda::detail
 {
 namespace
 {
-auto validateComputeBindingNames(const ComputeResources& resources, const ComputeProgramState& program) -> Result<void>
+auto validateComputeBindingNames(const panda::compute::ComputeResources& resources, const ComputeProgramState& program)
+    -> Result<void>
 {
     const auto bindings = resources.getBindings();
     if (bindings.size() != program.descriptors.size())
@@ -39,7 +40,7 @@ auto validateComputeBindingNames(const ComputeResources& resources, const Comput
         return std::unexpected {makeError(ErrorCode::InvalidArgument, "Compute bindings do not match the program")};
     }
     const auto hasInvalidName = std::ranges::any_of(bindings, [&](const auto& binding) {
-        return std::ranges::count(bindings, binding.name, &ComputeBufferBinding::name) != 1 ||
+        return std::ranges::count(bindings, binding.name, &panda::compute::ComputeBufferBinding::name) != 1 ||
                std::ranges::find(program.descriptors, binding.name, &core::vulkan::renderer::ShaderDescriptor::name) ==
                    program.descriptors.end();
     });
@@ -50,7 +51,7 @@ auto validateComputeBindingNames(const ComputeResources& resources, const Comput
     return {};
 }
 
-auto validateComputeBuffer(const ComputeBufferBinding& binding,
+auto validateComputeBuffer(const panda::compute::ComputeBufferBinding& binding,
                            const core::vulkan::resources::MemoryPool& pool,
                            const vk::PhysicalDeviceLimits& limits) -> Result<std::shared_ptr<BufferResource>>
 {
@@ -76,9 +77,9 @@ auto validateComputeBuffer(const ComputeBufferBinding& binding,
 }
 }
 
-ComputeBatchImpl::ComputeBatchImpl(const ComputeManager& manager,
+ComputeBatchImpl::ComputeBatchImpl(const panda::compute::ComputeManager& manager,
                                    std::shared_ptr<const ComputeProgramState> program,
-                                   ComputeResources resources,
+                                   panda::compute::ComputeResources resources,
                                    std::array<std::uint32_t, 3> maximumGroupCounts)
     : _manager {manager},
       _program {std::move(program)},
@@ -134,7 +135,7 @@ auto ComputeBatchImpl::dispatch(std::uint32_t x, std::uint32_t y, std::uint32_t 
     return {};
 }
 
-auto ComputeBatchImpl::submit() -> Result<CompletionPoint>
+auto ComputeBatchImpl::submit() const -> Result<panda::submission::CompletionPoint>
 {
     if (!_hasDispatch)
     {
@@ -187,7 +188,7 @@ auto ComputeBatchImpl::validateResources(const vk::raii::Device& device,
     const auto& limits = pool.getPhysicalDevice().getProperties().limits;
     for (const auto& descriptor : _program->descriptors)
     {
-        const auto binding = std::ranges::find(bindings, descriptor.name, &ComputeBufferBinding::name);
+        const auto binding = std::ranges::find(bindings, descriptor.name, &panda::compute::ComputeBufferBinding::name);
         auto buffer = validateComputeBuffer(*binding, pool, limits);
         if (!buffer)
         {

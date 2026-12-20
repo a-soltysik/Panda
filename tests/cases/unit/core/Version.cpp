@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <panda/Panda.hpp>
+#include <panda/Version.hpp>
 #include <string_view>
 
 TEST(Version, ReportsPackageVersion)

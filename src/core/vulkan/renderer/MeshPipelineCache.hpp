@@ -13,7 +13,7 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/GraphicsProgram.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <span>
@@ -50,14 +50,14 @@ public:
         std::uint32_t texCoordOffset {0};
         std::uint32_t tangentOffset {0};
         std::uint32_t colorOffset {0};
-        RenderFace renderFace {RenderFace::Front};
-        AlphaMode alphaMode {AlphaMode::Opaque};
+        panda::rendering::RenderFace renderFace {panda::rendering::RenderFace::Front};
+        panda::rendering::AlphaMode alphaMode {panda::rendering::AlphaMode::Opaque};
         bool depthTest {true};
         bool mirrored {false};
         bool hasEnvironment {false};
         bool procedural {false};
         std::uint64_t customProgramRevision {};
-        std::shared_ptr<const GraphicsProgram::State> customProgram;
+        std::shared_ptr<const panda::rendering::GraphicsProgram::State> customProgram;
 
         [[nodiscard]] auto order() const
         {
@@ -101,8 +101,8 @@ public:
         bool hasColor {false};
         bool hasBaseColorTexture {false};
         bool instanced {false};
-        RenderFace renderFace {RenderFace::Front};
-        AlphaMode alphaMode {AlphaMode::Opaque};
+        panda::rendering::RenderFace renderFace {panda::rendering::RenderFace::Front};
+        panda::rendering::AlphaMode alphaMode {panda::rendering::AlphaMode::Opaque};
         bool mirrored {false};
         bool hasNormal {false};
         bool hasTangent {false};
@@ -111,7 +111,7 @@ public:
         std::uint32_t normalOffset {0};
         std::uint32_t tangentOffset {0};
         std::uint64_t customProgramRevision {};
-        std::shared_ptr<const GraphicsProgram::State> customProgram;
+        std::shared_ptr<const panda::rendering::GraphicsProgram::State> customProgram;
 
         [[nodiscard]] auto order() const
         {
@@ -159,20 +159,23 @@ public:
                       std::span<const ShaderDescriptor> shaderDescriptorSchema,
                       const ApplicationShaderBindings* applicationBindings = nullptr);
 
-    [[nodiscard]] static auto makeMeshPipelineKey(const MeshDraw& draw, bool hasEnvironment = false) -> MeshPipelineKey;
-    [[nodiscard]] static auto makeProceduralPipelineKey(const ProceduralDraw& draw) -> MeshPipelineKey;
-    [[nodiscard]] static auto makeShadowPipelineKey(const MeshDraw& draw) -> ShadowPipelineKey;
-    [[nodiscard]] static auto makeShadowPipelineKey(const ProceduralDraw& draw) -> ShadowPipelineKey;
+    [[nodiscard]] static auto makeMeshPipelineKey(const panda::rendering::MeshDraw& draw, bool hasEnvironment = false)
+        -> MeshPipelineKey;
+    [[nodiscard]] static auto makeProceduralPipelineKey(const panda::rendering::ProceduralDraw& draw)
+        -> MeshPipelineKey;
+    [[nodiscard]] static auto makeShadowPipelineKey(const panda::rendering::MeshDraw& draw) -> ShadowPipelineKey;
+    [[nodiscard]] static auto makeShadowPipelineKey(const panda::rendering::ProceduralDraw& draw) -> ShadowPipelineKey;
     void setOutputCompatibility(OutputCompatibility compatibility);
-    [[nodiscard]] auto prepare(const RenderView& view) -> std::expected<void, Error>;
+    [[nodiscard]] auto prepare(const panda::rendering::RenderView& view) -> std::expected<void, Error>;
     [[nodiscard]] auto prepare(const MeshPipelineKey& key) -> std::expected<void, Error>;
     [[nodiscard]] auto prepare(const ShadowPipelineKey& key) -> std::expected<void, Error>;
-    [[nodiscard]] auto getPipeline(const MeshDraw& draw, bool hasEnvironment = false) const -> vk::Pipeline;
-    [[nodiscard]] auto getPipeline(const ProceduralDraw& draw) const -> vk::Pipeline;
-    [[nodiscard]] auto getShadowPipeline(const MeshDraw& draw) const -> vk::Pipeline;
-    [[nodiscard]] auto getShadowPipeline(const ProceduralDraw& draw) const -> vk::Pipeline;
-    [[nodiscard]] auto hasShadowPipeline(const MeshDraw& draw) const -> bool;
-    [[nodiscard]] auto hasShadowPipeline(const ProceduralDraw& draw) const -> bool;
+    [[nodiscard]] auto getPipeline(const panda::rendering::MeshDraw& draw, bool hasEnvironment = false) const
+        -> vk::Pipeline;
+    [[nodiscard]] auto getPipeline(const panda::rendering::ProceduralDraw& draw) const -> vk::Pipeline;
+    [[nodiscard]] auto getShadowPipeline(const panda::rendering::MeshDraw& draw) const -> vk::Pipeline;
+    [[nodiscard]] auto getShadowPipeline(const panda::rendering::ProceduralDraw& draw) const -> vk::Pipeline;
+    [[nodiscard]] auto hasShadowPipeline(const panda::rendering::MeshDraw& draw) const -> bool;
+    [[nodiscard]] auto hasShadowPipeline(const panda::rendering::ProceduralDraw& draw) const -> bool;
     [[nodiscard]] auto getSkyboxPipeline() const -> vk::Pipeline;
 
 private:
@@ -207,24 +210,27 @@ private:
     [[nodiscard]] auto shadowShaderLayout(const ShadowPipelineKey& key)
         -> Result<std::reference_wrapper<const ShaderProgramLayout>>;
     [[nodiscard]] auto skyboxShaderLayout() -> Result<std::reference_wrapper<const ShaderProgramLayout>>;
-    [[nodiscard]] auto prepareDraw(const MeshDraw& draw,
+    [[nodiscard]] auto prepareDraw(const panda::rendering::MeshDraw& draw,
                                    bool hasEnvironment,
                                    bool hasShadowPass,
                                    bool hasEnvironmentDepthPass) -> Result<void>;
-    void warnMissingNormalMapInputs(const MeshDraw& draw);
-    [[nodiscard]] auto prepareCustomDraw(const MeshDraw& draw, bool hasShadowPass, bool hasEnvironmentDepthPass)
-        -> Result<void>;
-    [[nodiscard]] auto prepareCustomShadowDraw(const MeshDraw& draw,
+    void warnMissingNormalMapInputs(const panda::rendering::MeshDraw& draw);
+    [[nodiscard]] auto prepareCustomDraw(const panda::rendering::MeshDraw& draw,
+                                         bool hasShadowPass,
+                                         bool hasEnvironmentDepthPass) -> Result<void>;
+    [[nodiscard]] auto prepareCustomShadowDraw(const panda::rendering::MeshDraw& draw,
                                                const MeshPipelineKey& camera,
                                                bool hasShadowPass,
                                                bool hasEnvironmentDepthPass) -> Result<void>;
-    [[nodiscard]] auto prepareProceduralDraw(const ProceduralDraw& draw,
+    [[nodiscard]] auto prepareProceduralDraw(const panda::rendering::ProceduralDraw& draw,
                                              bool hasShadowPass,
                                              bool hasEnvironmentDepthPass) -> Result<void>;
-    [[nodiscard]] auto prepareMeshDraws(const RenderView& view, bool hasShadowPass, bool hasEnvironmentDepthPass)
-        -> Result<void>;
-    [[nodiscard]] auto prepareProceduralDraws(const RenderView& view, bool hasShadowPass, bool hasEnvironmentDepthPass)
-        -> Result<void>;
+    [[nodiscard]] auto prepareMeshDraws(const panda::rendering::RenderView& view,
+                                        bool hasShadowPass,
+                                        bool hasEnvironmentDepthPass) -> Result<void>;
+    [[nodiscard]] auto prepareProceduralDraws(const panda::rendering::RenderView& view,
+                                              bool hasShadowPass,
+                                              bool hasEnvironmentDepthPass) -> Result<void>;
     [[nodiscard]] static auto makeVertexAttributeDescriptions(const MeshPipelineKey& key,
                                                               std::span<const ShaderInterfaceVariable> vertexInputs)
         -> Result<std::vector<vk::VertexInputAttributeDescription>>;

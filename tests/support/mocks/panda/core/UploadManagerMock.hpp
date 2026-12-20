@@ -10,7 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <span>
 
@@ -46,11 +46,11 @@ public:
                 validateTextureWrite,
                 (const Manager&,
                  const std::shared_ptr<panda::detail::TextureResource>&,
-                 const panda::TextureUploadRegion&,
+                 const panda::submission::TextureUploadRegion&,
                  std::size_t),
                 (const));
     MOCK_METHOD(panda::Result<Buffer>, createStaging, (const Manager&, std::uint64_t), (const));
-    MOCK_METHOD(panda::Result<panda::CompletionPoint>, submit, (Manager&, OperationSpan, BufferSpan), ());
+    MOCK_METHOD(panda::Result<panda::submission::CompletionPoint>, submit, (Manager&, OperationSpan, BufferSpan), ());
     // NOLINTEND(modernize-use-trailing-return-type)
 };
 }

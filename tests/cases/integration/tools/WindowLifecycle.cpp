@@ -3,16 +3,16 @@
 #include <gtest/gtest.h>
 
 #include <glm/ext/vector_uint2.hpp>
-#include <panda/tools/gui/Window.hpp>
+#include <panda/window/Window.hpp>
 #include <utility>
 
 TEST(WindowLifecycleIntegration, NullPlatformSharesSessionAndPreservesOwnership)
 {
     glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
-    auto first = panda::tools::Window::create({160, 120}, "Panda window integration");
+    auto first = panda::window::Window::create({160, 120}, "Panda window integration");
     ASSERT_TRUE(first.has_value());
     {
-        auto second = panda::tools::Window::create({100, 80}, "Panda second window");
+        auto second = panda::window::Window::create({100, 80}, "Panda second window");
         ASSERT_TRUE(second.has_value());
         const auto identity = second->getId();
         auto moved = std::move(*second);

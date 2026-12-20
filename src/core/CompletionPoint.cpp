@@ -1,6 +1,6 @@
 #include <panda/submission/CompletionPoint.hpp>
 
-namespace panda
+namespace panda::submission
 {
 CompletionPoint::CompletionPoint() = default;
 

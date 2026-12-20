@@ -11,7 +11,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <limits>
 #include <memory>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <span>
 #include <variant>
 
@@ -125,7 +125,7 @@ public:
     [[nodiscard]] auto operator==(const Body& other) const noexcept -> bool;
 
 private:
-    friend class PhysicsWorld;
+    friend class World;
     friend struct detail::PhysicsWorldState;
 
     std::weak_ptr<const detail::PhysicsWorldIdentity> _world;
@@ -166,22 +166,22 @@ struct Contact
 };
 
 /// @brief Move-only CPU physics world. Calls are checked against the creating thread.
-class PhysicsWorld final
+class World final
 {
 public:
     /// Performs one complete simulation tick.
     using StepCallback = std::function<Result<void>()>;
 
     /// @brief Creates an empty world with gravity (0, -9.81, 0), 1/60 s steps and a 1024-body limit.
-    PhysicsWorld();
-    PhysicsWorld(const PhysicsWorld&) = delete;
-    auto operator=(const PhysicsWorld&) -> PhysicsWorld& = delete;
+    World();
+    World(const World&) = delete;
+    auto operator=(const World&) -> World& = delete;
     /// @brief Transfers the world and preserves handles; the moved-from object becomes invalid.
-    PhysicsWorld(PhysicsWorld&& other) noexcept;
+    World(World&& other) noexcept;
     /// @brief Releases the destination's prior world and transfers other's state.
-    auto operator=(PhysicsWorld&& other) noexcept -> PhysicsWorld&;
+    auto operator=(World&& other) noexcept -> World&;
     /// @brief Releases the world and invalidates any remaining body handles.
-    ~PhysicsWorld();
+    ~World();
 
     /// @brief Reports whether this object owns world state; safe after a move.
     [[nodiscard]] auto isValid() const noexcept -> bool;

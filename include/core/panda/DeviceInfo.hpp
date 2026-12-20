@@ -20,10 +20,10 @@ struct DeviceInfo
     /// Driver-provided human-readable description and version.
     std::string driverInfo;
     /// Driver version as reported by Vulkan; its encoding is vendor-specific.
-    std::uint32_t driverVersion {0};
+    std::uint32_t driverVersion;
     /// Stable physical-device UUID used to select a matching external API device.
-    DeviceUuid deviceUuid {};
+    DeviceUuid deviceUuid;
     /// Vulkan API version reported by the selected physical device.
-    std::uint32_t apiVersion {0};
+    std::uint32_t apiVersion;
 };
 }

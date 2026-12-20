@@ -10,18 +10,18 @@
 #include <optional>
 #include <panda/Engine.hpp>
 #include <panda/EngineOptions.hpp>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/FrameResult.hpp>
+#include <panda/rendering/OffscreenTarget.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/rendering/WindowRenderer.hpp>
 #include <panda/resources/Mesh.hpp>
-#include <panda/resources/OffscreenTarget.hpp>
 #include <panda/resources/Texture.hpp>
 #include <panda/submission/CompletionPoint.hpp>
 #include <panda/submission/UploadBatch.hpp>
-#include <panda/tools/gui/Window.hpp>
 #include <panda/vulkan/WindowSurface.hpp>
+#include <panda/window/Window.hpp>
 #include <ranges>
 #include <string>
 #include <utility>
@@ -39,10 +39,10 @@ namespace rendering = panda::test::rendering;
 namespace
 {
 
-class SuspensibleSurface final : public panda::WindowSurface
+class SuspensibleSurface final : public panda::vulkan::WindowSurface
 {
 public:
-    explicit SuspensibleSurface(panda::tools::Window& window)
+    explicit SuspensibleSurface(panda::window::Window& window)
         : _window {window}
     {
     }
@@ -74,14 +74,14 @@ public:
     }
 
 private:
-    panda::tools::Window& _window;
+    panda::window::Window& _window;
     bool _suspended {false};
 };
 
-class FailingSurface final : public panda::WindowSurface
+class FailingSurface final : public panda::vulkan::WindowSurface
 {
 public:
-    explicit FailingSurface(panda::tools::Window& window, bool returnNull)
+    explicit FailingSurface(panda::window::Window& window, bool returnNull)
         : _window {window},
           _returnNull {returnNull}
     {
@@ -111,7 +111,7 @@ public:
     }
 
 private:
-    panda::tools::Window& _window;
+    panda::window::Window& _window;
     bool _returnNull;
 };
 
@@ -128,17 +128,17 @@ void verifyOptionalPerformanceSample(panda::Engine& context)
     EXPECT_GT(sample->value().cpuFrameDuration, std::chrono::nanoseconds::zero());
 }
 
-auto windowRenderer(const panda::Engine& context) -> const panda::WindowRenderer&
+auto windowRenderer(const panda::Engine& context) -> const panda::rendering::WindowRenderer&
 {
     return context.getWindowRenderer();
 }
 
-void verifySampleCountSwitches(const std::vector<panda::SampleCount>& supported,
-                               panda::PresentationStatus expectedPresentation,
-                               panda::RenderView& view,
+void verifySampleCountSwitches(const std::vector<panda::rendering::SampleCount>& supported,
+                               panda::rendering::PresentationStatus expectedPresentation,
+                               panda::rendering::RenderView& view,
                                const auto& render)
 {
-    using Count = panda::SampleCount;
+    using Count = panda::rendering::SampleCount;
     ASSERT_NE(std::ranges::find(supported, Count::One), supported.end());
     for (const auto requested : {Count::Four, Count::Four, Count::Two, Count::One, Count::Four})
     {
@@ -157,10 +157,10 @@ void verifySampleCountSwitches(const std::vector<panda::SampleCount>& supported,
 }
 
 void verifyCaptureSampleCount(const panda::Engine& context,
-                              panda::RenderView& view,
-                              const panda::OffscreenTarget& target)
+                              panda::rendering::RenderView& view,
+                              const panda::rendering::OffscreenTarget& target)
 {
-    view.requestedSampleCount = panda::SampleCount::One;
+    view.requestedSampleCount = panda::rendering::SampleCount::One;
     const auto captured = context.getWindowRenderer().beginFrame(target).and_then([&](auto&& scope) {
         return scope.render(view);
     });
@@ -168,7 +168,7 @@ void verifyCaptureSampleCount(const panda::Engine& context,
     {
         ASSERT_TRUE(captured->presentation) << captured->presentation.error().message;
         ASSERT_TRUE(captured->submission);
-        EXPECT_EQ(captured->submission->effectiveSampleCount, panda::SampleCount::One);
+        EXPECT_EQ(captured->submission->effectiveSampleCount, panda::rendering::SampleCount::One);
         rendering::verifyCompletion(context, captured->submission->completion);
     }
     else
@@ -191,17 +191,17 @@ void verifyRuntimeMsaa(const panda::Engine& context)
     ASSERT_TRUE(target) << target.error().message;
 
     verifySampleCountSwitches(*supportedCounts,
-                              panda::PresentationStatus::Presented,
+                              panda::rendering::PresentationStatus::Presented,
                               *view,
-                              [&](const panda::RenderView& input) {
+                              [&](const panda::rendering::RenderView& input) {
                                   return renderer.beginFrame().and_then([&](auto&& frameScope) {
                                       return frameScope.render(input);
                                   });
                               });
     verifySampleCountSwitches(*supportedCounts,
-                              panda::PresentationStatus::NotApplicable,
+                              panda::rendering::PresentationStatus::NotApplicable,
                               *view,
-                              [&](const panda::RenderView& input) {
+                              [&](const panda::rendering::RenderView& input) {
                                   return offscreenRenderer.beginFrame(*target).and_then([&](auto&& frameScope) {
                                       return frameScope.render(input);
                                   });
@@ -216,7 +216,7 @@ void verifyRuntimeMsaa(const panda::Engine& context)
 
 TEST(WindowRenderingSystem, CreatesValidatedSurfaceAndDevice)
 {
-    auto window = panda::tools::Window::create({160, 120}, "Panda Vulkan window smoke");
+    auto window = panda::window::Window::create({160, 120}, "Panda Vulkan window smoke");
     if (!window && panda::test::isGlfwPlatformUnavailable(window.error()))
     {
         GTEST_SKIP() << "Native window platform unavailable: " << window.error().message;
@@ -234,7 +234,7 @@ TEST(WindowRenderingSystem, CreatesValidatedSurfaceAndDevice)
     EXPECT_TRUE(context->getFeatures().validationEnabled);
     const auto* const windowRendererBeforeMove = &windowRenderer(*context);
     const auto beforeMove = windowRenderer(*context).beginFrame().and_then([&](auto&& frameScope) {
-        return frameScope.render(panda::RenderView {});
+        return frameScope.render(panda::rendering::RenderView {});
     });
     ASSERT_TRUE(beforeMove);
     auto movedEngine = std::move(*context);
@@ -246,29 +246,29 @@ TEST(WindowRenderingSystem, CreatesValidatedSurfaceAndDevice)
     {
         ASSERT_TRUE(window->pollEvents().has_value());
         const auto frame = windowRenderer(movedEngine).beginFrame().and_then([&](auto&& frameScope) {
-            return frameScope.render(panda::RenderView {});
+            return frameScope.render(panda::rendering::RenderView {});
         });
         ASSERT_TRUE(frame.has_value()) << frame.error().message;
         ASSERT_TRUE(frame->presentation);
-        EXPECT_EQ(*frame->presentation, panda::PresentationStatus::Presented);
+        EXPECT_EQ(*frame->presentation, panda::rendering::PresentationStatus::Presented);
         rendering::verifyCompletion(movedEngine, frame->submission->completion);
     }
     ASSERT_TRUE(window->setSize({240, 180}).has_value());
     ASSERT_TRUE(window->pollEvents().has_value());
     const auto resized = windowRenderer(movedEngine).beginFrame().and_then([&](auto&& frameScope) {
-        return frameScope.render(panda::RenderView {});
+        return frameScope.render(panda::rendering::RenderView {});
     });
     ASSERT_TRUE(resized.has_value()) << resized.error().message;
     ASSERT_TRUE(resized->presentation);
-    EXPECT_EQ(*resized->presentation, panda::PresentationStatus::Presented);
+    EXPECT_EQ(*resized->presentation, panda::rendering::PresentationStatus::Presented);
     EXPECT_TRUE(resized->submission->completion.isValid());
 
     auto captureTarget = rendering::createTestTarget(movedEngine);
     ASSERT_TRUE(captureTarget.has_value()) << captureTarget.error().message;
-    const auto emptyTargetCapture = windowRenderer(movedEngine).beginFrame(panda::OffscreenTarget {});
+    const auto emptyTargetCapture = windowRenderer(movedEngine).beginFrame(panda::rendering::OffscreenTarget {});
     ASSERT_FALSE(emptyTargetCapture);
     EXPECT_EQ(emptyTargetCapture.error().code, panda::ErrorCode::InvalidArgument);
-    auto invalidCaptureView = panda::RenderView {};
+    auto invalidCaptureView = panda::rendering::RenderView {};
     invalidCaptureView.camera.viewProjection = glm::mat4 {0.0F};
     const auto invalidViewCapture = windowRenderer(movedEngine).beginFrame(*captureTarget).and_then([&](auto&& scope) {
         return scope.render(invalidCaptureView);
@@ -297,34 +297,34 @@ TEST(WindowRenderingSystem, CreatesValidatedSurfaceAndDevice)
     // The surface reports the same zero framebuffer state deterministically.
     surface.setSuspended(true);
     const auto suspended = windowRenderer(movedEngine).beginFrame().and_then([&](auto&& frameScope) {
-        return frameScope.render(panda::RenderView {});
+        return frameScope.render(panda::rendering::RenderView {});
     });
     ASSERT_TRUE(suspended.has_value());
     ASSERT_TRUE(suspended->presentation);
-    EXPECT_EQ(*suspended->presentation, panda::PresentationStatus::Suspended);
+    EXPECT_EQ(*suspended->presentation, panda::rendering::PresentationStatus::Suspended);
     EXPECT_FALSE(suspended->submission.has_value());
     const auto suspendedCapture = windowRenderer(movedEngine).beginFrame(*captureTarget).and_then([&](auto&& scope) {
-        return scope.render(panda::RenderView {});
+        return scope.render(panda::rendering::RenderView {});
     });
     ASSERT_TRUE(suspendedCapture.has_value()) << suspendedCapture.error().message;
     ASSERT_TRUE(suspendedCapture->presentation);
-    EXPECT_EQ(*suspendedCapture->presentation, panda::PresentationStatus::Suspended);
+    EXPECT_EQ(*suspendedCapture->presentation, panda::rendering::PresentationStatus::Suspended);
     EXPECT_FALSE(suspendedCapture->submission.has_value());
 
     surface.setSuspended(false);
     const auto restored = windowRenderer(movedEngine).beginFrame().and_then([&](auto&& frameScope) {
-        return frameScope.render(panda::RenderView {});
+        return frameScope.render(panda::rendering::RenderView {});
     });
     ASSERT_TRUE(restored.has_value()) << restored.error().message;
     ASSERT_TRUE(restored->presentation);
-    EXPECT_EQ(*restored->presentation, panda::PresentationStatus::Presented);
+    EXPECT_EQ(*restored->presentation, panda::rendering::PresentationStatus::Presented);
     EXPECT_TRUE(restored->submission->completion.isValid());
 }
 
 namespace
 {
-auto resizeAndRenderWindow(panda::tools::Window& window, const panda::Engine& engine, glm::uvec2 previousExtent)
-    -> panda::Result<panda::FrameResult>
+auto resizeAndRenderWindow(panda::window::Window& window, const panda::Engine& engine, glm::uvec2 previousExtent)
+    -> panda::Result<panda::rendering::FrameResult>
 {
     if (const auto resized = window.setSize({240, 180}); !resized)
     {
@@ -341,14 +341,14 @@ auto resizeAndRenderWindow(panda::tools::Window& window, const panda::Engine& en
     }
     EXPECT_NE(*resizedExtent, previousExtent);
     return engine.getWindowRenderer().beginFrame().and_then([](auto&& scope) {
-        return scope.render(panda::RenderView {});
+        return scope.render(panda::rendering::RenderView {});
     });
 }
 }
 
 TEST(WindowRenderingSystem, ResizesInsideRunLoopCallbackBeforeWindowPresentation)
 {
-    auto window = panda::tools::Window::create({160, 120}, "Panda callback resize smoke");
+    auto window = panda::window::Window::create({160, 120}, "Panda callback resize smoke");
     if (!window && panda::test::isGlfwPlatformUnavailable(window.error()))
     {
         GTEST_SKIP() << window.error().message;
@@ -361,11 +361,11 @@ TEST(WindowRenderingSystem, ResizesInsideRunLoopCallbackBeforeWindowPresentation
     }
     ASSERT_TRUE(created) << created.error().message;
     auto engine = std::move(*created);
-    auto rendered = std::optional<panda::FrameResult> {};
+    auto rendered = std::optional<panda::rendering::FrameResult> {};
     auto callbackCount = 0U;
 
     const auto loop =
-        window->runLoop([&](panda::tools::Window::FrameInfo info) -> panda::Result<panda::tools::Window::LoopAction> {
+        window->runLoop([&](panda::window::Window::FrameInfo info) -> panda::Result<panda::window::Window::LoopAction> {
             ++callbackCount;
             auto frame = resizeAndRenderWindow(*window, engine, info.framebufferExtent);
             if (!frame)
@@ -373,7 +373,7 @@ TEST(WindowRenderingSystem, ResizesInsideRunLoopCallbackBeforeWindowPresentation
                 return std::unexpected {frame.error()};
             }
             rendered = std::move(*frame);
-            return panda::tools::Window::LoopAction::Stop;
+            return panda::window::Window::LoopAction::Stop;
         });
 
     ASSERT_TRUE(loop) << loop.error().message;
@@ -381,7 +381,7 @@ TEST(WindowRenderingSystem, ResizesInsideRunLoopCallbackBeforeWindowPresentation
     ASSERT_TRUE(rendered);
     ASSERT_TRUE(rendered->submission);
     ASSERT_TRUE(rendered->presentation) << rendered->presentation.error().message;
-    EXPECT_EQ(*rendered->presentation, panda::PresentationStatus::Presented);
+    EXPECT_EQ(*rendered->presentation, panda::rendering::PresentationStatus::Presented);
 }
 
 TEST(WindowRenderingSystem, RendersImGuiThroughTheWindowPlatform)
@@ -389,7 +389,7 @@ TEST(WindowRenderingSystem, RendersImGuiThroughTheWindowPlatform)
     auto records = panda::test::LogRecords {};
     auto capture = panda::test::ProcessSinkRegistration {records};
     {
-        auto window = panda::tools::Window::create(rendering::renderExtent, "Panda ImGui window smoke");
+        auto window = panda::window::Window::create(rendering::renderExtent, "Panda ImGui window smoke");
         if (!window && panda::test::isGlfwPlatformUnavailable(window.error()))
         {
             GTEST_SKIP() << window.error().message;
@@ -411,7 +411,7 @@ TEST(WindowRenderingSystem, RendersImGuiThroughTheWindowPlatform)
         {
             auto abandoned = engine.getWindowRenderer().beginFrame();
             ASSERT_TRUE(abandoned) << abandoned.error().message;
-            ImGui::SetCurrentContext(abandoned->getImGuiContext());
+            ImGui::SetCurrentContext(&abandoned->getImGuiContext());
             ImGui::Begin("discarded window UI");
             ImGui::TextUnformatted("This frame is discarded");
             ImGui::End();
@@ -425,21 +425,21 @@ TEST(WindowRenderingSystem, RendersImGuiThroughTheWindowPlatform)
         const auto crossRenderer = engine.getOffscreenRenderer().beginFrame(*captureTarget);
         ASSERT_FALSE(crossRenderer);
         EXPECT_EQ(crossRenderer.error().code, panda::ErrorCode::ResourcesInUse);
-        ASSERT_NE(started->getImGuiContext(), nullptr);
+        ASSERT_TRUE(engine.getFeatures().imguiEnabled);
         auto frame = std::move(*started);
         const auto nestedAfterMove = engine.getOffscreenRenderer().beginFrame(*captureTarget);
         ASSERT_FALSE(nestedAfterMove);
         EXPECT_EQ(nestedAfterMove.error().code, panda::ErrorCode::ResourcesInUse);
-        ImGui::SetCurrentContext(frame.getImGuiContext());
+        ImGui::SetCurrentContext(&frame.getImGuiContext());
         ImGui::Begin("window UI");
         ImGui::TextUnformatted("Rendered with platform input");
         ImGui::End();
         ImGui::GetForegroundDrawList()->AddLine({2.0F, 2.0F}, {48.0F, 32.0F}, IM_COL32(64, 255, 32, 255), 2.0F);
 
-        const auto rendered = frame.render(panda::RenderView {});
+        const auto rendered = frame.render(panda::rendering::RenderView {});
         ASSERT_TRUE(rendered) << rendered.error().message;
         ASSERT_TRUE(rendered->presentation);
-        EXPECT_EQ(*rendered->presentation, panda::PresentationStatus::Presented);
+        EXPECT_EQ(*rendered->presentation, panda::rendering::PresentationStatus::Presented);
         ASSERT_TRUE(rendered->submission);
         ASSERT_NE(ImGui::GetDrawData(), nullptr);
         EXPECT_GT(ImGui::GetDrawData()->CmdListsCount, 0);
@@ -451,7 +451,7 @@ TEST(WindowRenderingSystem, RendersImGuiThroughTheWindowPlatform)
         auto comparisonTarget = rendering::createTestTarget(engine);
         ASSERT_TRUE(comparisonTarget) << comparisonTarget.error().message;
         const auto offscreen = engine.getOffscreenRenderer().beginFrame(*comparisonTarget).and_then([](auto&& scope) {
-            return scope.render(panda::RenderView {});
+            return scope.render(panda::rendering::RenderView {});
         });
         ASSERT_TRUE(offscreen) << offscreen.error().message;
         ASSERT_TRUE(offscreen->submission);
@@ -473,7 +473,7 @@ TEST(WindowRenderingSystem, ChangesPresentationModeWithSubmittedFrames)
     auto records = panda::test::LogRecords {};
     auto capture = panda::test::ProcessSinkRegistration {records};
     {
-        auto window = panda::tools::Window::create(rendering::renderExtent, "Panda presentation mode smoke");
+        auto window = panda::window::Window::create(rendering::renderExtent, "Panda presentation mode smoke");
         if (!window && panda::test::isGlfwPlatformUnavailable(window.error()))
         {
             GTEST_SKIP() << window.error().message;
@@ -496,7 +496,7 @@ TEST(WindowRenderingSystem, ChangesPresentationModeWithSubmittedFrames)
             GTEST_SKIP() << "The surface supports only FIFO";
         }
 
-        const auto view = panda::RenderView {};
+        const auto view = panda::rendering::RenderView {};
         const auto initial = renderer.beginFrame().and_then([&](auto&& frameScope) {
             return frameScope.render(view);
         });
@@ -512,7 +512,7 @@ TEST(WindowRenderingSystem, ChangesPresentationModeWithSubmittedFrames)
         });
         ASSERT_TRUE(offscreen) << offscreen.error().message;
         ASSERT_TRUE(offscreen->presentation);
-        EXPECT_EQ(*offscreen->presentation, panda::PresentationStatus::NotApplicable);
+        EXPECT_EQ(*offscreen->presentation, panda::rendering::PresentationStatus::NotApplicable);
         EXPECT_EQ(renderer.getEffectivePresentationMode(), Mode::Fifo);
 
         const auto switched = renderer.beginFrame().and_then([&](auto&& frameScope) {
@@ -537,7 +537,7 @@ TEST(WindowRenderingSystem, ChangesMsaaForWindowAndOffscreenWithSubmittedFrames)
     auto records = panda::test::LogRecords {};
     auto capture = panda::test::ProcessSinkRegistration {records};
     {
-        auto window = panda::tools::Window::create(rendering::renderExtent, "Panda runtime MSAA smoke");
+        auto window = panda::window::Window::create(rendering::renderExtent, "Panda runtime MSAA smoke");
         if (!window && panda::test::isGlfwPlatformUnavailable(window.error()))
         {
             GTEST_SKIP() << window.error().message;
@@ -556,7 +556,7 @@ TEST(WindowRenderingSystem, ChangesMsaaForWindowAndOffscreenWithSubmittedFrames)
 
 TEST(WindowRenderingSystem, CapturesPresentedViewIntoOffscreenTarget)
 {
-    auto window = panda::tools::Window::create({160, 120}, "Panda capture smoke");
+    auto window = panda::window::Window::create({160, 120}, "Panda capture smoke");
     if (!window && panda::test::isGlfwPlatformUnavailable(window.error()))
     {
         GTEST_SKIP() << "Native window platform unavailable: " << window.error().message;
@@ -590,12 +590,12 @@ TEST(WindowRenderingSystem, CapturesPresentedViewIntoOffscreenTarget)
     ASSERT_TRUE(rendering::finishSceneMeshUpload(context, batch));
     const auto camera = rendering::makeTestCamera(rendering::renderExtent);
     ASSERT_TRUE(camera.has_value()) << camera.error().message;
-    auto view = panda::RenderView {.camera = *camera,
-                                   .lights = {},
-                                   .meshes = {},
-                                   .environment = {},
-                                   .skybox = {},
-                                   .proceduralDraws = {}};
+    auto view = panda::rendering::RenderView {.camera = *camera,
+                                              .lights = {},
+                                              .meshes = {},
+                                              .environment = {},
+                                              .skybox = {},
+                                              .proceduralDraws = {}};
     const auto skybox = panda::test::createSkyboxFixture(context);
     if (!skybox && skybox.error().code == panda::ErrorCode::Unsupported)
     {
@@ -603,11 +603,11 @@ TEST(WindowRenderingSystem, CapturesPresentedViewIntoOffscreenTarget)
     }
     ASSERT_TRUE(skybox.has_value()) << skybox.error().message;
     view.skybox = *skybox;
-    auto draw = panda::MeshDraw {.mesh = *mesh, .shaderResources = {}};
-    draw.material.model = panda::MaterialModel::Unlit;
-    draw.material.renderFace = panda::RenderFace::Both;
+    auto draw = panda::rendering::MeshDraw {.mesh = *mesh, .shaderResources = {}};
+    draw.material.model = panda::rendering::MaterialModel::Unlit;
+    draw.material.renderFace = panda::rendering::RenderFace::Both;
     draw.material.baseColor = {0.0F, 1.0F, 0.0F, 0.5F};
-    draw.material.alphaMode = panda::AlphaMode::Blend;
+    draw.material.alphaMode = panda::rendering::AlphaMode::Blend;
     view.meshes.push_back(draw);
 
     const auto frame = windowRenderer(context).beginFrame(*target).and_then([&](auto&& scope) {
@@ -619,7 +619,7 @@ TEST(WindowRenderingSystem, CapturesPresentedViewIntoOffscreenTarget)
     }
     ASSERT_TRUE(frame.has_value()) << frame.error().message;
     ASSERT_TRUE(frame->presentation);
-    EXPECT_EQ(*frame->presentation, panda::PresentationStatus::Presented);
+    EXPECT_EQ(*frame->presentation, panda::rendering::PresentationStatus::Presented);
     const auto pixels = panda::test::rendering::readRenderedImage(context.getSubmissionManager(),
                                                                   context.getOffscreenRenderer(),
                                                                   *target,
@@ -647,7 +647,7 @@ TEST(WindowRenderingSystem, CapturesPresentedViewIntoOffscreenTarget)
 
 TEST(WindowRenderingSystem, ReportsSurfaceCreationFailures)
 {
-    auto window = panda::tools::Window::create({160, 120}, "Panda surface error smoke");
+    auto window = panda::window::Window::create({160, 120}, "Panda surface error smoke");
     if (!window && panda::test::isGlfwPlatformUnavailable(window.error()))
     {
         GTEST_SKIP() << "Native window platform unavailable: " << window.error().message;

@@ -1,9 +1,9 @@
 #include <expected>
 #include <memory>
 #include <panda/DeviceUuid.hpp>
-#include <panda/base/Error.hpp>
-#include <panda/cuda/CudaSession.hpp>
-#include <panda/cuda/SharedCudaBuffer.hpp>
+#include <panda/Error.hpp>
+#include <panda/cuda/Session.hpp>
+#include <panda/cuda/SharedBuffer.hpp>
 #include <panda/interop/ExternalBuffer.hpp>
 #include <utility>
 
@@ -14,7 +14,7 @@
 
 namespace panda::cuda
 {
-auto CudaSession::create(const DeviceUuid& deviceUuid) -> Result<CudaSession>
+auto Session::create(const DeviceUuid& deviceUuid) -> Result<Session>
 {
     auto state = std::make_shared<detail::CudaSessionState>(deviceUuid);
     auto native = detail::createInteropSession(deviceUuid);
@@ -30,21 +30,21 @@ auto CudaSession::create(const DeviceUuid& deviceUuid) -> Result<CudaSession>
         return std::unexpected {panda::makeError(ErrorCode::BackendFailure, "CUDA returned an empty session")};
     }
     state->setNativeSession(std::move(native.session));
-    return CudaSession {std::move(state)};
+    return Session {std::move(state)};
 }
 
-CudaSession::CudaSession(std::shared_ptr<detail::CudaSessionState> state)
+Session::Session(std::shared_ptr<detail::CudaSessionState> state)
     : _state {std::move(state)}
 {
 }
 
-CudaSession::CudaSession(CudaSession&&) noexcept = default;
+Session::Session(Session&&) noexcept = default;
 
-auto CudaSession::operator=(CudaSession&&) noexcept -> CudaSession& = default;
+auto Session::operator=(Session&&) noexcept -> Session& = default;
 
-CudaSession::~CudaSession() = default;
+Session::~Session() = default;
 
-auto CudaSession::importBuffer(panda::ExternalBuffer buffer) -> Result<SharedCudaBuffer>
+auto Session::importBuffer(panda::interop::ExternalBuffer buffer) -> Result<SharedBuffer>
 {
     if (_state == nullptr)
     {
@@ -56,11 +56,11 @@ auto CudaSession::importBuffer(panda::ExternalBuffer buffer) -> Result<SharedCud
     }
     auto resource = std::make_shared<detail::SharedCudaBufferState>(std::move(buffer), _state);
     return resource->import().transform([&resource] {
-        return SharedCudaBuffer {std::move(resource)};
+        return SharedBuffer {std::move(resource)};
     });
 }
 
-auto CudaSession::close() -> Result<void>
+auto Session::close() -> Result<void>
 {
     if (_state != nullptr && _state.use_count() != 1)
     {

@@ -2,7 +2,7 @@
 
 #include <fstream>
 #include <iostream>
-#include <panda/diagnostics/Logger.hpp>
+#include <panda/diagnostics/log/Logger.hpp>
 #include <sstream>
 #include <utility>
 

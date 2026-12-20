@@ -11,7 +11,7 @@
 #include <glm/ext/vector_float3.hpp>
 #include <memory>
 #include <optional>
-#include <panda/base/Error.hpp>
+#include <panda/Error.hpp>
 #include <panda/rendering/RenderView.hpp>
 #include <panda/rendering/SampleCount.hpp>
 #include <panda/rendering/TextureFilteringPreset.hpp>
@@ -45,8 +45,8 @@ struct MeshRendererCreateInfo
     vk::Format colorFormat;
     std::size_t frameCount;
     std::uint32_t maxLights;
-    std::shared_ptr<TextureFilteringPreset> textureFilteringPreset;
-    SampleCount requestedSampleCount {SampleCount::Four};
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> textureFilteringPreset;
+    panda::rendering::SampleCount requestedSampleCount {panda::rendering::SampleCount::Four};
 };
 
 class MeshRenderer final
@@ -63,13 +63,18 @@ public:
 
     [[nodiscard]] auto resize(vk::Extent2D extent,
                               vk::Format colorFormat,
-                              SampleCount requestedSampleCount = SampleCount::Four) -> std::expected<void, Error>;
+                              panda::rendering::SampleCount requestedSampleCount = panda::rendering::SampleCount::Four)
+        -> std::expected<void, Error>;
     [[nodiscard]] auto getOutputDescription() const noexcept -> const OutputDescription&;
-    [[nodiscard]] auto updateFrame(std::size_t frameIndex, const RenderView& view) -> std::expected<void, Error>;
+    [[nodiscard]] auto updateFrame(std::size_t frameIndex, const panda::rendering::RenderView& view)
+        -> std::expected<void, Error>;
     [[nodiscard]] auto getSampleCount() const noexcept -> vk::SampleCountFlagBits;
-    [[nodiscard]] auto getEffectiveAnisotropy(TextureFilteringPreset preset) const noexcept -> float;
+    [[nodiscard]] auto getEffectiveAnisotropy(panda::rendering::TextureFilteringPreset preset) const noexcept -> float;
     [[nodiscard]] auto getResolvedColorView(std::size_t frameIndex) const -> vk::ImageView;
-    void record(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view, std::size_t performanceSlot);
+    void record(vk::CommandBuffer command,
+                std::size_t frameIndex,
+                const panda::rendering::RenderView& view,
+                std::size_t performanceSlot);
     void markSubmitted(std::size_t frameIndex) noexcept;
 
 private:
@@ -81,7 +86,7 @@ private:
 
     struct BlendDraw
     {
-        const MeshDraw* draw {};
+        const panda::rendering::MeshDraw* draw {};
         std::uint32_t materialIndex {};
         float cameraDepth {};
         std::size_t drawIndex {};
@@ -102,21 +107,27 @@ private:
     [[nodiscard]] auto initialize(const MeshRendererCreateInfo& info) -> std::expected<void, Error>;
     [[nodiscard]] auto initializeAttachments(const MeshRendererCreateInfo& info) -> std::expected<void, Error>;
     [[nodiscard]] auto initializeBindingsAndPipeline() -> std::expected<void, Error>;
-    [[nodiscard]] auto updateFrameBindings(std::size_t frameIndex, const RenderView& view)
+    [[nodiscard]] auto updateFrameBindings(std::size_t frameIndex, const panda::rendering::RenderView& view)
         -> std::expected<void, Error>;
-    void recordShadowPass(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
+    void recordShadowPass(vk::CommandBuffer command, std::size_t frameIndex, const panda::rendering::RenderView& view);
     void recordShadowLayer(vk::CommandBuffer command,
                            std::size_t frameIndex,
-                           const RenderView& view,
+                           const panda::rendering::RenderView& view,
                            std::uint32_t layer);
     void recordShadowView(vk::CommandBuffer command,
                           std::size_t frameIndex,
-                          const RenderView& view,
+                          const panda::rendering::RenderView& view,
                           std::size_t shadowViewIndex);
-    void recordEnvironmentDepthPass(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
-    void recordColorPass(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
-    void recordMeshColorDraws(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
-    void recordProceduralColorDraws(vk::CommandBuffer command, std::size_t frameIndex, const RenderView& view);
+    void recordEnvironmentDepthPass(vk::CommandBuffer command,
+                                    std::size_t frameIndex,
+                                    const panda::rendering::RenderView& view);
+    void recordColorPass(vk::CommandBuffer command, std::size_t frameIndex, const panda::rendering::RenderView& view);
+    void recordMeshColorDraws(vk::CommandBuffer command,
+                              std::size_t frameIndex,
+                              const panda::rendering::RenderView& view);
+    void recordProceduralColorDraws(vk::CommandBuffer command,
+                                    std::size_t frameIndex,
+                                    const panda::rendering::RenderView& view);
     void recordBlendedDraws(vk::CommandBuffer command, std::size_t frameIndex, bool hasEnvironment);
     void recordAttachments(vk::CommandBuffer command,
                            vk::ImageView outputView,
@@ -127,28 +138,30 @@ private:
     void bindFrameDescriptorSet(vk::CommandBuffer command, FrameDescriptorBinding binding) const;
     void bindTextureDescriptors(vk::CommandBuffer command,
                                 std::size_t frameIndex,
-                                const MeshDraw& draw,
+                                const panda::rendering::MeshDraw& draw,
                                 const DrawPass& pass) const;
     void bindApplicationDrawResources(vk::CommandBuffer command,
                                       std::size_t frameIndex,
-                                      const MeshDraw& draw,
+                                      const panda::rendering::MeshDraw& draw,
                                       const DrawPass& pass) const;
     void recordDraw(vk::CommandBuffer command,
                     std::size_t frameIndex,
-                    const MeshDraw& draw,
+                    const panda::rendering::MeshDraw& draw,
                     const DrawPass& pass) const;
-    void recordCustomShaderMeshDraw(vk::CommandBuffer command, const MeshDraw& draw, const DrawPass& pass) const;
+    void recordCustomShaderMeshDraw(vk::CommandBuffer command,
+                                    const panda::rendering::MeshDraw& draw,
+                                    const DrawPass& pass) const;
     void recordInstancedMeshDraw(vk::CommandBuffer command,
                                  std::size_t frameIndex,
-                                 const MeshDraw& draw,
+                                 const panda::rendering::MeshDraw& draw,
                                  const DrawPass& pass) const;
     void recordProceduralDraw(vk::CommandBuffer command,
                               std::size_t frameIndex,
-                              const ProceduralDraw& draw,
+                              const panda::rendering::ProceduralDraw& draw,
                               std::size_t applicationDrawIndex) const;
     void recordProceduralShadowDraw(vk::CommandBuffer command,
                                     std::size_t frameIndex,
-                                    const ProceduralDraw& draw,
+                                    const panda::rendering::ProceduralDraw& draw,
                                     std::size_t applicationDrawIndex) const;
     static void recordMeshDraw(vk::CommandBuffer command,
                                const ::panda::detail::MeshResource& mesh,
@@ -161,7 +174,7 @@ private:
     ::panda::detail::PerformanceManagerImpl* _performance;
     std::size_t _frameCount;
     std::uint32_t _maxLights;
-    std::shared_ptr<TextureFilteringPreset> _textureFilteringPreset;
+    std::shared_ptr<panda::rendering::TextureFilteringPreset> _textureFilteringPreset;
     std::unique_ptr<RenderAttachments> _attachments;
     std::unique_ptr<FrameBindings> _bindings;
     std::optional<ApplicationShaderBindings> _applicationBindings;
