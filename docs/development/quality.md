@@ -46,6 +46,13 @@ deviation briefly next to its owning configuration or design.
 
 ## Reproducible CMake
 
+With `CMAKE_EXPORT_COMPILE_COMMANDS=ON`, a top-level out-of-source Ninja
+build exposes its `compile_commands.json` at the checkout root. Configuration
+links to the selected build directory where supported. Otherwise the default
+build copies the database. Build the `panda_compile_commands` target alone
+to refresh that copy without compiling. The root file is generated output
+and can be replaced when switching presets.
+
 Use target-scoped language features, include paths, definitions and dependencies.
 Keep warnings, analysis and hardening private to Panda targets, including its tests;
 do not impose them on consumers or third-party code. Use CMake functions for reusable

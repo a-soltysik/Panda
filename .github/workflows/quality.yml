@@ -80,28 +80,13 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup
-        with:
-          compiler: gcc
-          cache-key: gcc-docs
-      - name: Install Doxygen
-        run: sudo apt-get install -y doxygen=1.15.0+ds1-1ubuntu3
-      - name: Configure
-        run: cmake --preset gcc-docs
-      - name: Check and generate API documentation
-        run: cmake --build --preset gcc-docs
-      - name: Show compiler cache statistics
-        if: always()
-        shell: bash
-        run: |
-          if command -v ccache >/dev/null 2>&1; then
-            ccache --show-stats --verbose
-          fi
+      - uses: ./.github/actions/api-docs
+        id: docs
       - name: Upload API documentation
         uses: actions/upload-artifact@v4
         with:
           name: panda-api-docs
-          path: build-gcc-docs-Linux/docs/api/generated/html/
+          path: ${{ steps.docs.outputs.html }}
           if-no-files-found: error
 
   quality:

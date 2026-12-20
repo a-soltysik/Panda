@@ -1,0 +1,32 @@
+name: Build Panda API documentation
+description: Generate and check the public API reference with Doxygen.
+outputs:
+  html:
+    description: Directory containing the generated HTML.
+    value: ${{ steps.docs.outputs.html }}
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup
+      with:
+        compiler: gcc
+        cache-key: gcc-docs
+    - name: Install Doxygen
+      shell: bash
+      run: sudo apt-get install -y doxygen=1.15.0+ds1-1ubuntu3
+    - name: Check and generate API documentation
+      id: docs
+      shell: bash
+      run: |
+        cmake --preset gcc-docs
+        cmake --build --preset gcc-docs --parallel
+        html=build-gcc-docs-Linux/docs/api/generated/html
+        test -s "$html/index.html"
+        echo "html=$html" >> "$GITHUB_OUTPUT"
+    - name: Show compiler cache statistics
+      if: always()
+      shell: bash
+      run: |
+        if command -v ccache >/dev/null 2>&1; then
+          ccache --show-stats --verbose
+        fi

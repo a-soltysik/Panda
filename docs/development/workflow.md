@@ -54,8 +54,8 @@ PR until a maintainer merges it. Opening a feature PR does not publish a release
 
 ### Configure GitHub once
 
-1. In **Settings > General > Pull Requests**, enable squash merging and select
-   **Pull request title** as the default squash commit message.
+1. In **Settings > General > Pull Requests**, enable squash merging and select **Pull request title** as the default
+   squash commit message.
 2. To run Tests and Quality on bot PRs, add a fine-grained personal access token
    as `RELEASE_PLEASE_TOKEN` under **Settings > Secrets and variables > Actions**.
    Limit it to Panda with read and write access to Contents, Issues and Pull
@@ -70,11 +70,11 @@ PR until a maintainer merges it. Opening a feature PR does not publish a release
 Use **Squash and merge** for ordinary PRs. Check the final commit subject on
 `master` before confirming. Release Please reads Conventional Commits.
 
-| Example squash title | Next version after 1.0.0 |
-| --- | --- |
-| `fix: handle an empty mesh` | 1.0.1 |
-| `feat: add camera controls` | 1.1.0 |
-| `feat!: replace the camera API` | 2.0.0 |
+| Example squash title            | Next version after 1.0.0 |
+|---------------------------------|--------------------------|
+| `fix: handle an empty mesh`     | 1.0.1                    |
+| `feat: add camera controls`     | 1.1.0                    |
+| `feat!: replace the camera API` | 2.0.0                    |
 
 Use `feat: automate Panda releases with Release Please` for the setup PR.
 The [configuration](../../release-please-config.json)
@@ -85,8 +85,12 @@ leave the release PR unchanged. Check **Actions > Release Please** after merging
 Review the generated changelog, the version in [CMakeLists.txt](../../CMakeLists.txt)
 and the [release manifest](../../.release-please-manifest.json). Keep the generated
 PR title, body and labels intact. Merge the release PR when ready to publish.
-The next workflow run creates the Git tag and GitHub Release (first `v1.0.0`).
-Verify both on GitHub. Do not tag the feature commit manually.
+The next workflow run creates the Git tag and GitHub Release. Its `api-docs`
+job uses the same [Doxygen action](../../.github/actions/api-docs/action.yml)
+as Quality to build the public API documentation from that tag and attaches
+`panda-api-docs-<tag>.zip` to the release. Extract the archive and open
+`index.html` to browse offline. If the upload fails, rerun the failed job
+so GitHub retains the original release outputs. Do not tag the feature commit manually.
 
 ## Maintain the documentation
 
